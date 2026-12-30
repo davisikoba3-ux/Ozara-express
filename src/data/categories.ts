@@ -1,11 +1,10 @@
 import { CategoryId } from '../types';
-import React from 'react';
 
 export interface CategoryMeta {
   id: CategoryId;
   name: string;
   description: string;
-  imageUrl: string;
+  tintBg: string;
 }
 
 export const CATEGORY_LIST: CategoryMeta[] = [
@@ -13,90 +12,120 @@ export const CATEGORY_LIST: CategoryMeta[] = [
     id: 'phones',
     name: 'Phones & Tablets',
     description: 'iPhones, Samsung, iPads & accessories',
-    imageUrl: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=300&q=80',
+    tintBg: 'bg-sky-50 dark:bg-sky-950/50',
+  },
+  {
+    id: 'vehicles',
+    name: 'Vehicles',
+    description: 'SUVs, sedans, vans & trucks',
+    tintBg: 'bg-rose-50 dark:bg-rose-950/50',
+  },
+  {
+    id: 'property',
+    name: 'Property',
+    description: 'Houses, apartments, land & plots',
+    tintBg: 'bg-emerald-50 dark:bg-emerald-950/50',
+  },
+  {
+    id: 'electronics',
+    name: 'Electronics',
+    description: 'Smart TVs, audio & cameras',
+    tintBg: 'bg-cyan-50 dark:bg-cyan-950/50',
   },
   {
     id: 'laptops',
     name: 'Laptops & Tech',
     description: 'MacBooks, HP, Dell & workstations',
-    imageUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'vehicles',
-    name: 'Vehicles & Cars',
-    description: 'SUVs, family cars & motorbikes',
-    imageUrl: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'furniture',
-    name: 'Furniture & Home',
-    description: 'Sofas, office desks, beds & dining',
-    imageUrl: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'property',
-    name: 'Property & Land',
-    description: 'Titled plots, houses & rentals',
-    imageUrl: 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'fashion',
-    name: 'Fashion & Kitenge',
-    description: 'Kitenge, designer wear & footwear',
-    imageUrl: 'https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'electronics',
-    name: 'TV & Electronics',
-    description: 'Smart TVs, soundbars & appliances',
-    imageUrl: 'https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=300&q=80',
+    tintBg: 'bg-indigo-50 dark:bg-indigo-950/50',
   },
   {
     id: 'appliances',
     name: 'Home Appliances',
-    description: 'Fridges, cookers, washers & solar gear',
-    imageUrl: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=300&q=80',
+    description: 'Fridges, cookers, washers & microwaves',
+    tintBg: 'bg-slate-100 dark:bg-slate-800/70',
+  },
+  {
+    id: 'furniture',
+    name: 'Home & Furniture',
+    description: 'Sofas, beds, desks & dining sets',
+    tintBg: 'bg-amber-50 dark:bg-amber-950/50',
+  },
+  {
+    id: 'fashion',
+    name: 'Fashion',
+    description: 'Kitenge, clothing, shoes & bags',
+    tintBg: 'bg-violet-50 dark:bg-violet-950/50',
   },
   {
     id: 'beauty',
     name: 'Health & Beauty',
-    description: 'Skincare, perfumes, grooming & salons',
-    imageUrl: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=300&q=80',
+    description: 'Skincare, perfumes, hair & grooming',
+    tintBg: 'bg-pink-50 dark:bg-pink-950/50',
+  },
+  {
+    id: 'motorcycles',
+    name: 'Motorcycles',
+    description: 'Boda bikes, scooters & helmets',
+    tintBg: 'bg-emerald-50 dark:bg-emerald-950/50',
+  },
+  {
+    id: 'spareparts',
+    name: 'Vehicle Parts',
+    description: 'Tyres, batteries, engines & spares',
+    tintBg: 'bg-zinc-100 dark:bg-zinc-800/70',
+  },
+  {
+    id: 'solar',
+    name: 'Solar & Power',
+    description: 'Solar panels, inverters & batteries',
+    tintBg: 'bg-yellow-50 dark:bg-yellow-950/50',
   },
   {
     id: 'babies',
     name: 'Babies & Kids',
-    description: 'Strollers, cribs, baby wear & toys',
-    imageUrl: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&w=300&q=80',
+    description: 'Strollers, cribs, toys & kids wear',
+    tintBg: 'bg-purple-50 dark:bg-purple-950/50',
   },
   {
     id: 'sports',
     name: 'Sports & Fitness',
-    description: 'Bicycles, gym weights, boots & outdoor',
-    imageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=300&q=80',
+    description: 'Bicycles, gym gear & outdoor kits',
+    tintBg: 'bg-orange-50 dark:bg-orange-950/50',
   },
   {
     id: 'agriculture',
     name: 'Agriculture & Food',
-    description: 'Farm produce, livestock, seeds & feeds',
-    imageUrl: 'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=300&q=80',
+    description: 'Produce, seeds, farm tools & feeds',
+    tintBg: 'bg-lime-50 dark:bg-lime-950/50',
+  },
+  {
+    id: 'animals',
+    name: 'Animals & Pets',
+    description: 'Pets, poultry, livestock & accessories',
+    tintBg: 'bg-amber-50 dark:bg-amber-950/50',
   },
   {
     id: 'construction',
     name: 'Building & Tools',
-    description: 'Solar panels, power tools & hardware',
-    imageUrl: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=300&q=80',
+    description: 'Hardware, cement, drills & generators',
+    tintBg: 'bg-yellow-50 dark:bg-yellow-950/50',
+  },
+  {
+    id: 'books',
+    name: 'Books & Learning',
+    description: 'Textbooks, stationery & courses',
+    tintBg: 'bg-blue-50 dark:bg-blue-950/50',
   },
   {
     id: 'jobs',
-    name: 'Jobs & Careers',
+    name: 'Jobs',
     description: 'Full-time, part-time & remote roles',
-    imageUrl: 'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=300&q=80',
+    tintBg: 'bg-sky-50 dark:bg-sky-950/50',
   },
   {
     id: 'services',
-    name: 'Services & Repairs',
-    description: 'Tech repair, plumbing, delivery & more',
-    imageUrl: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&w=300&q=80',
+    name: 'Services',
+    description: 'Repairs, plumbing, delivery & cleaning',
+    tintBg: 'bg-slate-100 dark:bg-slate-800/70',
   },
 ];

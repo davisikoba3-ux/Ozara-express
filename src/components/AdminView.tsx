@@ -25,6 +25,9 @@ import {
   Clock,
   Zap,
   CheckCheck,
+  Database,
+  Radio,
+  BarChart3,
 } from 'lucide-react';
 import {
   AdReport,
@@ -43,13 +46,13 @@ import {
   isListingPendingReview,
 } from '../utils/listingStatus';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   collection,
   doc,
   setDoc,
   updateDoc,
   deleteDoc,
-  getDocs,
   getCountFromServer,
   onSnapshot,
   query,
@@ -72,6 +75,7 @@ interface AdminViewProps {
   onSelectListing: (listing: Listing) => void;
   onAdminUpdateListing: (updated: Listing) => void;
   onAdminDeleteListing: (id: string) => void;
+  onSyncFirestoreListings?: (liveListings: Listing[]) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -114,18 +118,37 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSelectListing,
   onAdminUpdateListing,
   onAdminDeleteListing,
+  onSyncFirestoreListings,
   onShowToast,
 }) => {
   const [tab, setTab] = useState<AdminTab>('monitor');
+  const [liveListings, setLiveListings] = useState<Listing[]>([]);
+  const [liveSuspendedSellers, setLiveSuspendedSellers] = useState<SuspendedSeller[]>(suspendedSellers);
+  const [liveAutoApprove, setLiveAutoApprove] = useState<boolean>(autoApproveListings);
   const [reports, setReports] = useState<AdReport[]>([]);
-  const [openReportsBadge, setOpenReportsBadge] = useState<number>(0);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
-  const [adminsCountBadge, setAdminsCountBadge] = useState<number>(0);
   const [chats, setChats] = useState<MonitorChat[]>([]);
   const [calls, setCalls] = useState<MonitorCall[]>([]);
+  const [serverCounts, setServerCounts] = useState<{
+    listings: number | null;
+    chats: number | null;
+    calls: number | null;
+    openReports: number | null;
+    suspendedSellers: number | null;
+    admins: number | null;
+  }>({
+    listings: null,
+    chats: null,
+    calls: null,
+    openReports: null,
+    suspendedSellers: null,
+    admins: null,
+  });
+  const [firestoreStatus, setFirestoreStatus] = useState<'connecting' | 'live' | 'error'>('connecting');
+  const [firestoreErrorMsg, setFirestoreErrorMsg] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdatingAutoPass, setIsUpdatingAutoPass] = useState(false);
-  const loadedTabsRef = React.useRef<Set<AdminTab>>(new Set());
 
   // Filters & forms
   const [listingSearch, setListingSearch] = useState('');
@@ -159,108 +182,245 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [editSellerWhatsapp, setEditSellerWhatsapp] = useState('');
   const [editDescription, setEditDescription] = useState('');
 
-  const loadTabData = React.useCallback(
-    async (targetTab: AdminTab, force = false) => {
-      if (!isAdmin) return;
-      if (!force && loadedTabsRef.current.has(targetTab)) return;
-
-      setIsRefreshing(true);
-      try {
-        if (targetTab === 'monitor') {
-          const [chatsSnap, callsSnap, openRepCountSnap, adminsCountSnap] = await Promise.all([
-            getDocs(query(collection(db, 'chats'), limit(20))).catch(() => null),
-            getDocs(query(collection(db, 'calls'), limit(20))).catch(() => null),
-            getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'open'))).catch(() => null),
-            getCountFromServer(collection(db, 'admins')).catch(() => null),
-          ]);
-
-          if (chatsSnap) {
-            const list: MonitorChat[] = [];
-            chatsSnap.forEach((d) => {
-              const data = d.data();
-              list.push({
-                id: d.id,
-                listingTitle: data.listingTitle || 'Listing Chat',
-                sellerName: data.sellerName || 'Seller',
-                buyerName: data.buyerName || 'Customer',
-                lastMessage: data.lastMessage || '',
-                updatedAt: data.updatedAt || '',
-              });
-            });
-            setChats(list);
-          }
-
-          if (callsSnap) {
-            const list: MonitorCall[] = [];
-            callsSnap.forEach((d) => {
-              const data = d.data();
-              list.push({
-                id: d.id,
-                listingTitle: data.listingTitle || 'Product Call',
-                callerName: data.callerName || 'Customer',
-                status: data.status || 'ended',
-                createdAt: data.createdAt || 0,
-              });
-            });
-            list.sort((a, b) => b.createdAt - a.createdAt);
-            setCalls(list);
-          }
-
-          if (openRepCountSnap) {
-            setOpenReportsBadge(openRepCountSnap.data().count);
-          }
-          if (adminsCountSnap) {
-            setAdminsCountBadge(adminsCountSnap.data().count);
-          }
-        } else if (targetTab === 'reports') {
-          const snap = await getDocs(query(collection(db, 'reports'), limit(25)));
-          const list: AdReport[] = [];
-          snap.forEach((d) => {
-            const data = d.data();
-            list.push({
-              id: d.id,
-              listingId: data.listingId,
-              listingTitle: data.listingTitle,
-              reason: data.reason,
-              details: data.details || '',
-              reporterId: data.reporterId || 'anonymous',
-              status: data.status || 'open',
-              createdAt: data.createdAt || Date.now(),
-            });
-          });
-          list.sort((a, b) => b.createdAt - a.createdAt);
-          setReports(list);
-          setOpenReportsBadge(list.filter((r) => r.status === 'open').length);
-        } else if (targetTab === 'admins') {
-          const snap = await getDocs(query(collection(db, 'admins'), limit(25)));
-          const list: AdminUser[] = [];
-          snap.forEach((d) => {
-            const data = d.data();
-            list.push({
-              id: d.id,
-              email: data.email,
-              role: data.role || 'moderator',
-              addedBy: data.addedBy || PRIMARY_ADMIN_EMAIL,
-              createdAt: data.createdAt || 0,
-            });
-          });
-          setAdmins(list);
-          setAdminsCountBadge(list.length);
-        }
-        loadedTabsRef.current.add(targetTab);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, targetTab);
-      } finally {
-        setIsRefreshing(false);
-      }
-    },
-    [isAdmin]
-  );
+  const onSyncListingsRef = React.useRef(onSyncFirestoreListings);
+  useEffect(() => {
+    onSyncListingsRef.current = onSyncFirestoreListings;
+  }, [onSyncFirestoreListings]);
 
   useEffect(() => {
+    setLiveAutoApprove(autoApproveListings);
+  }, [autoApproveListings]);
+
+  const refreshServerCounts = React.useCallback(async () => {
     if (!isAdmin) return;
-    loadTabData(tab);
-  }, [isAdmin, tab, loadTabData]);
+    setIsRefreshing(true);
+    try {
+      const [
+        listingsCountSnap,
+        chatsCountSnap,
+        callsCountSnap,
+        openReportsCountSnap,
+        suspendedCountSnap,
+        adminsCountSnap,
+      ] = await Promise.all([
+        getCountFromServer(collection(db, 'listings')).catch(() => null),
+        getCountFromServer(collection(db, 'chats')).catch(() => null),
+        getCountFromServer(collection(db, 'calls')).catch(() => null),
+        getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'open'))).catch(() => null),
+        getCountFromServer(collection(db, 'suspendedSellers')).catch(() => null),
+        getCountFromServer(collection(db, 'admins')).catch(() => null),
+      ]);
+
+      setServerCounts({
+        listings: listingsCountSnap ? listingsCountSnap.data().count : null,
+        chats: chatsCountSnap ? chatsCountSnap.data().count : null,
+        calls: callsCountSnap ? callsCountSnap.data().count : null,
+        openReports: openReportsCountSnap ? openReportsCountSnap.data().count : null,
+        suspendedSellers: suspendedCountSnap ? suspendedCountSnap.data().count : null,
+        admins: adminsCountSnap ? adminsCountSnap.data().count : null,
+      });
+      setLastSyncedAt(Date.now());
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isAdmin]);
+
+  // Real-time Firestore onSnapshot subscriptions for Live Dashboard readings
+  useEffect(() => {
+    if (!isAdmin) return;
+    setFirestoreStatus('connecting');
+    setFirestoreErrorMsg(null);
+    refreshServerCounts();
+
+    const markSynced = () => {
+      setFirestoreStatus('live');
+      setFirestoreErrorMsg(null);
+      setLastSyncedAt(Date.now());
+    };
+
+    const markError = (err: unknown) => {
+      setFirestoreStatus('error');
+      setFirestoreErrorMsg(err instanceof Error ? err.message : 'Firestore stream interrupted');
+    };
+
+    const unsubListings = onSnapshot(
+      query(collection(db, 'listings'), limit(50)),
+      (snap) => {
+        const docs: Listing[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          const itemCountry = data.country || 'Uganda';
+          const fallbackCoords = getCityCoords(itemCountry, data.district || '');
+          docs.push({
+            id: docSnap.id,
+            title: data.title || 'Untitled Ad',
+            category: (data.category || 'phones') as CategoryId,
+            price: typeof data.price === 'number' ? data.price : 0,
+            country: itemCountry,
+            district: data.district || 'Kampala',
+            latitude: typeof data.latitude === 'number' ? data.latitude : fallbackCoords?.lat,
+            longitude: typeof data.longitude === 'number' ? data.longitude : fallbackCoords?.lng,
+            condition: (data.condition || 'Used') as Condition,
+            productAge: data.productAge || (data.condition === 'New' ? 'Brand New' : '1-2 yrs'),
+            isNegotiable: data.isNegotiable ?? true,
+            status: data.status || 'active',
+            autoApproveAt: typeof data.autoApproveAt === 'number' ? data.autoApproveAt : undefined,
+            imageUrl: data.imageUrl || '',
+            additionalImages: data.additionalImages || [],
+            description: data.description || '',
+            isTopAd: Boolean(data.isTopAd),
+            createdAt: data.createdAt || 'Recently',
+            seller: {
+              name: data.sellerName || 'Seller',
+              phone: data.sellerPhone || '',
+              whatsapp: data.sellerWhatsapp || undefined,
+              joinedDate: data.sellerExperience || '5+ yrs on Ozara',
+              experience: data.sellerExperience || '5+ yrs on Ozara',
+              isVerified: data.sellerIsVerified ?? true,
+              rating: typeof data.sellerRating === 'number' ? data.sellerRating : 4.8,
+              responseRate: 'Within 10 mins',
+            },
+            views: typeof data.views === 'number' ? data.views : 0,
+            ownerId: data.ownerId || null,
+          });
+        });
+        setLiveListings(docs);
+        setServerCounts((prev) => ({ ...prev, listings: prev.listings === null ? docs.length : Math.max(prev.listings, docs.length) }));
+        onSyncListingsRef.current?.(docs);
+        markSynced();
+      },
+      markError
+    );
+
+    const unsubChats = onSnapshot(
+      query(collection(db, 'chats'), limit(25)),
+      (snap) => {
+        const list: MonitorChat[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            listingTitle: data.listingTitle || 'Listing Chat',
+            sellerName: data.sellerName || 'Seller',
+            buyerName: data.buyerName || 'Customer',
+            lastMessage: data.lastMessage || '',
+            updatedAt: data.updatedAt || '',
+          });
+        });
+        setChats(list);
+        markSynced();
+      },
+      markError
+    );
+
+    const unsubCalls = onSnapshot(
+      query(collection(db, 'calls'), limit(25)),
+      (snap) => {
+        const list: MonitorCall[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            listingTitle: data.listingTitle || 'Product Call',
+            callerName: data.callerName || 'Customer',
+            status: data.status || 'ended',
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+          });
+        });
+        list.sort((a, b) => b.createdAt - a.createdAt);
+        setCalls(list);
+        markSynced();
+      },
+      markError
+    );
+
+    const unsubReports = onSnapshot(
+      query(collection(db, 'reports'), limit(30)),
+      (snap) => {
+        const list: AdReport[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            listingId: data.listingId,
+            listingTitle: data.listingTitle,
+            reason: data.reason,
+            details: data.details || '',
+            reporterId: data.reporterId || 'anonymous',
+            status: data.status || 'open',
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : Date.now(),
+          });
+        });
+        list.sort((a, b) => b.createdAt - a.createdAt);
+        setReports(list);
+        markSynced();
+      },
+      markError
+    );
+
+    const unsubSuspended = onSnapshot(
+      query(collection(db, 'suspendedSellers'), limit(30)),
+      (snap) => {
+        const list: SuspendedSeller[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            sellerName: data.sellerName || '',
+            sellerPhone: data.sellerPhone || '',
+            ownerId: data.ownerId || null,
+            reason: data.reason || '',
+            suspendedBy: data.suspendedBy || PRIMARY_ADMIN_EMAIL,
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+          });
+        });
+        setLiveSuspendedSellers(list);
+        markSynced();
+      },
+      () => {}
+    );
+
+    const unsubAdmins = onSnapshot(
+      query(collection(db, 'admins'), limit(25)),
+      (snap) => {
+        const list: AdminUser[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            email: data.email,
+            role: data.role || 'moderator',
+            addedBy: data.addedBy || PRIMARY_ADMIN_EMAIL,
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+          });
+        });
+        setAdmins(list);
+        markSynced();
+      },
+      () => {}
+    );
+
+    const unsubSettings = onSnapshot(
+      doc(db, 'settings', 'marketplace'),
+      (snap) => {
+        if (snap.exists()) {
+          setLiveAutoApprove(Boolean(snap.data().autoApproveListings));
+        }
+        markSynced();
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubListings();
+      unsubChats();
+      unsubCalls();
+      unsubReports();
+      unsubSuspended();
+      unsubAdmins();
+      unsubSettings();
+    };
+  }, [isAdmin, refreshServerCounts]);
 
   useEffect(() => {
     if (!isAdmin || !inspectedChatId) {
@@ -292,29 +452,61 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return () => unsub();
   }, [isAdmin, inspectedChatId]);
 
+  const effectiveSuspendedSellers = liveSuspendedSellers.length > 0 ? liveSuspendedSellers : suspendedSellers;
+  const effectiveListings = firestoreStatus === 'live' ? liveListings : allListings;
+
   const pendingListings = useMemo(
-    () => allListings.filter((l) => isListingPendingReview(l)),
-    [allListings]
+    () => effectiveListings.filter((l) => isListingPendingReview(l)),
+    [effectiveListings]
   );
   const activeListingsCount = useMemo(
-    () => allListings.filter((l) => isListingLive(l)).length,
-    [allListings]
+    () => effectiveListings.filter((l) => isListingLive(l)).length,
+    [effectiveListings]
   );
   const suspendedListingsCount = useMemo(
-    () => allListings.filter((l) => l.status === 'suspended').length,
-    [allListings]
+    () => effectiveListings.filter((l) => l.status === 'suspended').length,
+    [effectiveListings]
   );
   const totalViewsCount = useMemo(
-    () => allListings.reduce((sum, l) => sum + (l.views || 0), 0),
-    [allListings]
+    () => effectiveListings.reduce((sum, l) => sum + (l.views || 0), 0),
+    [effectiveListings]
   );
   const openReportsCount = useMemo(
-    () => (reports.length > 0 ? reports.filter((r) => r.status === 'open').length : openReportsBadge),
-    [reports, openReportsBadge]
+    () => reports.filter((r) => r.status === 'open').length,
+    [reports]
+  );
+  const ringingCallsCount = useMemo(
+    () => calls.filter((c) => c.status === 'ringing').length,
+    [calls]
   );
 
+  const categoryBreakdown = useMemo(() => {
+    const counts = new Map<CategoryId, { count: number; views: number }>();
+    liveListings.forEach((item) => {
+      const prev = counts.get(item.category) || { count: 0, views: 0 };
+      counts.set(item.category, {
+        count: prev.count + 1,
+        views: prev.views + (item.views || 0),
+      });
+    });
+    const total = liveListings.length || 1;
+    return CATEGORY_LIST.map((cat) => {
+      const stats = counts.get(cat.id) || { count: 0, views: 0 };
+      return {
+        id: cat.id,
+        name: cat.name,
+        count: stats.count,
+        views: stats.views,
+        pct: Math.round((stats.count / total) * 100),
+      };
+    })
+      .filter((c) => c.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  }, [liveListings]);
+
   const filteredListings = useMemo(() => {
-    return allListings.filter((item) => {
+    return effectiveListings.filter((item) => {
       if (listingStatusFilter === 'pending' && !isListingPendingReview(item)) return false;
       if (listingStatusFilter === 'active' && !isListingLive(item)) return false;
       if (listingStatusFilter === 'suspended' && item.status !== 'suspended') return false;
@@ -336,14 +528,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
       }
       return true;
     });
-  }, [allListings, listingSearch, listingCountryFilter, listingStatusFilter]);
+  }, [effectiveListings, listingSearch, listingCountryFilter, listingStatusFilter]);
 
   const uniqueSellers = useMemo(() => {
     const map = new Map<
       string,
       { name: string; phone: string; ownerId?: string | null; count: number; district: string }
     >();
-    allListings.forEach((l) => {
+    effectiveListings.forEach((l) => {
       const key = l.seller.name.toLowerCase();
       const existing = map.get(key);
       if (existing) {
@@ -359,7 +551,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       }
     });
     return Array.from(map.values());
-  }, [allListings]);
+  }, [effectiveListings]);
 
   if (!isAdmin) {
     return (
@@ -775,12 +967,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <button
             type="button"
             disabled={isRefreshing}
-            onClick={() => loadTabData(tab, true)}
+            onClick={refreshServerCounts}
             className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-[#00B53F] text-gray-700 dark:text-gray-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50"
-            title="Refresh current tab"
+            title="Refresh Firestore server totals"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#00B53F]' : ''}`} />
-            <span>Refresh</span>
+            <span>Sync Counts</span>
           </button>
 
           <button
@@ -794,17 +986,53 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       </div>
 
+      {/* Live Firestore Stream Connection Strip */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <Radio
+            className={`w-4 h-4 shrink-0 ${
+              firestoreStatus === 'live'
+                ? 'text-[#00B53F]'
+                : firestoreStatus === 'error'
+                ? 'text-red-500'
+                : 'text-amber-500'
+            }`}
+          />
+          <div className="text-xs">
+            <span className="font-bold text-gray-900 dark:text-white">
+              {firestoreStatus === 'live'
+                ? 'Firestore Live Stream Active'
+                : firestoreStatus === 'error'
+                ? 'Firestore Stream Error'
+                : 'Connecting to Cloud Firestore...'}
+            </span>
+            <span className="text-gray-400 mx-1.5">·</span>
+            <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+              DB: {firebaseConfig.firestoreDatabaseId}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-gray-500 dark:text-gray-400">
+          {firestoreErrorMsg && (
+            <span className="text-red-500 font-sans font-semibold">{firestoreErrorMsg}</span>
+          )}
+          <span>
+            Last sync: {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString() : '—'}
+          </span>
+        </div>
+      </div>
+
       {/* Listing Confirmation & Auto-Pass Control Panel */}
       <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
         <div className="flex items-start gap-3">
           <div
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              autoApproveListings
+              liveAutoApprove
                 ? 'bg-emerald-50 dark:bg-emerald-950 text-[#00B53F]'
                 : 'bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400'
             }`}
           >
-            {autoApproveListings ? <Zap className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+            {liveAutoApprove ? <Zap className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -813,16 +1041,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </h2>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                  autoApproveListings
+                  liveAutoApprove
                     ? 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]'
                     : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
                 }`}
               >
-                {autoApproveListings ? 'Auto-Pass Active' : '2-Hour Review Queue'}
+                {liveAutoApprove ? 'Auto-Pass Active' : '2-Hour Review Queue'}
               </span>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
-              {autoApproveListings
+              {liveAutoApprove
                 ? 'Auto-Pass is ON: all new seller products publish instantly without waiting 2 hours.'
                 : 'New seller products arrive here for admin confirmation and go live automatically after 2 hours if not reviewed earlier.'}
             </p>
@@ -861,19 +1089,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
             disabled={isUpdatingAutoPass}
             onClick={handleAutoPassToggleClick}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition disabled:opacity-50 ${
-              autoApproveListings
+              liveAutoApprove
                 ? 'bg-emerald-50 dark:bg-emerald-950/70 border-[#00B53F] text-[#00B53F]'
                 : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 hover:border-[#00B53F]'
             }`}
           >
             <span
               className={`w-8 h-4 rounded-full p-0.5 transition flex items-center ${
-                autoApproveListings ? 'bg-[#00B53F] justify-end' : 'bg-gray-400 justify-start'
+                liveAutoApprove ? 'bg-[#00B53F] justify-end' : 'bg-gray-400 justify-start'
               }`}
             >
               <span className="w-3 h-3 rounded-full bg-white shadow-2xs" />
             </span>
-            <span>{autoApproveListings ? 'Auto-Pass: ON' : 'Auto-Pass All'}</span>
+            <span>{liveAutoApprove ? 'Auto-Pass: ON' : 'Auto-Pass All'}</span>
           </button>
         </div>
       </div>
@@ -882,18 +1110,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {(
           [
-            { id: 'monitor', label: 'Monitor', icon: <Activity className="w-4 h-4" /> },
+            { id: 'monitor', label: 'Live Dashboard', icon: <Activity className="w-4 h-4" /> },
             {
               id: 'listings',
               label:
                 pendingListings.length > 0
-                  ? `Ads (${allListings.length} • ${pendingListings.length} pending)`
-                  : `Ads (${allListings.length})`,
+                  ? `Ads (${effectiveListings.length} · ${pendingListings.length} pending)`
+                  : `Ads (${serverCounts.listings ?? effectiveListings.length})`,
               icon: <Package className="w-4 h-4" />,
             },
-            { id: 'reports', label: `Reports (${openReportsCount})`, icon: <Flag className="w-4 h-4" /> },
-            { id: 'sellers', label: `Sellers (${suspendedSellers.length} susp.)`, icon: <Users className="w-4 h-4" /> },
-            { id: 'admins', label: `Admins (${(admins.length || adminsCountBadge) + 1})`, icon: <UserPlus className="w-4 h-4" /> },
+            { id: 'reports', label: `Reports (${serverCounts.openReports ?? openReportsCount})`, icon: <Flag className="w-4 h-4" /> },
+            { id: 'sellers', label: `Sellers (${effectiveSuspendedSellers.length} susp.)`, icon: <Users className="w-4 h-4" /> },
+            { id: 'admins', label: `Admins (${(serverCounts.admins ?? admins.length) + 1})`, icon: <UserPlus className="w-4 h-4" /> },
           ] as const
         ).map((item) => (
           <button
@@ -912,11 +1140,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
         ))}
       </div>
 
-      {/* MONITOR TAB */}
+      {/* MONITOR TAB (LIVE FIRESTORE DASHBOARD) */}
       {tab === 'monitor' && (
         <div className="space-y-6">
-          {/* Metrics */}
+          {/* Real Firestore KPI Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
+              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Firestore Ads</span>
+              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
+                {serverCounts.listings ?? liveListings.length}
+              </div>
+              <span className="text-[10px] font-mono text-gray-400">live docs</span>
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -930,40 +1166,140 @@ export const AdminView: React.FC<AdminViewProps> = ({
               }`}
             >
               <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Pending Review</span>
-              <div className={`text-2xl font-black mt-1 ${pendingListings.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-900 dark:text-white'}`}>
+              <div className={`text-2xl font-mono tabular-nums font-black mt-1 ${pendingListings.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-900 dark:text-white'}`}>
                 {pendingListings.length}
               </div>
+              <span className="text-[10px] font-mono text-gray-400">2h queue</span>
             </button>
+
             <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Active Ads</span>
-              <div className="text-2xl font-black text-[#00B53F] mt-1">{activeListingsCount}</div>
+              <div className="text-2xl font-mono tabular-nums font-black text-[#00B53F] mt-1">{activeListingsCount}</div>
+              <span className="text-[10px] font-mono text-gray-400">public live</span>
             </div>
+
             <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Total Views</span>
-              <div className="text-2xl font-black text-gray-900 dark:text-white mt-1">
+              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Real Ad Views</span>
+              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
                 {totalViewsCount.toLocaleString()}
               </div>
+              <span className="text-[10px] font-mono text-gray-400">tracked</span>
             </div>
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Suspended Ads</span>
-              <div className="text-2xl font-black text-amber-500 mt-1">{suspendedListingsCount}</div>
-            </div>
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Open Reports</span>
-              <div className="text-2xl font-black text-red-500 mt-1">{openReportsCount}</div>
-            </div>
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Suspended Sellers</span>
-              <div className="text-2xl font-black text-gray-900 dark:text-white mt-1">{suspendedSellers.length}</div>
-            </div>
+
             <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Live Chats</span>
-              <div className="text-2xl font-black text-blue-600 mt-1">{chats.length}</div>
+              <div className="text-2xl font-mono tabular-nums font-black text-blue-600 mt-1">
+                {serverCounts.chats ?? chats.length}
+              </div>
+              <span className="text-[10px] font-mono text-gray-400">threads</span>
             </div>
+
             <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Admin Team</span>
-              <div className="text-2xl font-black text-gray-900 dark:text-white mt-1">
-                {(admins.length || adminsCountBadge) + 1}
+              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Calls Logged</span>
+              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
+                {serverCounts.calls ?? calls.length}
+              </div>
+              <span className={`text-[10px] font-mono ${ringingCallsCount > 0 ? 'text-[#00B53F] font-bold' : 'text-gray-400'}`}>
+                {ringingCallsCount > 0 ? `${ringingCallsCount} ringing` : 'signaling'}
+              </span>
+            </div>
+
+            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
+              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Open Reports</span>
+              <div className="text-2xl font-mono tabular-nums font-black text-red-500 mt-1">
+                {serverCounts.openReports ?? openReportsCount}
+              </div>
+              <span className="text-[10px] font-mono text-gray-400">{reports.length} total</span>
+            </div>
+
+            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
+              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Susp. Sellers</span>
+              <div className="text-2xl font-mono tabular-nums font-black text-amber-500 mt-1">
+                {serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length}
+              </div>
+              <span className="text-[10px] font-mono text-gray-400">{(serverCounts.admins ?? admins.length) + 1} admins</span>
+            </div>
+          </div>
+
+          {/* Real Firestore Collection Inventory & Category Breakdown */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Database className="w-4 h-4 text-[#00B53F]" />
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Firestore Collections Live Readout
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono text-gray-400">onSnapshot</span>
+              </div>
+              <div className="divide-y divide-gray-100 dark:divide-gray-800 text-xs">
+                {[
+                  { path: '/listings', count: serverCounts.listings ?? liveListings.length, detail: `${activeListingsCount} live · ${pendingListings.length} pending · ${suspendedListingsCount} susp.` },
+                  { path: '/chats', count: serverCounts.chats ?? chats.length, detail: `${chats.length} synced threads` },
+                  { path: '/calls', count: serverCounts.calls ?? calls.length, detail: `${ringingCallsCount} active ringing` },
+                  { path: '/reports', count: reports.length, detail: `${openReportsCount} open awaiting action` },
+                  { path: '/suspendedSellers', count: serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length, detail: 'Seller restriction records' },
+                  { path: '/admins', count: (serverCounts.admins ?? admins.length) + 1, detail: 'Authorized accounts (incl. owner)' },
+                ].map((row) => (
+                  <div key={row.path} className="px-5 py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-mono font-bold text-gray-900 dark:text-white">{row.path}</div>
+                      <div className="text-[11px] text-gray-500 dark:text-gray-400">{row.detail}</div>
+                    </div>
+                    <div className="font-mono tabular-nums text-sm font-black text-[#00B53F]">
+                      {row.count}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[#00B53F]" />
+                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Live Firestore Ads by Category
+                  </h2>
+                </div>
+                <span className="text-[11px] font-mono tabular-nums text-gray-400">
+                  {liveListings.length} docs sampled
+                </span>
+              </div>
+              <div className="p-5 space-y-3">
+                {categoryBreakdown.length === 0 ? (
+                  <div className="py-6 text-center space-y-2">
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      No listing documents currently stored in Cloud Firestore `/listings`.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenSell}
+                      className="inline-flex items-center gap-1.5 bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>Publish First Firestore Ad</span>
+                    </button>
+                  </div>
+                ) : (
+                  categoryBreakdown.map((cat) => (
+                    <div key={cat.id} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-gray-800 dark:text-gray-200">{cat.name}</span>
+                        <span className="font-mono tabular-nums text-[11px] text-gray-500 dark:text-gray-400">
+                          {cat.count} {cat.count === 1 ? 'ad' : 'ads'} ({cat.pct}%) · {cat.views.toLocaleString()} views
+                        </span>
+                      </div>
+                      <div className="h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#00B53F] rounded-full transition-all duration-300"
+                          style={{ width: `${Math.max(4, cat.pct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
@@ -1121,7 +1457,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl overflow-x-auto">
               {(
                 [
-                  { id: 'all', label: `All (${allListings.length})` },
+                  { id: 'all', label: `All (${effectiveListings.length})` },
                   { id: 'pending', label: `Pending (${pendingListings.length})` },
                   { id: 'active', label: `Active (${activeListingsCount})` },
                   { id: 'suspended', label: `Suspended (${suspendedListingsCount})` },
@@ -1445,14 +1781,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
               <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
                 <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                  Suspended Sellers ({suspendedSellers.length})
+                  Suspended Sellers ({effectiveSuspendedSellers.length})
                 </h3>
               </div>
-              {suspendedSellers.length === 0 ? (
+              {effectiveSuspendedSellers.length === 0 ? (
                 <p className="p-6 text-xs text-center text-gray-500">No sellers currently suspended.</p>
               ) : (
                 <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {suspendedSellers.map((s) => (
+                  {effectiveSuspendedSellers.map((s) => (
                     <div key={s.id} className="p-4 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
@@ -1485,7 +1821,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
             <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[520px] overflow-y-auto">
               {uniqueSellers.map((seller) => {
-                const isSusp = suspendedSellers.some(
+                const isSusp = effectiveSuspendedSellers.some(
                   (s) => s.sellerName.toLowerCase() === seller.name.toLowerCase()
                 );
                 return (

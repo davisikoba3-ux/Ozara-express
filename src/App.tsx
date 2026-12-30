@@ -25,7 +25,6 @@ import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { JijiCategoryGrid } from './components/JijiCategoryGrid';
-import storefrontHeroImg from './assets/images/ozara_storefront_hero_1798624346308.jpg';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -1120,6 +1119,16 @@ export default function App() {
               firestoreListingIdsRef.current.delete(id);
               setListings((prev) => prev.filter((l) => l.id !== id));
             }}
+            onSyncFirestoreListings={(liveDocs) => {
+              const idSet = new Set(liveDocs.map((d) => d.id));
+              firestoreListingIdsRef.current = idSet;
+              if (liveDocs.length > 0) {
+                setListings((prev) => {
+                  const nonFirestore = prev.filter((l) => !idSet.has(l.id) && l.id.startsWith('ug-'));
+                  return [...liveDocs, ...nonFirestore];
+                });
+              }
+            }}
             onShowToast={showToast}
           />
         ) : activePage === 'product' && selectedListing ? (
@@ -1241,13 +1250,13 @@ export default function App() {
             <div className="mb-6 pb-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
-                  All Categories (Jiji Classifieds Style)
+                  All Categories
                 </h1>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Browse classified ads by department with vibrant Jiji category tiles
+                  Browse verified listings across all marketplace departments
                 </p>
               </div>
-              <span className="text-xs font-mono font-semibold text-[#00B53F]">
+              <span className="text-xs font-mono tabular-nums font-semibold text-[#00B53F]">
                 {CATEGORY_LIST.length} categories · {detectedCountry}
               </span>
             </div>

@@ -109,8 +109,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
       );
       setPendingGoogleUser(user);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      setError(msg);
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-blocked') {
+        setError('Pop-up was blocked by your browser. Please allow pop-ups for this site and try again.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setError('Google Sign-In pop-up was closed before completing sign-in.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `This domain (${window.location.hostname}) is not authorized in Firebase Console > Authentication > Settings > Authorized domains.`
+        );
+      } else {
+        const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }

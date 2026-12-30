@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   initializeAuth,
   getAuth,
+  setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
   browserPopupRedirectResolver,
@@ -47,6 +48,9 @@ try {
   });
 } catch {
   authInstance = getAuth(app);
+  setPersistence(authInstance, browserLocalPersistence).catch(() => {
+    setPersistence(authInstance, browserSessionPersistence).catch(() => {});
+  });
 }
 
 export const db = firestoreInstance;

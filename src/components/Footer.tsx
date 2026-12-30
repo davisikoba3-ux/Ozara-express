@@ -23,10 +23,10 @@ const FOOTER_LOCATIONS: { label: string; country: string; city: string }[] = [
 
 const FOOTER_CATEGORIES: { label: string; category: CategoryId }[] = [
   { label: 'Phones & Tablets', category: 'phones' },
-  { label: 'Vehicles & SUVs', category: 'vehicles' },
-  { label: 'Home Appliances', category: 'appliances' },
-  { label: 'Health & Beauty', category: 'beauty' },
-  { label: 'Property & Land', category: 'property' },
+  { label: 'Vehicles', category: 'vehicles' },
+  { label: 'Motorcycles', category: 'motorcycles' },
+  { label: 'Property', category: 'property' },
+  { label: 'Solar & Power', category: 'solar' },
   { label: 'Building & Tools', category: 'construction' },
 ];
 

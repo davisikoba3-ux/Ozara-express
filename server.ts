@@ -391,16 +391,22 @@ async function startServer() {
       'vehicles',
       'property',
       'electronics',
+      'laptops',
       'appliances',
       'furniture',
       'fashion',
       'beauty',
+      'motorcycles',
+      'spareparts',
+      'solar',
       'babies',
       'sports',
       'agriculture',
+      'animals',
       'construction',
-      'services',
+      'books',
       'jobs',
+      'services',
     ];
     const now = new Date().toISOString().split('T')[0];
     const catalog = await getPublicCatalog();
