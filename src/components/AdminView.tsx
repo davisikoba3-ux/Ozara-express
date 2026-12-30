@@ -28,6 +28,7 @@ import {
   Database,
   Radio,
   BarChart3,
+  DollarSign,
 } from 'lucide-react';
 import {
   AdReport,
@@ -36,6 +37,7 @@ import {
   Condition,
   Listing,
   SuspendedSeller,
+  DropshippingApplication,
 } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { CATEGORY_LIST } from '../data/categories';
@@ -79,7 +81,7 @@ interface AdminViewProps {
   onShowToast: (msg: string) => void;
 }
 
-type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'admins';
+type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'admins' | 'dropship';
 
 interface MonitorChat {
   id: string;
@@ -127,6 +129,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [liveAutoApprove, setLiveAutoApprove] = useState<boolean>(autoApproveListings);
   const [reports, setReports] = useState<AdReport[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [dropshipApps, setDropshipApps] = useState<DropshippingApplication[]>([]);
   const [chats, setChats] = useState<MonitorChat[]>([]);
   const [calls, setCalls] = useState<MonitorCall[]>([]);
   const [serverCounts, setServerCounts] = useState<{
@@ -136,6 +139,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     openReports: number | null;
     suspendedSellers: number | null;
     admins: number | null;
+    dropship: number | null;
   }>({
     listings: null,
     chats: null,
@@ -143,6 +147,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     openReports: null,
     suspendedSellers: null,
     admins: null,
+    dropship: null,
   });
   const [firestoreStatus, setFirestoreStatus] = useState<'connecting' | 'live' | 'error'>('connecting');
   const [firestoreErrorMsg, setFirestoreErrorMsg] = useState<string | null>(null);
@@ -202,6 +207,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         openReportsCountSnap,
         suspendedCountSnap,
         adminsCountSnap,
+        dropshipCountSnap,
       ] = await Promise.all([
         getCountFromServer(collection(db, 'listings')).catch(() => null),
         getCountFromServer(collection(db, 'chats')).catch(() => null),
@@ -209,6 +215,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'open'))).catch(() => null),
         getCountFromServer(collection(db, 'suspendedSellers')).catch(() => null),
         getCountFromServer(collection(db, 'admins')).catch(() => null),
+        getCountFromServer(collection(db, 'dropshippingApplications')).catch(() => null),
       ]);
 
       setServerCounts({
@@ -218,6 +225,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         openReports: openReportsCountSnap ? openReportsCountSnap.data().count : null,
         suspendedSellers: suspendedCountSnap ? suspendedCountSnap.data().count : null,
         admins: adminsCountSnap ? adminsCountSnap.data().count : null,
+        dropship: dropshipCountSnap ? dropshipCountSnap.data().count : null,
       });
       setLastSyncedAt(Date.now());
     } finally {
@@ -412,6 +420,29 @@ export const AdminView: React.FC<AdminViewProps> = ({
       () => {}
     );
 
+    const unsubDropship = onSnapshot(
+      query(collection(db, 'dropshippingApplications'), limit(30)),
+      (snap) => {
+        const list: DropshippingApplication[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            userEmail: data.userEmail || '',
+            userName: data.userName || 'Agent',
+            ninNumber: data.ninNumber || '',
+            idImageUrl: data.idImageUrl || '',
+            status: data.status || 'pending',
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+          });
+        });
+        list.sort((a, b) => b.createdAt - a.createdAt);
+        setDropshipApps(list);
+        markSynced();
+      },
+      () => {}
+    );
+
     return () => {
       unsubListings();
       unsubChats();
@@ -420,6 +451,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       unsubSuspended();
       unsubAdmins();
       unsubSettings();
+      unsubDropship();
     };
   }, [isAdmin, refreshServerCounts]);
 
@@ -479,6 +511,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const ringingCallsCount = useMemo(
     () => calls.filter((c) => c.status === 'ringing').length,
     [calls]
+  );
+  const pendingDropshipCount = useMemo(
+    () => dropshipApps.filter((a) => a.status === 'pending').length,
+    [dropshipApps]
   );
 
   const categoryBreakdown = useMemo(() => {
@@ -775,6 +811,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
       onShowToast(`Report marked ${status}`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `reports/${report.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUpdateDropshipStatus = async (appId: string, status: 'approved' | 'rejected') => {
+    setBusyId(appId);
+    try {
+      await updateDoc(doc(db, 'dropshippingApplications', appId), { status });
+      setDropshipApps((prev) => prev.map((a) => (a.id === appId ? { ...a, status } : a)));
+      onShowToast(`Dropshipping application ${status}`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `dropshippingApplications/${appId}`);
     } finally {
       setBusyId(null);
     }
@@ -1123,6 +1172,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             { id: 'reports', label: `Reports (${serverCounts.openReports ?? openReportsCount})`, icon: <Flag className="w-4 h-4" /> },
             { id: 'sellers', label: `Sellers (${effectiveSuspendedSellers.length} susp.)`, icon: <Users className="w-4 h-4" /> },
             { id: 'admins', label: `Admins (${(serverCounts.admins ?? admins.length) + 1})`, icon: <UserPlus className="w-4 h-4" /> },
+            { id: 'dropship', label: `Dropship Apps (${serverCounts.dropship ?? pendingDropshipCount})`, icon: <DollarSign className="w-4 h-4" /> },
           ] as const
         ).map((item) => (
           <button
@@ -1983,6 +2033,86 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* DROPSHIP APPLICATIONS TAB */}
+      {tab === 'dropship' && (
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 space-y-4 shadow-2xs">
+          <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
+            <div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-[#00B53F]" />
+                <span>Dropshipping Agent Applications ({dropshipApps.length})</span>
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                Review ID pictures and NIN numbers submitted by users. Once approved, users unlock the Earn Money dropshipping dashboard.
+              </p>
+            </div>
+          </div>
+
+          {dropshipApps.length === 0 ? (
+            <div className="py-12 text-center text-xs text-gray-500 dark:text-gray-400">
+              No dropshipping applications submitted yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {dropshipApps.map((app) => (
+                <div key={app.id} className="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex items-start gap-4">
+                    {app.idImageUrl ? (
+                      <img src={app.idImageUrl} alt="National ID" className="w-24 h-16 rounded-lg object-cover border border-gray-200 dark:border-gray-700 shrink-0 bg-gray-100" />
+                    ) : (
+                      <div className="w-24 h-16 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs text-gray-400 shrink-0">
+                        No ID Photo
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                          {app.userName} ({app.userEmail})
+                        </h3>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                          app.status === 'approved' ? 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]' : app.status === 'rejected' ? 'bg-red-100 dark:bg-red-950 text-red-600' : 'bg-amber-100 dark:bg-amber-950 text-amber-800'
+                        }`}>
+                          {app.status}
+                        </span>
+                      </div>
+                      <p className="text-xs font-mono text-gray-700 dark:text-gray-300 mt-1">
+                        NIN Number: <span className="font-bold text-[#00B53F]">{app.ninNumber}</span>
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Submitted: {new Date(app.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {app.status !== 'approved' && (
+                      <button
+                        type="button"
+                        disabled={busyId === app.id}
+                        onClick={() => handleUpdateDropshipStatus(app.id, 'approved')}
+                        className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+                      >
+                        Approve Agent
+                      </button>
+                    )}
+                    {app.status !== 'rejected' && (
+                      <button
+                        type="button"
+                        disabled={busyId === app.id}
+                        onClick={() => handleUpdateDropshipStatus(app.id, 'rejected')}
+                        className="bg-red-500 hover:bg-red-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

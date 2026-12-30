@@ -105,7 +105,7 @@ export const Header: React.FC<HeaderProps> = ({
                 isAdmin ? 'pl-3 pr-5 max-w-[120px]' : 'pl-8 pr-5 max-w-[140px]'
               } py-2 bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none cursor-pointer appearance-none`}
             >
-              <option value="All Cities" className="dark:bg-zinc-900">All Cities</option>
+              <option value="All Cities" className="dark:bg-zinc-900">All</option>
               {cities.map((city) => (
                 <option key={city.name} value={city.name} className="dark:bg-zinc-900">
                   {city.name}
@@ -120,7 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search phones, vehicles, electronics, property..."
+              placeholder="Search..."
               className="w-full px-2.5 py-2 bg-transparent text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none"
             />
             <button
@@ -148,7 +148,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-950'
                   : 'text-[#00B53F] hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
               }`}
-              title="Admin Control Center"
+              title="Admin"
             >
               <Shield className="w-4 h-4" />
               <span className="hidden sm:inline">Admin</span>
@@ -158,13 +158,13 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenChat}
-            aria-label="Chats and Support"
+            aria-label="Chats"
             className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
               activePage === 'chats'
                 ? 'text-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/40 font-semibold'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
             }`}
-            title="Customer Chats & Support"
+            title="Chats"
           >
             <MessageSquare className="w-4 h-4 text-[#00B53F]" />
             <span className="hidden sm:inline">Chats</span>
@@ -184,7 +184,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'text-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/40 font-semibold'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
             }`}
-            title="Profile & Dark Mode"
+            title="Profile"
           >
             <User className="w-4 h-4 text-[#00B53F]" />
             <span className="hidden sm:inline truncate max-w-[96px]">
@@ -203,7 +203,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign In</span>
+              <span>Sign in</span>
             </button>
           )}
 
@@ -213,14 +213,14 @@ export const Header: React.FC<HeaderProps> = ({
             className="hidden md:inline-flex bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
           >
             <Plus className="w-4 h-4" />
-            <span>Sell Item</span>
+            <span>Sell</span>
           </button>
         </nav>
       </div>
 
       {/* Compact Mobile Search Bar */}
       <div className="md:hidden px-3 pb-2 pt-1 flex gap-2 border-t border-zinc-100 dark:border-zinc-900">
-        <div className="relative shrink-0 w-28">
+        <div className="relative shrink-0 w-24">
           <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-[#00B53F]">
             <MapPin className="w-3.5 h-3.5" />
           </div>
@@ -229,7 +229,7 @@ export const Header: React.FC<HeaderProps> = ({
               value={selectedCountry}
               onChange={(e) => onCountryChange(e.target.value)}
               aria-label="Country"
-              className="w-full pl-6 pr-3 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
+              className="w-full pl-6 pr-2 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
             >
               <option value="All Countries">All</option>
               {selectedCountry &&
@@ -246,9 +246,9 @@ export const Header: React.FC<HeaderProps> = ({
               value={selectedDistrict}
               onChange={(e) => onDistrictChange(e.target.value)}
               aria-label="Nearby City"
-              className="w-full pl-6 pr-3 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
+              className="w-full pl-6 pr-2 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
             >
-              <option value="All Cities">All Cities</option>
+              <option value="All Cities">All</option>
               {cities.map((city) => (
                 <option key={city.name} value={city.name}>{city.name}</option>
               ))}
@@ -262,7 +262,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search store..."
+            placeholder="Search..."
             className="w-full px-2 py-1.5 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
           />
           <button

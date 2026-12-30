@@ -37,7 +37,9 @@ export type PageView =
   | 'report'
   | 'auth'
   | 'admin'
-  | 'terms';
+  | 'terms'
+  | 'referrals'
+  | 'dropship';
 
 export interface Listing {
   id: string;
@@ -122,3 +124,14 @@ export interface SuspendedSeller {
   suspendedBy: string;
   createdAt: number;
 }
+
+export interface DropshippingApplication {
+  id: string; // userUid
+  userEmail: string;
+  userName: string;
+  ninNumber: string;
+  idImageUrl: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: number;
+}
+

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, MapPin, Phone, Mail } from 'lucide-react';
+import { Phone, Mail } from 'lucide-react';
 import { CategoryId } from '../types';
 import { getCitiesForCountry } from '../data/locations';
 
@@ -11,6 +11,8 @@ interface FooterProps {
   onSelectCategory?: (category: CategoryId) => void;
   onOpenSupport?: () => void;
   onOpenTerms?: () => void;
+  onOpenReferrals?: () => void;
+  onOpenDropship?: () => void;
 }
 
 const FOOTER_LOCATIONS: { label: string; country: string; city: string }[] = [
@@ -39,31 +41,29 @@ export const Footer: React.FC<FooterProps> = ({
   onSelectCategory,
   onOpenSupport,
   onOpenTerms,
+  onOpenReferrals,
+  onOpenDropship,
 }) => {
   const localCities = getCitiesForCountry(currentCountry).slice(0, 6);
 
   return (
     <footer className="bg-zinc-950 text-zinc-300 pt-12 pb-20 md:pb-12 border-t border-zinc-800/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-zinc-800">
-          <div className="space-y-3">
-            <div className="font-display text-xl font-extrabold tracking-tight text-white">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pb-8 border-b border-zinc-800">
+          <div className="col-span-2 md:col-span-1 space-y-2.5">
+            <div className="font-display text-lg font-extrabold tracking-tight text-white">
               Ozara <span className="text-[#00B53F]">Express</span>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Modern local storefront connecting buyers and verified sellers across communities worldwide.
+              Buy and sell locally.
             </p>
-            <div className="flex items-center gap-2 text-xs text-[#00B53F] font-medium">
-              <Globe className="w-4 h-4 shrink-0" />
-              <span>5+ Years Serving Nearby Communities</span>
-            </div>
           </div>
 
           <div>
-            <h4 className="font-display text-white font-semibold text-sm mb-4">
-              {isAdmin ? 'Featured Markets' : `Cities in ${currentCountry}`}
+            <h4 className="font-display text-white font-semibold text-sm mb-3">
+              {isAdmin ? 'Markets' : 'Cities'}
             </h4>
-            <ul className="space-y-2.5 text-xs text-zinc-400">
+            <ul className="space-y-2 text-xs text-zinc-400">
               {isAdmin ? (
                 FOOTER_LOCATIONS.map((item) => (
                   <li key={item.label}>
@@ -72,7 +72,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => onSelectCountry?.(item.country, item.city)}
                       className="hover:text-white transition text-left cursor-pointer"
                     >
-                      {item.label}
+                      {item.city}
                     </button>
                   </li>
                 ))
@@ -84,21 +84,21 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => onSelectDistrict?.(city.name)}
                       className="hover:text-white transition text-left cursor-pointer"
                     >
-                      {city.name}, {currentCountry}
+                      {city.name}
                     </button>
                   </li>
                 ))
               ) : (
-                <li className="text-zinc-400">All Cities in {currentCountry}</li>
+                <li className="text-zinc-400">{currentCountry}</li>
               )}
             </ul>
           </div>
 
           <div>
-            <h4 className="font-display text-white font-semibold text-sm mb-4">
-              Departments
+            <h4 className="font-display text-white font-semibold text-sm mb-3">
+              Categories
             </h4>
-            <ul className="space-y-2.5 text-xs text-zinc-400">
+            <ul className="space-y-2 text-xs text-zinc-400">
               {FOOTER_CATEGORIES.map((item) => (
                 <li key={item.category}>
                   <button
@@ -111,19 +111,35 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
               ))}
             </ul>
+            <div className="mt-4 space-y-2 text-xs">
+              {onOpenReferrals && (
+                <button
+                  type="button"
+                  onClick={onOpenReferrals}
+                  className="block text-zinc-400 hover:text-white transition cursor-pointer font-medium"
+                >
+                  Referrals
+                </button>
+              )}
+              {onOpenDropship && (
+                <button
+                  type="button"
+                  onClick={onOpenDropship}
+                  className="block text-[#00B53F] hover:underline transition cursor-pointer font-semibold"
+                >
+                  Earn Money
+                </button>
+              )}
+            </div>
           </div>
 
           <div>
-            <h4 className="font-display text-white font-semibold text-sm mb-4">
-              Customer Support
+            <h4 className="font-display text-white font-semibold text-sm mb-3">
+              Support
             </h4>
-            <ul className="space-y-2.5 text-xs text-zinc-400">
+            <ul className="space-y-2 text-xs text-zinc-400">
               <li className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-[#00B53F] shrink-0" />
-                <span>Worldwide Support · Local Hubs</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-[#00B53F] shrink-0" />
+                <Phone className="w-3.5 h-3.5 text-[#00B53F] shrink-0" />
                 <a
                   href="tel:+256747943247"
                   className="font-mono tabular-nums hover:text-white transition font-semibold"
@@ -132,16 +148,16 @@ export const Footer: React.FC<FooterProps> = ({
                 </a>
               </li>
               <li className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-[#00B53F] shrink-0" />
-                <span>support@ozaraexpress.co.ug</span>
+                <Mail className="w-3.5 h-3.5 text-[#00B53F] shrink-0" />
+                <span className="truncate">support@ozaraexpress.co.ug</span>
               </li>
-              <li className="flex flex-wrap items-center gap-3 pt-1.5">
+              <li className="flex flex-wrap items-center gap-3 pt-2">
                 <a
                   href="tel:+256747943247"
-                  className="inline-flex items-center gap-1.5 bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl font-semibold text-xs transition"
+                  className="inline-flex items-center gap-1.5 bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs transition"
                 >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>Contact Now</span>
+                  <Phone className="w-3 h-3" />
+                  <span>Call</span>
                 </a>
                 {onOpenSupport && (
                   <button
@@ -149,7 +165,7 @@ export const Footer: React.FC<FooterProps> = ({
                     onClick={onOpenSupport}
                     className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
                   >
-                    Live Chat Support
+                    Chat
                   </button>
                 )}
               </li>
@@ -157,25 +173,17 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <p>© {new Date().getFullYear()} Ozara Express Marketplace. All rights reserved.</p>
-          <div className="flex items-center gap-4">
-            <span>Verified Sellers</span>
-            <span aria-hidden="true">·</span>
-            <span>Local Nearby Matching</span>
-            {onOpenTerms && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={onOpenTerms}
-                  className="text-zinc-300 hover:text-white underline underline-offset-2 transition cursor-pointer"
-                >
-                  Terms & Conditions
-                </button>
-              </>
-            )}
-          </div>
+        <div className="pt-5 flex items-center justify-between gap-4 text-xs text-zinc-500">
+          <p>© {new Date().getFullYear()} Ozara Express</p>
+          {onOpenTerms && (
+            <button
+              type="button"
+              onClick={onOpenTerms}
+              className="text-zinc-400 hover:text-white transition cursor-pointer"
+            >
+              Terms
+            </button>
+          )}
         </div>
       </div>
     </footer>

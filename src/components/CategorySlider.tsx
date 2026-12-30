@@ -83,15 +83,17 @@ const CategoryTile: React.FC<CategoryTileProps> = ({
         {category.name}
       </h3>
 
-      <span
-        className={`text-[11px] font-mono tabular-nums mt-0.5 ${
-          isSelected
-            ? 'text-zinc-300 dark:text-zinc-700'
-            : 'text-zinc-500 dark:text-zinc-400'
-        }`}
-      >
-        {count} {count === 1 ? 'ad' : 'ads'}
-      </span>
+      {count > 0 && (
+        <span
+          className={`text-[11px] font-mono tabular-nums mt-0.5 ${
+            isSelected
+              ? 'text-zinc-300 dark:text-zinc-700'
+              : 'text-zinc-500 dark:text-zinc-400'
+          }`}
+        >
+          {count}
+        </span>
+      )}
     </button>
   );
 };
@@ -145,11 +147,11 @@ export const CategorySlider: React.FC<CategorySliderProps> = ({
   return (
     <section aria-label="Browse Categories" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2.5">
+        <div className="flex items-baseline gap-2">
           <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white tracking-tight">
-            Browse Departments
+            Categories
           </h2>
-          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+          <span className="text-xs font-mono tabular-nums text-zinc-400">
             {CATEGORY_LIST.length}
           </span>
         </div>

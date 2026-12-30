@@ -10,7 +10,6 @@ import {
   SuspendedSeller,
 } from './types';
 import { Header } from './components/Header';
-import { CategoryBar } from './components/CategoryBar';
 import { FilterBar } from './components/FilterBar';
 import { ProductGrid } from './components/ProductGrid';
 import { ProductDetailView } from './components/ProductDetailView';
@@ -26,6 +25,8 @@ import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { CategorySlider } from './components/CategorySlider';
 import { TermsView } from './components/TermsView';
+import { ReferralsView } from './components/ReferralsView';
+import { DropshippingView } from './components/DropshippingView';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -1069,6 +1070,26 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'referrals') {
+      applySeoMetadata({
+        title: 'Referral Rewards & Prizes – Ozara Express',
+        description: 'Invite friends to Ozara Express and win cash prizes, free top ad boosts, and mobile phone gifts.',
+        canonicalUrl: baseUrl,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
+    if (activePage === 'dropship') {
+      applySeoMetadata({
+        title: 'Verified Dropshipping & Earnings – Ozara Express',
+        description: 'Upload your ID and NIN number to verify your agent account and start making money with dropshipping.',
+        canonicalUrl: baseUrl,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
     const activeCatObj =
       filters.category !== 'all'
         ? CATEGORY_LIST.find((c) => c.id === filters.category)
@@ -1131,15 +1152,6 @@ export default function App() {
         isAdmin={isAdmin}
         onOpenAuth={() => navigateTo('auth')}
       />
-
-      {/* Category Bar shown cleanly on Home Marketplace only */}
-      {activePage === 'home' && (
-        <CategoryBar
-          listings={publicListings}
-          selectedCategory={filters.category}
-          onSelectCategory={(cat) => handleFilterChange({ category: cat })}
-        />
-      )}
 
       {/* Single Clean Active Page Flow */}
       <main className="flex-1 pb-20 md:pb-12">
@@ -1204,6 +1216,25 @@ export default function App() {
         ) : activePage === 'terms' ? (
           <TermsView
             onBack={() => navigateTo(returnPage === 'terms' ? 'home' : returnPage)}
+          />
+        ) : activePage === 'referrals' ? (
+          <ReferralsView
+            userUid={userUid}
+            userEmail={userEmail}
+            onBack={() => navigateTo('home')}
+            onShowToast={showToast}
+            onOpenAuth={() => navigateTo('auth', 'referrals')}
+          />
+        ) : activePage === 'dropship' ? (
+          <DropshippingView
+            userUid={userUid}
+            userEmail={userEmail}
+            allListings={publicListings}
+            profilePrefs={profilePrefs}
+            onBack={() => navigateTo('home')}
+            onShowToast={showToast}
+            onOpenAuth={() => navigateTo('auth', 'dropship')}
+            onSelectListing={handleSelectListing}
           />
         ) : activePage === 'report' && selectedListing ? (
           <ReportView
@@ -1299,20 +1330,16 @@ export default function App() {
             onToggleDark={() => setIsDark((prev) => !prev)}
             profilePrefs={profilePrefs}
             onUpdateProfilePrefs={handleUpdateProfilePrefs}
+            onOpenDropship={() => navigateTo('dropship', 'account')}
           />
         ) : activePage === 'categories' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
-            <div className="mb-6 pb-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
-                  All Categories
-                </h1>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Browse verified listings across all marketplace departments
-                </p>
-              </div>
-              <span className="text-xs font-mono tabular-nums font-semibold text-[#00B53F]">
-                {CATEGORY_LIST.length} categories · {detectedCountry}
+            <div className="mb-5 pb-3 border-b border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between gap-2">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
+                Categories
+              </h1>
+              <span className="text-xs font-mono tabular-nums text-zinc-400">
+                {CATEGORY_LIST.length}
               </span>
             </div>
             <CategorySlider
@@ -1380,6 +1407,8 @@ export default function App() {
           navigateTo('chats');
         }}
         onOpenTerms={() => navigateTo('terms')}
+        onOpenReferrals={() => navigateTo('referrals')}
+        onOpenDropship={() => navigateTo('dropship')}
       />
 
       {/* Sticky Mobile Bottom Navigation Bar */}

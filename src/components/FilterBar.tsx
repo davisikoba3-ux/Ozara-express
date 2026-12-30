@@ -35,35 +35,32 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
   return (
     <div className="mb-6 space-y-3">
-      {/* Clean 2027 Storefront Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-zinc-200/80 dark:border-zinc-800">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+      {/* Compact Storefront Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           {isAdmin && filters.country === 'All Countries' ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-white">
               <Shield className="w-3.5 h-3.5 text-[#00B53F]" />
-              <span>Admin Global Catalog</span>
+              <span>Global</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-medium text-zinc-900 dark:text-white">
               <LocateFixed className="w-3.5 h-3.5 text-[#00B53F]" />
               <span>
-                Shopping near{' '}
-                <strong className="font-semibold text-zinc-900 dark:text-white">
-                  {filters.district !== 'All Cities'
-                    ? `${filters.district}, `
-                    : detectedCity
-                    ? `${detectedCity}, `
-                    : ''}
-                  {filters.country}
-                </strong>
+                {filters.district !== 'All Cities'
+                  ? `${filters.district}, `
+                  : detectedCity
+                  ? `${detectedCity}, `
+                  : ''}
+                {filters.country}
               </span>
             </span>
           )}
 
           <span aria-hidden="true">·</span>
 
-          <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-white">
-            {totalCount} {totalCount === 1 ? 'listing' : 'listings'}
+          <span className="font-mono tabular-nums font-semibold text-zinc-700 dark:text-zinc-300">
+            {totalCount} {totalCount === 1 ? 'ad' : 'ads'}
           </span>
 
           <span aria-hidden="true">·</span>
@@ -74,7 +71,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             disabled={isLocating}
             className="text-xs font-semibold text-[#00B53F] hover:underline disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {isLocating ? 'Locating...' : 'Update location'}
+            {isLocating ? '...' : 'Locate'}
           </button>
         </div>
 
@@ -114,7 +111,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <button
               type="button"
               onClick={onResetFilters}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 whitespace-nowrap shrink-0 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 whitespace-nowrap shrink-0 transition cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -126,13 +123,13 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <select
               value={filters.sortBy}
               onChange={(e) => onFilterChange({ sortBy: e.target.value as FilterState['sortBy'] })}
-              aria-label="Sort listings"
+              aria-label="Sort"
               className="bg-transparent text-xs font-medium text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer"
             >
-              <option value="nearby" className="dark:bg-zinc-900">Nearby First</option>
+              <option value="nearby" className="dark:bg-zinc-900">Nearby</option>
               <option value="newest" className="dark:bg-zinc-900">Newest</option>
-              <option value="price_low" className="dark:bg-zinc-900">Price: Low to High</option>
-              <option value="price_high" className="dark:bg-zinc-900">Price: High to Low</option>
+              <option value="price_low" className="dark:bg-zinc-900">Lowest</option>
+              <option value="price_high" className="dark:bg-zinc-900">Highest</option>
             </select>
           </div>
         </div>
@@ -140,26 +137,24 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
       {/* Collapsible Min/Max Price Filter */}
       {showPriceFilter && (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 flex flex-wrap items-center gap-3 animate-fade-in">
-          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-            Price Range (UGX):
-          </span>
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 flex flex-wrap items-center gap-2.5 animate-fade-in">
+          <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">UGX</span>
           <input
             type="number"
             min={0}
-            placeholder="Min price"
+            placeholder="Min"
             value={filters.minPrice}
             onChange={(e) => onFilterChange({ minPrice: e.target.value })}
-            className="w-32 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
+            className="w-28 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
           />
-          <span className="text-xs text-zinc-400">to</span>
+          <span className="text-xs text-zinc-400">–</span>
           <input
             type="number"
             min={0}
-            placeholder="Max price"
+            placeholder="Max"
             value={filters.maxPrice}
             onChange={(e) => onFilterChange({ maxPrice: e.target.value })}
-            className="w-32 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
+            className="w-28 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs font-mono tabular-nums text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
           />
         </div>
       )}
