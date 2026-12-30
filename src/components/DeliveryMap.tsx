@@ -1,8 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { Box, Layers, Radio, Loader2 } from 'lucide-react';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { formatUGX } from '../utils/format';
+import {
+  loadOSMBuildings,
+  OSMBUILDINGS_DATA_URL,
+  OSMBuildingsInstance,
+} from '../utils/osmBuildings';
 
 export interface MapJobMarker {
   id: string;
@@ -22,6 +30,13 @@ export interface RouteMetrics {
   isRoadRoute: boolean;
 }
 
+export interface TrackingCoords {
+  lat: number;
+  lng: number;
+  updatedAt?: number;
+  riderName?: string;
+}
+
 interface DeliveryMapProps {
   pickupLat?: number;
   pickupLng?: number;
@@ -32,6 +47,20 @@ interface DeliveryMapProps {
   riderLat?: number;
   riderLng?: number;
   riderLabel?: string;
+  /** Optional Firestore document to subscribe to for real-time rider tracking */
+  trackingCollection?: 'orders' | 'riders';
+  trackingDocId?: string | null;
+  onLiveCoordsUpdate?: (coords: TrackingCoords) => void;
+  /** Optional 2D / 3D toggle button (default true) */
+  enable3DToggle?: boolean;
+  /** Optional CSS top offset for top-right controls (e.g. below a floating header bar) */
+  controlsTopClassName?: string;
+  /** Optional built-in Rider GPS Broadcast button (for riders & testing) */
+  showBroadcastToggle?: boolean;
+  broadcastTarget?: { collection: 'orders' | 'riders'; id: string };
+  isBroadcasting?: boolean;
+  onToggleBroadcast?: () => void;
+  broadcastLastUpdated?: number | null;
   jobMarkers?: MapJobMarker[];
   selectedJobId?: string | null;
   onSelectJob?: (id: string) => void;
@@ -44,6 +73,17 @@ interface DeliveryMapProps {
 }
 
 const DEFAULT_KAMPALA: [number, number] = [0.3163, 32.5822];
+const MIN_3D_ZOOM = 16;
+const GPS_WRITE_INTERVAL_MS = 4000;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const pickupIcon = L.divIcon({
   className: 'ozara-map-pin',
@@ -59,15 +99,30 @@ const dropoffIcon = L.divIcon({
   iconAnchor: [15, 15],
 });
 
-const riderIcon = L.divIcon({
-  className: 'ozara-map-pin',
-  html: `<div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;">
-    <span style="position:absolute;inset:0;border-radius:9999px;background:rgba(37,99,235,0.28);animation:sellPulseRing 2.1s ease-out infinite;"></span>
-    <div style="position:relative;width:24px;height:24px;border-radius:9999px;background:#2563eb;color:#fff;border:3px solid #fff;box-shadow:0 3px 12px rgba(37,99,235,0.6);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;font-family:'Plus Jakarta Sans',sans-serif;">R</div>
-  </div>`,
-  iconSize: [38, 38],
-  iconAnchor: [19, 19],
-});
+/**
+ * Custom motorcycle / boda-boda rider marker with live pulse halo.
+ */
+function createMotorcycleRiderIcon(headingDeg = 0): L.DivIcon {
+  const safeAngle = Number.isFinite(headingDeg) ? headingDeg : 0;
+  return L.divIcon({
+    className: 'ozara-map-pin ozara-rider-marker',
+    html: `<div style="position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center;">
+      <span style="position:absolute;inset:2px;border-radius:9999px;background:rgba(37,99,235,0.26);animation:sellPulseRing 2s ease-out infinite;"></span>
+      <div style="position:relative;width:34px;height:34px;border-radius:9999px;background:#2563eb;color:#fff;border:2.5px solid #fff;box-shadow:0 4px 14px rgba(37,99,235,0.58);display:flex;align-items:center;justify-content:center;transform:rotate(${safeAngle}deg);transition:transform 350ms ease-out;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5.5" cy="17.5" r="3"></circle>
+          <circle cx="18.5" cy="17.5" r="3"></circle>
+          <path d="M15 6h2l2.5 6"></path>
+          <path d="M12 17.5l2.5-5.5-3.5-2.5H7.5"></path>
+          <path d="M5.5 17.5L8 12h4.5"></path>
+          <circle cx="13.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"></circle>
+        </svg>
+      </div>
+    </div>`,
+    iconSize: [46, 46],
+    iconAnchor: [23, 23],
+  });
+}
 
 function createJobPriceIcon(feeUgx: number, isSelected: boolean) {
   const bg = isSelected ? '#00B53F' : '#18181b';
@@ -83,16 +138,42 @@ function createJobPriceIcon(feeUgx: number, isSelected: boolean) {
   });
 }
 
+function computeBearingDeg(
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number
+): number {
+  const dLat = toLat - fromLat;
+  const dLng = toLng - fromLng;
+  if (Math.abs(dLat) < 0.00001 && Math.abs(dLng) < 0.00001) return 0;
+  // Subtle tilt for side-profile motorcycle icon (-25 to +25 deg)
+  const raw = Math.atan2(dLat, dLng) * (180 / Math.PI);
+  return Math.max(-25, Math.min(25, -raw * 0.35));
+}
+
+function formatUpdatedTime(ts?: number | null): string {
+  if (!ts) return '';
+  return new Date(ts).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+/**
+ * Manages Leaflet viewport resize and route fitting WITHOUT resetting zoom on live rider ticks.
+ */
 const MapViewportController: React.FC<{
-  points: [number, number][];
+  routeFocusPoints: [number, number][];
   riderCoords?: [number, number];
   recenterSignal?: number;
   fitAllSignal?: number;
   allJobPoints: [number, number][];
-}> = ({ points, riderCoords, recenterSignal, fitAllSignal, allJobPoints }) => {
+  is3D: boolean;
+}> = ({ routeFocusPoints, riderCoords, recenterSignal, fitAllSignal, allJobPoints, is3D }) => {
   const map = useMap();
 
-  // Keep Leaflet tiles crisp on container resize / layout changes
   useEffect(() => {
     const id = setTimeout(() => {
       map.invalidateSize();
@@ -105,53 +186,294 @@ const MapViewportController: React.FC<{
     };
   }, [map]);
 
-  // Fit active route bounds when route points change
-  const pointsKey = useMemo(
-    () => points.map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join('|'),
-    [points]
+  // Only refit bounds when pickup/dropoff or job list changes (never on live rider GPS ticks)
+  const routeKey = useMemo(
+    () => routeFocusPoints.map((p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`).join('|'),
+    [routeFocusPoints]
   );
 
   useEffect(() => {
-    if (points.length === 0) return;
-    if (points.length === 1) {
-      map.flyTo(points[0], 14, { duration: 0.7 });
+    if (routeFocusPoints.length === 0) return;
+    if (routeFocusPoints.length === 1) {
+      const minZoom = is3D ? Math.max(MIN_3D_ZOOM, map.getZoom()) : 14;
+      map.flyTo(routeFocusPoints[0], minZoom, { duration: 0.7 });
       return;
     }
-    const bounds = L.latLngBounds(points);
+    const bounds = L.latLngBounds(routeFocusPoints);
     map.fitBounds(bounds, {
       paddingTopLeft: [48, 84],
       paddingBottomRight: [48, 84],
-      maxZoom: 15,
+      maxZoom: is3D ? 17 : 15,
       animate: true,
     });
-  }, [map, pointsKey]);
+  }, [map, routeKey]);
 
   // Explicit "Locate Me" trigger
   useEffect(() => {
     if (!recenterSignal || !riderCoords) return;
-    map.flyTo(riderCoords, 15, { duration: 0.75 });
+    const targetZoom = is3D ? Math.max(MIN_3D_ZOOM, map.getZoom()) : 15;
+    map.flyTo(riderCoords, targetZoom, { duration: 0.75 });
   }, [map, recenterSignal]);
 
   // Explicit "Fit All Jobs" trigger
   useEffect(() => {
     if (!fitAllSignal) return;
-    const targets = allJobPoints.length > 0 ? allJobPoints : points;
+    const targets = allJobPoints.length > 0 ? allJobPoints : routeFocusPoints;
     if (targets.length === 0) {
-      map.flyTo(DEFAULT_KAMPALA, 13, { duration: 0.7 });
+      map.flyTo(DEFAULT_KAMPALA, is3D ? MIN_3D_ZOOM : 13, { duration: 0.7 });
       return;
     }
     if (targets.length === 1) {
-      map.flyTo(targets[0], 14, { duration: 0.7 });
+      map.flyTo(targets[0], is3D ? MIN_3D_ZOOM : 14, { duration: 0.7 });
       return;
     }
     const bounds = L.latLngBounds(targets);
     map.fitBounds(bounds, {
       paddingTopLeft: [48, 84],
       paddingBottomRight: [48, 84],
-      maxZoom: 14,
+      maxZoom: is3D ? 17 : 14,
       animate: true,
     });
   }, [map, fitAllSignal]);
+
+  return null;
+};
+
+/**
+ * Manages the OSMBuildings 3D layer inside a ref and enforces >= zoom 16 when 3D mode is active.
+ */
+const OsmBuildingsController: React.FC<{
+  enabled: boolean;
+  focusCoords?: [number, number];
+  onLoadingChange: (loading: boolean) => void;
+  onError: (msg: string) => void;
+}> = ({ enabled, focusCoords, onLoadingChange, onError }) => {
+  const map = useMap();
+  const osmbRef = useRef<OSMBuildingsInstance | null>(null);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    cancelledRef.current = false;
+
+    if (!enabled) {
+      if (osmbRef.current && map.hasLayer(osmbRef.current)) {
+        map.removeLayer(osmbRef.current);
+      }
+      onLoadingChange(false);
+      onError('');
+      return;
+    }
+
+    // Automatically zoom to at least level 16 so 3D buildings render
+    if (map.getZoom() < MIN_3D_ZOOM) {
+      const target = focusCoords || [map.getCenter().lat, map.getCenter().lng];
+      map.setView(target, MIN_3D_ZOOM, { animate: true });
+    }
+
+    const activateLayer = async () => {
+      try {
+        onError('');
+        if (!osmbRef.current) {
+          onLoadingChange(true);
+          const OSMBuildings = await loadOSMBuildings();
+          if (cancelledRef.current) return;
+
+          const instance = new OSMBuildings(map).load(OSMBUILDINGS_DATA_URL);
+          instance.style?.({
+            wallColor: 'rgba(212, 212, 216, 0.92)',
+            roofColor: 'rgba(244, 244, 245, 0.96)',
+            strokeColor: 'rgba(113, 113, 122, 0.55)',
+          });
+          osmbRef.current = instance;
+        }
+
+        if (osmbRef.current && !map.hasLayer(osmbRef.current)) {
+          map.addLayer(osmbRef.current);
+        }
+      } catch {
+        if (!cancelledRef.current) {
+          onError('3D buildings unavailable right now');
+        }
+      } finally {
+        if (!cancelledRef.current) {
+          onLoadingChange(false);
+        }
+      }
+    };
+
+    activateLayer();
+
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, [enabled, map]);
+
+  // Clean up layer on unmount
+  useEffect(() => {
+    return () => {
+      if (osmbRef.current && map.hasLayer(osmbRef.current)) {
+        map.removeLayer(osmbRef.current);
+      }
+    };
+  }, [map]);
+
+  return null;
+};
+
+/**
+ * Imperatively animates the custom motorcycle marker across coordinate updates
+ * and keeps a dashed L.polyline drawn from the rider's current position to the destination
+ * WITHOUT touching the user's current zoom or pan level.
+ */
+const LiveRiderTrackingLayer: React.FC<{
+  riderLat?: number;
+  riderLng?: number;
+  riderLabel?: string;
+  riderUpdatedAt?: number;
+  dropoffLat?: number;
+  dropoffLng?: number;
+}> = ({ riderLat, riderLng, riderLabel, riderUpdatedAt, dropoffLat, dropoffLng }) => {
+  const map = useMap();
+  const markerRef = useRef<L.Marker | null>(null);
+  const dashedLineRef = useRef<L.Polyline | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const lastCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+
+  const hasRider = typeof riderLat === 'number' && typeof riderLng === 'number';
+  const hasDropoff = typeof dropoffLat === 'number' && typeof dropoffLng === 'number';
+
+  // Smoothly move motorcycle marker whenever rider coords update (never resets map zoom)
+  useEffect(() => {
+    if (!hasRider) {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      if (markerRef.current) {
+        map.removeLayer(markerRef.current);
+        markerRef.current = null;
+      }
+      lastCoordsRef.current = null;
+      return;
+    }
+
+    const safeName = escapeHtml(riderLabel || 'Ozara Rider');
+    const timeLabel = riderUpdatedAt ? ` · ${escapeHtml(formatUpdatedTime(riderUpdatedAt))}` : '';
+    const popupHtml = `<div style="font-size:12px;font-weight:700;color:#09090b;">${safeName}</div><div style="font-size:11px;color:#00B53F;font-weight:600;">Live GPS${timeLabel}</div>`;
+
+    if (!markerRef.current) {
+      const initialIcon = createMotorcycleRiderIcon(0);
+      const marker = L.marker([riderLat!, riderLng!], {
+        icon: initialIcon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+      marker.bindPopup(popupHtml);
+      markerRef.current = marker;
+      lastCoordsRef.current = { lat: riderLat!, lng: riderLng! };
+      return;
+    }
+
+    markerRef.current.setPopupContent(popupHtml);
+
+    const startLatLng = markerRef.current.getLatLng();
+    const startLat = startLatLng.lat;
+    const startLng = startLatLng.lng;
+    const endLat = riderLat!;
+    const endLng = riderLng!;
+
+    const moved =
+      Math.abs(endLat - startLat) > 0.000005 || Math.abs(endLng - startLng) > 0.000005;
+
+    if (!moved) {
+      return;
+    }
+
+    const bearing = computeBearingDeg(startLat, startLng, endLat, endLng);
+    markerRef.current.setIcon(createMotorcycleRiderIcon(bearing));
+
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+    }
+
+    const durationMs = 1100;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Cubic ease-out for natural glide
+      const eased = 1 - Math.pow(1 - t, 3);
+      const curLat = startLat + (endLat - startLat) * eased;
+      const curLng = startLng + (endLng - startLng) * eased;
+
+      markerRef.current?.setLatLng([curLat, curLng]);
+
+      // Keep dashed route line pinned to the gliding motorcycle in sync
+      if (dashedLineRef.current && hasDropoff) {
+        dashedLineRef.current.setLatLngs([
+          [curLat, curLng],
+          [dropoffLat!, dropoffLng!],
+        ]);
+      }
+
+      if (t < 1) {
+        animFrameRef.current = requestAnimationFrame(step);
+      } else {
+        animFrameRef.current = null;
+        lastCoordsRef.current = { lat: endLat, lng: endLng };
+      }
+    };
+
+    animFrameRef.current = requestAnimationFrame(step);
+  }, [map, hasRider, riderLat, riderLng, riderLabel, riderUpdatedAt, hasDropoff, dropoffLat, dropoffLng]);
+
+  // Draw/update dashed L.polyline between rider's current coords and customer's destination
+  useEffect(() => {
+    if (!hasRider || !hasDropoff) {
+      if (dashedLineRef.current) {
+        map.removeLayer(dashedLineRef.current);
+        dashedLineRef.current = null;
+      }
+      return;
+    }
+
+    const currentPos = markerRef.current?.getLatLng();
+    const startPoint: [number, number] = currentPos
+      ? [currentPos.lat, currentPos.lng]
+      : [riderLat!, riderLng!];
+    const endPoint: [number, number] = [dropoffLat!, dropoffLng!];
+
+    if (!dashedLineRef.current) {
+      dashedLineRef.current = L.polyline([startPoint, endPoint], {
+        color: '#2563eb',
+        weight: 3.5,
+        opacity: 0.9,
+        dashArray: '8, 8',
+        lineCap: 'round',
+        lineJoin: 'round',
+      }).addTo(map);
+    } else {
+      dashedLineRef.current.setLatLngs([startPoint, endPoint]);
+    }
+  }, [map, hasRider, hasDropoff, riderLat, riderLng, dropoffLat, dropoffLng]);
+
+  // Cleanup imperative layers on unmount
+  useEffect(() => {
+    return () => {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+      if (markerRef.current) {
+        map.removeLayer(markerRef.current);
+        markerRef.current = null;
+      }
+      if (dashedLineRef.current) {
+        map.removeLayer(dashedLineRef.current);
+        dashedLineRef.current = null;
+      }
+    };
+  }, [map]);
 
   return null;
 };
@@ -166,6 +488,16 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
   riderLat,
   riderLng,
   riderLabel,
+  trackingCollection,
+  trackingDocId,
+  onLiveCoordsUpdate,
+  enable3DToggle = true,
+  controlsTopClassName = 'top-3',
+  showBroadcastToggle = false,
+  broadcastTarget,
+  isBroadcasting: controlledBroadcasting,
+  onToggleBroadcast,
+  broadcastLastUpdated: controlledLastUpdated,
   jobMarkers = [],
   selectedJobId,
   onSelectJob,
@@ -176,13 +508,175 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
   rounded = true,
   borderless = false,
 }) => {
-  const hasPickup = typeof pickupLat === 'number' && typeof pickupLng === 'number';
-  const hasDropoff = typeof dropoffLat === 'number' && typeof dropoffLng === 'number';
-  const hasRider = typeof riderLat === 'number' && typeof riderLng === 'number';
-
+  const [is3D, setIs3D] = useState(false);
+  const [is3DLoading, setIs3DLoading] = useState(false);
+  const [threeDError, setThreeDError] = useState('');
   const [roadCoords, setRoadCoords] = useState<[number, number][] | null>(null);
 
-  // Fetch real Kampala street route from OpenStreetMap OSRM router
+  // Real-time Firestore tracking state (Customer View)
+  const [liveTracked, setLiveTracked] = useState<TrackingCoords | null>(null);
+
+  // Internal Rider GPS Broadcast state (used when broadcastTarget is provided without controlled handlers)
+  const [internalBroadcasting, setInternalBroadcasting] = useState(false);
+  const [internalLastUpdated, setInternalLastUpdated] = useState<number | null>(null);
+  const [broadcastError, setBroadcastError] = useState('');
+  const watchIdRef = useRef<number | null>(null);
+  const lastWriteRef = useRef<number>(0);
+
+  const isBroadcasting = controlledBroadcasting ?? internalBroadcasting;
+  const broadcastLastUpdated = controlledLastUpdated ?? internalLastUpdated;
+
+  // Subscribe to Firestore document (orders/{orderId} or riders/{riderId}) via onSnapshot
+  useEffect(() => {
+    if (!trackingCollection || !trackingDocId) {
+      setLiveTracked(null);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, trackingCollection, trackingDocId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, unknown>;
+        const latVal =
+          typeof data.riderLat === 'number'
+            ? data.riderLat
+            : typeof data.currentLat === 'number'
+            ? data.currentLat
+            : typeof data.lat === 'number'
+            ? data.lat
+            : undefined;
+        const lngVal =
+          typeof data.riderLng === 'number'
+            ? data.riderLng
+            : typeof data.currentLng === 'number'
+            ? data.currentLng
+            : typeof data.lng === 'number'
+            ? data.lng
+            : undefined;
+
+        if (typeof latVal === 'number' && typeof lngVal === 'number') {
+          const updatedAt =
+            typeof data.riderUpdatedAt === 'number'
+              ? data.riderUpdatedAt
+              : typeof data.updatedAt === 'number'
+              ? data.updatedAt
+              : undefined;
+          const next: TrackingCoords = {
+            lat: latVal,
+            lng: lngVal,
+            updatedAt,
+            riderName:
+              typeof data.riderName === 'string'
+                ? data.riderName
+                : typeof data.fullName === 'string'
+                ? data.fullName
+                : undefined,
+          };
+          setLiveTracked(next);
+          onLiveCoordsUpdate?.(next);
+        }
+      },
+      () => {
+        // Keep last known position if listener encounters a transient issue
+      }
+    );
+
+    return () => unsub();
+  }, [trackingCollection, trackingDocId]);
+
+  // Self-managed GPS broadcast when broadcastTarget is supplied without external toggle handler
+  const writeBroadcastCoords = useCallback(
+    async (lat: number, lng: number) => {
+      if (!broadcastTarget) return;
+      const now = Date.now();
+      try {
+        if (broadcastTarget.collection === 'orders') {
+          await updateDoc(doc(db, 'orders', broadcastTarget.id), {
+            riderLat: lat,
+            riderLng: lng,
+            riderUpdatedAt: now,
+            updatedAt: now,
+          });
+        } else {
+          await updateDoc(doc(db, 'riders', broadcastTarget.id), {
+            currentLat: lat,
+            currentLng: lng,
+            updatedAt: now,
+          });
+        }
+        setInternalLastUpdated(now);
+        setLiveTracked((prev) => ({
+          lat,
+          lng,
+          updatedAt: now,
+          riderName: prev?.riderName,
+        }));
+      } catch {
+        setBroadcastError('Could not update Firestore location');
+      }
+    },
+    [broadcastTarget?.collection, broadcastTarget?.id]
+  );
+
+  useEffect(() => {
+    if (onToggleBroadcast || !internalBroadcasting || !broadcastTarget) {
+      if (!onToggleBroadcast && watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setBroadcastError('Geolocation is not supported in this browser');
+      setInternalBroadcasting(false);
+      return;
+    }
+
+    setBroadcastError('');
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        const { latitude, longitude } = pos.coords;
+        if (now - lastWriteRef.current < GPS_WRITE_INTERVAL_MS) return;
+        lastWriteRef.current = now;
+        writeBroadcastCoords(latitude, longitude);
+      },
+      (err) => {
+        setBroadcastError(err.message || 'Location permission denied');
+        setInternalBroadcasting(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+
+    return () => {
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [onToggleBroadcast, internalBroadcasting, broadcastTarget?.collection, broadcastTarget?.id, writeBroadcastCoords]);
+
+  const handleBroadcastClick = () => {
+    if (onToggleBroadcast) {
+      onToggleBroadcast();
+      return;
+    }
+    if (!broadcastTarget) return;
+    setInternalBroadcasting((prev) => !prev);
+  };
+
+  const effectiveRiderLat = liveTracked?.lat ?? riderLat;
+  const effectiveRiderLng = liveTracked?.lng ?? riderLng;
+  const effectiveRiderLabel = liveTracked?.riderName ?? riderLabel;
+  const effectiveRiderUpdatedAt = liveTracked?.updatedAt ?? broadcastLastUpdated ?? undefined;
+
+  const hasPickup = typeof pickupLat === 'number' && typeof pickupLng === 'number';
+  const hasDropoff = typeof dropoffLat === 'number' && typeof dropoffLng === 'number';
+  const hasRider = typeof effectiveRiderLat === 'number' && typeof effectiveRiderLng === 'number';
+
+  // Fetch real Kampala street route from OSRM between pickup and drop-off (does not re-fetch on every GPS tick)
   useEffect(() => {
     if (!hasPickup || !hasDropoff) {
       setRoadCoords(null);
@@ -190,18 +684,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
     }
 
     const controller = new AbortController();
-    const waypoints: [number, number][] = hasRider
-      ? [
-          [riderLng!, riderLat!],
-          [pickupLng!, pickupLat!],
-          [dropoffLng!, dropoffLat!],
-        ]
-      : [
-          [pickupLng!, pickupLat!],
-          [dropoffLng!, dropoffLat!],
-        ];
-
-    const coordString = waypoints.map((w) => `${w[0]},${w[1]}`).join(';');
+    const coordString = `${pickupLng!},${pickupLat!};${dropoffLng!},${dropoffLat!}`;
     const url = `https://router.project-osrm.org/route/v1/driving/${coordString}?overview=full&geometries=geojson`;
 
     fetch(url, { signal: controller.signal })
@@ -226,15 +709,14 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
       });
 
     return () => controller.abort();
-  }, [hasPickup, hasDropoff, hasRider, pickupLat, pickupLng, dropoffLat, dropoffLng, riderLat, riderLng]);
+  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
   const fallbackRoute = useMemo<[number, number][]>(() => {
     const line: [number, number][] = [];
-    if (hasRider) line.push([riderLat!, riderLng!]);
     if (hasPickup) line.push([pickupLat!, pickupLng!]);
     if (hasDropoff) line.push([dropoffLat!, dropoffLng!]);
     return line;
-  }, [hasRider, hasPickup, hasDropoff, riderLat, riderLng, pickupLat, pickupLng, dropoffLat, dropoffLng]);
+  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng]);
 
   const activePolyline = roadCoords && roadCoords.length > 1 ? roadCoords : fallbackRoute;
 
@@ -244,28 +726,35 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
       list.push([j.pickupLat, j.pickupLng]);
       list.push([j.dropoffLat, j.dropoffLng]);
     });
-    if (hasRider) list.push([riderLat!, riderLng!]);
     return list;
-  }, [jobMarkers, hasRider, riderLat, riderLng]);
+  }, [jobMarkers]);
 
-  const focusPoints = useMemo<[number, number][]>(() => {
+  // Exclude live rider ticks so user's zoom & pan stay untouched during tracking
+  const routeFocusPoints = useMemo<[number, number][]>(() => {
     if (hasPickup && hasDropoff) {
-      const list: [number, number][] = [
+      return [
         [pickupLat!, pickupLng!],
         [dropoffLat!, dropoffLng!],
       ];
-      if (hasRider) list.push([riderLat!, riderLng!]);
-      return list;
     }
     if (allJobPoints.length > 0) return allJobPoints;
-    if (hasRider) return [[riderLat!, riderLng!]];
     return [DEFAULT_KAMPALA];
-  }, [hasPickup, hasDropoff, hasRider, pickupLat, pickupLng, dropoffLat, dropoffLng, riderLat, riderLng, allJobPoints]);
+  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng, allJobPoints]);
 
   const initialCenter = useMemo<[number, number]>(
-    () => focusPoints[0] || DEFAULT_KAMPALA,
+    () =>
+      hasRider
+        ? [effectiveRiderLat!, effectiveRiderLng!]
+        : routeFocusPoints[0] || DEFAULT_KAMPALA,
     []
   );
+
+  const threeDFocusCoords = useMemo<[number, number] | undefined>(() => {
+    if (hasRider) return [effectiveRiderLat!, effectiveRiderLng!];
+    if (hasDropoff) return [dropoffLat!, dropoffLng!];
+    if (hasPickup) return [pickupLat!, pickupLng!];
+    return undefined;
+  }, [hasRider, hasDropoff, hasPickup, effectiveRiderLat, effectiveRiderLng, dropoffLat, dropoffLng, pickupLat, pickupLng]);
 
   return (
     <div
@@ -276,6 +765,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
       <MapContainer
         center={initialCenter}
         zoom={13}
+        maxZoom={19}
         zoomControl={false}
         scrollWheelZoom={true}
         className="w-full h-full ozara-leaflet-map"
@@ -283,17 +773,26 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
 
         <MapViewportController
-          points={focusPoints}
-          riderCoords={hasRider ? [riderLat!, riderLng!] : undefined}
+          routeFocusPoints={routeFocusPoints}
+          riderCoords={hasRider ? [effectiveRiderLat!, effectiveRiderLng!] : undefined}
           recenterSignal={recenterSignal}
           fitAllSignal={fitAllSignal}
           allJobPoints={allJobPoints}
+          is3D={is3D}
         />
 
-        {/* Road route outline + crisp emerald stroke */}
+        <OsmBuildingsController
+          enabled={is3D}
+          focusCoords={threeDFocusCoords}
+          onLoadingChange={setIs3DLoading}
+          onError={setThreeDError}
+        />
+
+        {/* Road route outline + emerald stroke between pickup and drop-off */}
         {activePolyline.length > 1 && (
           <>
             <Polyline
@@ -311,7 +810,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
               pathOptions={{
                 color: '#00B53F',
                 weight: 4,
-                opacity: 0.95,
+                opacity: 0.92,
                 lineCap: 'round',
                 lineJoin: 'round',
                 dashArray: roadCoords ? undefined : '8 7',
@@ -364,15 +863,79 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
           </Marker>
         )}
 
-        {/* Live Rider GPS Marker */}
-        {hasRider && (
-          <Marker position={[riderLat!, riderLng!]} icon={riderIcon}>
-            <Popup>
-              <div className="text-xs font-semibold">{riderLabel || 'Your Location'} (Live)</div>
-            </Popup>
-          </Marker>
-        )}
+        {/* Imperative Smooth Motorcycle Marker + Dashed Route Line to Customer Drop-off */}
+        <LiveRiderTrackingLayer
+          riderLat={effectiveRiderLat}
+          riderLng={effectiveRiderLng}
+          riderLabel={effectiveRiderLabel}
+          riderUpdatedAt={effectiveRiderUpdatedAt}
+          dropoffLat={dropoffLat}
+          dropoffLng={dropoffLng}
+        />
       </MapContainer>
+
+      {/* FLOATING 2D / 3D TOGGLE (Top-Right Corner) */}
+      {enable3DToggle && (
+        <div className={`absolute right-3 ${controlsTopClassName} z-[450] flex flex-col items-end gap-1.5`}>
+          <button
+            type="button"
+            onClick={() => setIs3D((prev) => !prev)}
+            aria-pressed={is3D}
+            aria-label={is3D ? 'Switch map to 2D view' : 'Switch map to 3D buildings view'}
+            title={is3D ? 'Switch to 2D view' : 'Switch to 3D buildings (Zoom 16+)'}
+            className={`h-9 px-3 rounded-full backdrop-blur-md border shadow-lg inline-flex items-center gap-1.5 text-xs font-bold transition cursor-pointer ${
+              is3D
+                ? 'bg-[#00B53F] border-[#009b35] text-white'
+                : 'bg-white/95 dark:bg-zinc-900/95 border-zinc-200/90 dark:border-zinc-700/90 text-zinc-900 dark:text-white hover:bg-white dark:hover:bg-zinc-800'
+            }`}
+          >
+            {is3DLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : is3D ? (
+              <Box className="w-3.5 h-3.5" />
+            ) : (
+              <Layers className="w-3.5 h-3.5 text-[#00B53F]" />
+            )}
+            <span className="font-mono tracking-tight">{is3D ? '3D' : '2D'}</span>
+            <span className={`text-[10px] font-medium ${is3D ? 'text-emerald-100' : 'text-zinc-400'}`}>
+              / {is3D ? '2D' : '3D'}
+            </span>
+          </button>
+
+          {threeDError && (
+            <div className="px-2.5 py-1 rounded-lg bg-zinc-950/90 text-amber-300 text-[10px] font-medium shadow">
+              {threeDError}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* OPTIONAL FLOATING RIDER GPS BROADCAST TOGGLE */}
+      {showBroadcastToggle && (broadcastTarget || onToggleBroadcast) && (
+        <div className="absolute bottom-3 left-3 z-[450] flex flex-col items-start gap-1">
+          <button
+            type="button"
+            onClick={handleBroadcastClick}
+            className={`h-9 px-3.5 rounded-full shadow-lg border backdrop-blur-md inline-flex items-center gap-2 text-xs font-bold transition cursor-pointer ${
+              isBroadcasting
+                ? 'bg-red-600 hover:bg-red-700 border-red-500 text-white'
+                : 'bg-zinc-950/95 hover:bg-zinc-900 border-zinc-700 text-white'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${isBroadcasting ? 'animate-pulse' : 'text-[#00B53F]'}`} />
+            <span>
+              {isBroadcasting ? 'Stop Live GPS Broadcast' : 'Start Live GPS Broadcast'}
+            </span>
+          </button>
+          {(broadcastLastUpdated || broadcastError) && (
+            <div className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-zinc-900/90 backdrop-blur text-[10px] font-mono text-zinc-700 dark:text-zinc-200 shadow border border-zinc-200/80 dark:border-zinc-800">
+              {broadcastError
+                ? broadcastError
+                : `Synced ${formatUpdatedTime(broadcastLastUpdated)}`}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

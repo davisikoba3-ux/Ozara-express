@@ -1,12 +1,14 @@
 import React from 'react';
 import { Listing } from '../types';
 import { ProductCard } from './ProductCard';
+import { OzaraLoader } from './OzaraLoader';
 import { ShoppingBag } from 'lucide-react';
 
 interface ProductGridProps {
   listings: Listing[];
   savedIds: string[];
   currentUserUid?: string | null;
+  isLoading?: boolean;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onSelectListing: (listing: Listing) => void;
   onResetFilters?: () => void;
@@ -16,10 +18,19 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   listings,
   savedIds,
   currentUserUid,
+  isLoading = false,
   onToggleSave,
   onSelectListing,
   onResetFilters,
 }) => {
+  if (isLoading) {
+    return (
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 my-2">
+        <OzaraLoader variant="section" size="md" showWordmark={true} />
+      </div>
+    );
+  }
+
   if (listings.length === 0) {
     return (
       <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-10 text-center my-8 max-w-md mx-auto">

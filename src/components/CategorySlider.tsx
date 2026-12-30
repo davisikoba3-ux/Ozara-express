@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { CATEGORY_LIST, CategoryMeta } from '../data/categories';
 import { CategoryGlyph } from '../utils/categoryIcons';
 import { getCategoryPicture } from '../utils/categoryImages';
 import { CategoryId, Listing } from '../types';
+import { SmartImage } from './SmartImage';
 
 interface CategorySliderProps {
   listings: Listing[];
@@ -47,8 +48,7 @@ const CategoryTile: React.FC<CategoryTileProps> = ({
   isSelected,
   onSelect,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const showPicture = Boolean(imageUrl) && !imgFailed;
+  const showPicture = Boolean(imageUrl);
   const label = SHORT_LABELS[category.id] || category.name;
 
   return (
@@ -69,13 +69,18 @@ const CategoryTile: React.FC<CategoryTileProps> = ({
         }`}
       >
         {showPicture ? (
-          <img
+          <SmartImage
             src={imageUrl!}
             alt={label}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
+            containerClassName="relative w-full h-full overflow-hidden bg-white"
             className="w-full h-full object-contain p-0.5 group-hover:scale-105 transition-transform duration-200"
-            loading="lazy"
+            fallback={
+              <CategoryGlyph
+                categoryId={category.id}
+                className="w-7 h-7 sm:w-8 sm:h-8"
+                selected={false}
+              />
+            }
           />
         ) : (
           <CategoryGlyph

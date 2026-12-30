@@ -19,6 +19,7 @@ import { CallView } from './components/CallView';
 import { ReportView } from './components/ReportView';
 import { SavedView } from './components/SavedView';
 import { AccountView } from './components/AccountView';
+import { OzaraLoader } from './components/OzaraLoader';
 import { AuthView } from './components/AuthView';
 import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/AdminView';
 import { BottomNav } from './components/BottomNav';
@@ -76,6 +77,9 @@ const createCleanProfilePrefs = (
 
 export default function App() {
   const [listings, setListings] = useState<Listing[]>(INITIAL_LISTINGS);
+  const [isLoadingListings, setIsLoadingListings] = useState<boolean>(true);
+  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [splashMounted, setSplashMounted] = useState<boolean>(true);
   const [suspendedSellers, setSuspendedSellers] = useState<SuspendedSeller[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userUid, setUserUid] = useState<string | null>(null);
@@ -322,11 +326,40 @@ export default function App() {
     };
   }, []);
 
+  const PROTECTED_PAGES = useMemo(
+    () =>
+      new Set<PageView>([
+        'sell',
+        'chats',
+        'saved',
+        'account',
+        'call',
+        'report',
+        'referrals',
+        'dropship',
+        'rider_signup',
+        'rider_jobs',
+      ]),
+    []
+  );
+
   const navigateTo = (page: PageView, backTarget?: PageView) => {
-    if (page === 'sell' && !userUid && !auth.currentUser) {
-      setReturnPage('sell');
+    if (PROTECTED_PAGES.has(page) && !userUid && !auth.currentUser) {
+      const labels: Partial<Record<PageView, string>> = {
+        sell: 'Sign in to post an ad',
+        chats: 'Sign in to view messages',
+        saved: 'Sign in to view saved ads',
+        account: 'Sign in to view your profile',
+        call: 'Sign in to call sellers',
+        report: 'Sign in to report a listing',
+        referrals: 'Sign in to access referrals',
+        dropship: 'Sign in to start earning',
+        rider_signup: 'Sign in to become a rider',
+        rider_jobs: 'Sign in to open the rider map',
+      };
+      setReturnPage(page);
       setActivePage('auth');
-      showToast('Please sign in or create an account to post an ad');
+      showToast(labels[page] || 'Sign in to continue');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -442,7 +475,7 @@ export default function App() {
               productAge: item.condition === 'New' ? 'Brand New' : '1-2 yrs',
               isNegotiable: true,
               status: 'active',
-              imageUrl: item.imageUrl || INITIAL_LISTINGS[0].imageUrl,
+              imageUrl: item.imageUrl || '',
               description: item.description,
               createdAt: 'Recently',
               seller: {
@@ -459,7 +492,9 @@ export default function App() {
           });
         });
       } catch {
-        // keep INITIAL_LISTINGS fallback
+        // keep current listings
+      } finally {
+        if (active) setIsLoadingListings(false);
       }
     };
 
@@ -612,6 +647,8 @@ export default function App() {
           return;
         }
         handleFirestoreError(error, OperationType.LIST, 'listings');
+      } finally {
+        if (active) setIsLoadingListings(false);
       }
     });
 
@@ -903,6 +940,12 @@ export default function App() {
   };
 
   const handleStartCall = (listing: Listing) => {
+    if (!userUid && !auth.currentUser) {
+      setSelectedListing(listing);
+      showToast('Sign in to call the seller');
+      navigateTo('auth', 'product');
+      return;
+    }
     const uid = userUid || auth.currentUser?.uid;
     if (uid && listing.ownerId && listing.ownerId === uid) {
       showToast('You cannot call yourself on your own listing');
@@ -913,6 +956,12 @@ export default function App() {
   };
 
   const handleReportListing = (listing: Listing) => {
+    if (!userUid && !auth.currentUser) {
+      setSelectedListing(listing);
+      showToast('Sign in to report a listing');
+      navigateTo('auth', 'product');
+      return;
+    }
     setSelectedListing(listing);
     navigateTo('report', 'product');
   };
@@ -1154,10 +1203,30 @@ export default function App() {
       ? activePage
       : 'home';
 
+  useEffect(() => {
+    if (!showSplash) {
+      const unmountTimer = setTimeout(() => setSplashMounted(false), 320);
+      return () => clearTimeout(unmountTimer);
+    }
+  }, [showSplash]);
+
+  useEffect(() => {
+    const maxTimer = setTimeout(() => setShowSplash(false), 1600);
+    if (!isLoadingListings) {
+      const minTimer = setTimeout(() => setShowSplash(false), 550);
+      return () => {
+        clearTimeout(maxTimer);
+        clearTimeout(minTimer);
+      };
+    }
+    return () => clearTimeout(maxTimer);
+  }, [isLoadingListings]);
+
   const isFullPageMap = activePage === 'rider_jobs';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#00B53F] selection:text-white transition-colors">
+      {splashMounted && <OzaraLoader variant="splash" visible={showSplash} />}
       
       {/* Sticky Top Header */}
       {!isFullPageMap && (
@@ -1342,18 +1411,18 @@ export default function App() {
               }
               showToast('Signed in successfully');
               navigateTo(
-                returnPage === 'admin'
-                  ? 'admin'
-                  : returnPage === 'sell'
-                  ? 'sell'
-                  : returnPage === 'chats'
-                  ? 'chats'
-                  : returnPage === 'product'
-                  ? 'product'
-                  : returnPage === 'rider_signup'
-                  ? 'rider_signup'
-                  : returnPage === 'rider_jobs'
-                  ? 'rider_jobs'
+                returnPage === 'admin' ||
+                  returnPage === 'sell' ||
+                  returnPage === 'chats' ||
+                  returnPage === 'saved' ||
+                  returnPage === 'product' ||
+                  returnPage === 'call' ||
+                  returnPage === 'report' ||
+                  returnPage === 'referrals' ||
+                  returnPage === 'dropship' ||
+                  returnPage === 'rider_signup' ||
+                  returnPage === 'rider_jobs'
+                  ? returnPage
                   : 'account'
               );
             }}
@@ -1370,6 +1439,7 @@ export default function App() {
         ) : activePage === 'account' ? (
           <AccountView
             userListings={userListings}
+            isLoading={isLoadingListings}
             savedIds={savedIds}
             chatCount={chatCount}
             onSelectListing={handleSelectListing}
@@ -1431,9 +1501,10 @@ export default function App() {
                   onSelectCategory={(cat) => handleFilterChange({ category: cat })}
                 />
 
-                {filteredListings.length > 0 && (
+                {(isLoadingListings || filteredListings.length > 0) && (
                   <ProductGrid
                     listings={filteredListings}
+                    isLoading={isLoadingListings}
                     savedIds={savedIds}
                     currentUserUid={userUid}
                     onToggleSave={handleToggleSave}
@@ -1472,6 +1543,7 @@ export default function App() {
 
                 <ProductGrid
                   listings={filteredListings}
+                  isLoading={isLoadingListings}
                   savedIds={savedIds}
                   currentUserUid={userUid}
                   onToggleSave={handleToggleSave}

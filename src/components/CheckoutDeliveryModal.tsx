@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Bike, MapPin, Phone, CheckCircle, UserCheck } from 'lucide-react';
+import { X, Bike, MapPin, Phone, CheckCircle, UserCheck, Maximize2, Minimize2 } from 'lucide-react';
 import { DeliveryOrder, Listing, UserProfilePrefs } from '../types';
 import { formatUGX } from '../utils/format';
 import {
@@ -39,6 +39,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [liveOrder, setLiveOrder] = useState<DeliveryOrder | null>(null);
+  const [expandMap, setExpandMap] = useState(false);
 
   const pickupArea = listing.district || 'Kampala Central';
   const pickupCoords = useMemo(() => {
@@ -206,18 +207,58 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
               </div>
             </div>
 
-            <DeliveryMap
-              pickupLat={liveOrder.pickupLat}
-              pickupLng={liveOrder.pickupLng}
-              pickupLabel={liveOrder.pickupArea}
-              dropoffLat={liveOrder.dropoffLat}
-              dropoffLng={liveOrder.dropoffLng}
-              dropoffLabel={liveOrder.dropoffArea}
-              riderLat={liveOrder.riderLat}
-              riderLng={liveOrder.riderLng}
-              riderLabel={liveOrder.riderName}
-              heightClassName="h-60"
-            />
+            <div
+              className={
+                expandMap
+                  ? 'fixed inset-0 z-[70] bg-zinc-950 flex flex-col'
+                  : 'relative'
+              }
+            >
+              <button
+                type="button"
+                onClick={() => setExpandMap((v) => !v)}
+                aria-label={expandMap ? 'Exit full screen map' : 'Expand map full screen'}
+                className={`absolute left-3 top-3 z-[460] h-9 px-3 rounded-full bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-700 shadow-lg inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white cursor-pointer`}
+              >
+                {expandMap ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span>Close</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Full Map</span>
+                  </>
+                )}
+              </button>
+              <DeliveryMap
+                pickupLat={liveOrder.pickupLat}
+                pickupLng={liveOrder.pickupLng}
+                pickupLabel={liveOrder.pickupArea}
+                dropoffLat={liveOrder.dropoffLat}
+                dropoffLng={liveOrder.dropoffLng}
+                dropoffLabel={liveOrder.dropoffArea}
+                riderLat={liveOrder.riderLat}
+                riderLng={liveOrder.riderLng}
+                riderLabel={liveOrder.riderName}
+                trackingCollection="orders"
+                trackingDocId={createdOrderId || liveOrder.id}
+                enable3DToggle={true}
+                heightClassName={expandMap ? 'h-dvh w-screen' : 'h-64'}
+                rounded={!expandMap}
+                borderless={expandMap}
+              />
+            </div>
+
+            {liveOrder.riderUpdatedAt && (
+              <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 text-center">
+                Last rider GPS update:{' '}
+                <span className="text-[#00B53F] font-semibold">
+                  {new Date(liveOrder.riderUpdatedAt).toLocaleTimeString()}
+                </span>
+              </div>
+            )}
 
             {liveOrder.riderName ? (
               <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">

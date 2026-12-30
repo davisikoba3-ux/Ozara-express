@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { CATEGORY_LIST } from '../data/categories';
 import { CategoryGlyph } from '../utils/categoryIcons';
 import { getCategoryPicture } from '../utils/categoryImages';
 import { CategoryId, Listing } from '../types';
+import { SmartImage } from './SmartImage';
 
 interface CategoryBarProps {
   listings: Listing[];
@@ -16,9 +17,7 @@ const CategoryChipThumb: React.FC<{
   imageUrl: string | null;
   selected: boolean;
 }> = ({ categoryId, name, imageUrl, selected }) => {
-  const [failed, setFailed] = useState(false);
-
-  if (!imageUrl || failed) {
+  if (!imageUrl) {
     return (
       <CategoryGlyph
         categoryId={categoryId}
@@ -29,13 +28,18 @@ const CategoryChipThumb: React.FC<{
   }
 
   return (
-    <img
+    <SmartImage
       src={imageUrl}
       alt={name}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="w-4 h-4 rounded-full object-cover shrink-0 bg-zinc-200 dark:bg-zinc-800"
-      loading="lazy"
+      containerClassName="relative w-4 h-4 rounded-full overflow-hidden shrink-0 bg-white"
+      className="w-full h-full object-cover"
+      fallback={
+        <CategoryGlyph
+          categoryId={categoryId}
+          className="w-3.5 h-3.5"
+          selected={selected}
+        />
+      }
     />
   );
 };

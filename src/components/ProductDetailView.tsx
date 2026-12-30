@@ -19,8 +19,10 @@ import {
   ChevronRight,
   Package,
   Bike,
+  Lock,
 } from 'lucide-react';
 import { Listing, UserProfilePrefs } from '../types';
+import { SmartImage } from './SmartImage';
 import { formatUGX } from '../utils/format';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import { ProductCard } from './ProductCard';
@@ -64,13 +66,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const images = [listing.imageUrl, ...(listing.additionalImages || [])].filter(Boolean);
   const [activeIdx, setActiveIdx] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
-  const [imgError, setImgError] = useState(false);
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
 
   useEffect(() => {
     setActiveIdx(0);
     setShowPhone(false);
-    setImgError(false);
   }, [listing.id]);
 
   const isSaved = savedIds.includes(listing.id);
@@ -133,27 +133,25 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3 sm:p-4">
             <div className="relative aspect-[4/3] rounded-xl bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-              {!imgError && activeImage ? (
-                <img
-                  src={activeImage}
-                  alt={listing.title}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgError(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-                  <Package className="w-10 h-10 text-zinc-400 mb-2" />
-                  <span className="text-sm font-medium text-zinc-500">{listing.title}</span>
-                </div>
-              )}
+              <SmartImage
+                src={activeImage}
+                alt={listing.title}
+                loading="eager"
+                containerClassName="relative w-full h-full overflow-hidden"
+                className="w-full h-full object-cover"
+                fallback={
+                  <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
+                    <Package className="w-10 h-10 text-zinc-400 mb-2" />
+                    <span className="text-sm font-medium text-zinc-500">{listing.title}</span>
+                  </div>
+                }
+              />
 
               {images.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={() => {
-                      setImgError(false);
                       setActiveIdx((prev) => (prev - 1 + images.length) % images.length);
                     }}
                     aria-label="Previous photo"
@@ -164,7 +162,6 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setImgError(false);
                       setActiveIdx((prev) => (prev + 1) % images.length);
                     }}
                     aria-label="Next photo"
@@ -186,7 +183,6 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => {
-                      setImgError(false);
                       setActiveIdx(idx);
                     }}
                     className={`w-16 h-16 rounded-xl overflow-hidden border-2 shrink-0 transition cursor-pointer ${
@@ -195,10 +191,10 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                         : 'border-zinc-200 dark:border-zinc-800 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img
+                    <SmartImage
                       src={img}
                       alt={`${listing.title} photo ${idx + 1}`}
-                      referrerPolicy="no-referrer"
+                      containerClassName="relative w-full h-full overflow-hidden"
                       className="w-full h-full object-cover"
                     />
                   </button>
@@ -383,6 +379,27 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                       Manage My Listings
                     </button>
                   )}
+                </div>
+              ) : !currentUserUid ? (
+                <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3 text-center">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center mx-auto">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold text-zinc-950 dark:text-white">
+                      Sign in to contact seller
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      Call, message, save ads, or order delivery.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenAuth}
+                    className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer"
+                  >
+                    Sign in / Create Account
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">

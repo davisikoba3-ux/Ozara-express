@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Bookmark, MapPin, Package } from 'lucide-react';
+import React from 'react';
+import { Bookmark, MapPin } from 'lucide-react';
 import { Listing } from '../types';
 import { formatUGX } from '../utils/format';
+import { SmartImage } from './SmartImage';
 
 interface ProductCardProps {
   listing: Listing;
@@ -17,29 +18,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleSave,
   onSelectListing,
 }) => {
-  const [imgError, setImgError] = useState(false);
-
   return (
     <article
       onClick={() => onSelectListing(listing)}
       className="bg-white dark:bg-zinc-900 rounded-2xl p-2.5 sm:p-3 border border-zinc-200/80 dark:border-zinc-800 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col cursor-pointer group"
     >
-      {/* Clean Rounded Photo with Location Overlay */}
+      {/* Clean Rounded Photo with Shimmer Loader & Location Overlay */}
       <div className="relative aspect-square w-full rounded-xl bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-        {!imgError && listing.imageUrl ? (
-          <img
-            src={listing.imageUrl}
-            alt={listing.title}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-zinc-100 dark:bg-zinc-800">
-            <Package className="w-7 h-7 text-zinc-400" />
-          </div>
-        )}
+        <SmartImage
+          src={listing.imageUrl}
+          alt={listing.title}
+          containerClassName="relative w-full h-full overflow-hidden"
+          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+        />
 
         {/* Location Tag on Photo */}
         <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-zinc-950/65 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-full max-w-[75%]">

@@ -16,6 +16,7 @@ import {
   ChevronUp,
   Clock,
   Settings,
+  Radio,
 } from 'lucide-react';
 import { DeliveryOrder, RiderProfile } from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -60,6 +61,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [gpsActive, setGpsActive] = useState(false);
   const [gpsError, setGpsError] = useState('');
+  const [lastGpsSyncedAt, setLastGpsSyncedAt] = useState<number | null>(null);
   const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [recenterSignal, setRecenterSignal] = useState(0);
   const [fitAllSignal, setFitAllSignal] = useState(0);
@@ -214,31 +216,34 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     [completedJobs.length, rider?.completedDeliveries]
   );
 
-  const pushRiderCoords = async (orderId: string, lat: number, lng: number) => {
+  const pushRiderCoords = async (orderId: string | null, lat: number, lng: number) => {
     const now = Date.now();
     setMyCoords({ lat, lng });
     try {
-      await updateDoc(doc(db, 'orders', orderId), {
-        riderLat: lat,
-        riderLng: lng,
-        riderUpdatedAt: now,
-        updatedAt: now,
-      });
+      if (orderId) {
+        await updateDoc(doc(db, 'orders', orderId), {
+          riderLat: lat,
+          riderLng: lng,
+          riderUpdatedAt: now,
+          updatedAt: now,
+        });
+      }
       if (userUid) {
-        updateDoc(doc(db, 'riders', userUid), {
+        await updateDoc(doc(db, 'riders', userUid), {
           currentLat: lat,
           currentLng: lng,
           updatedAt: now,
-        }).catch(() => {});
+        });
       }
+      setLastGpsSyncedAt(now);
     } catch {
       // non-blocking during transient GPS updates
     }
   };
 
-  // Live GPS tracking watcher for active delivery
+  // Live GPS broadcast watcher (writes to active order & rider profile every 4 seconds)
   useEffect(() => {
-    if (!gpsActive || !activeOrder || !userUid) {
+    if (!gpsActive || !userUid) {
       if (watchIdRef.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
@@ -257,15 +262,15 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       (pos) => {
         const now = Date.now();
         setMyCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        if (now - lastGpsWriteRef.current < 6000) return;
+        if (now - lastGpsWriteRef.current < 4000) return;
         lastGpsWriteRef.current = now;
-        pushRiderCoords(activeOrder.id, pos.coords.latitude, pos.coords.longitude);
+        pushRiderCoords(activeOrder?.id || null, pos.coords.latitude, pos.coords.longitude);
       },
       (err) => {
         setGpsError(err.message || 'Location permission denied.');
         setGpsActive(false);
       },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     );
 
     return () => {
@@ -425,6 +430,10 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
         riderLat={liveRiderLat}
         riderLng={liveRiderLng}
         riderLabel={rider?.fullName || 'You'}
+        trackingCollection={tab === 'active' && activeOrder ? 'orders' : undefined}
+        trackingDocId={tab === 'active' && activeOrder ? activeOrder.id : null}
+        enable3DToggle={true}
+        controlsTopClassName="top-16"
         jobMarkers={jobMarkers}
         selectedJobId={focusedOrder?.id || null}
         onSelectJob={(id) => {
@@ -496,8 +505,8 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
         </div>
       </div>
 
-      {/* RIGHT FLOATING MAP TOOLS */}
-      <div className="fixed right-3 top-16 z-[500] flex flex-col gap-2">
+      {/* RIGHT FLOATING MAP TOOLS (stacked cleanly below the 2D / 3D toggle) */}
+      <div className="fixed right-3 top-28 z-[500] flex flex-col items-end gap-2">
         <button
           type="button"
           onClick={handleLocateMe}
@@ -518,6 +527,37 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
+
+      {/* FLOATING RIDER MODE BROADCAST BUTTON (Bottom-Right on Desktop) */}
+      {rider && (
+        <div className="hidden md:flex fixed right-4 bottom-8 z-[500] flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !gpsActive;
+              setGpsActive(next);
+              onShowToast(
+                next ? 'Live GPS broadcast started' : 'Live GPS broadcast stopped'
+              );
+            }}
+            className={`h-10 px-4 rounded-full shadow-xl border backdrop-blur-md inline-flex items-center gap-2 text-xs font-bold transition cursor-pointer ${
+              gpsActive
+                ? 'bg-red-600 hover:bg-red-700 border-red-500 text-white'
+                : 'bg-zinc-950/95 hover:bg-zinc-900 border-zinc-700 text-white'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${gpsActive ? 'animate-pulse' : 'text-[#00B53F]'}`} />
+            <span>
+              {gpsActive ? 'Stop Live GPS Broadcast' : 'Start Live GPS Broadcast'}
+            </span>
+          </button>
+          {lastGpsSyncedAt && (
+            <span className="px-2.5 py-1 rounded-full bg-white/90 dark:bg-zinc-900/90 text-[10px] font-mono text-zinc-700 dark:text-zinc-300 shadow border border-zinc-200/80 dark:border-zinc-800">
+              Synced {new Date(lastGpsSyncedAt).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* LIVE ROUTE ETA PILL (when route calculated on map) */}
       {routeMetrics && focusedOrder && (
@@ -638,6 +678,34 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
                 {/* AVAILABLE JOBS */}
                 {tab === 'available' && (
                   <>
+                    <div className="md:hidden p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !gpsActive;
+                          setGpsActive(next);
+                          onShowToast(
+                            next ? 'Live GPS broadcast started' : 'Live GPS broadcast stopped'
+                          );
+                        }}
+                        className={`w-full py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                          gpsActive
+                            ? 'bg-red-600 hover:bg-red-700 text-white'
+                            : 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
+                        }`}
+                      >
+                        <Radio className={`w-3.5 h-3.5 ${gpsActive ? 'animate-pulse' : 'text-[#00B53F]'}`} />
+                        <span>
+                          {gpsActive ? 'Stop Live GPS Broadcast' : 'Start Live GPS Broadcast'}
+                        </span>
+                      </button>
+                      {lastGpsSyncedAt && (
+                        <div className="text-[10px] font-mono text-center text-zinc-500">
+                          Synced {new Date(lastGpsSyncedAt).toLocaleTimeString()}
+                        </div>
+                      )}
+                    </div>
+
                     {waitingOrders.length === 0 ? (
                       <div className="py-10 px-4 text-center space-y-1.5">
                         <Package className="w-7 h-7 text-zinc-400 mx-auto" />
@@ -744,23 +812,32 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
                           </div>
                         </div>
 
-                        {/* GPS Stream Control */}
-                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-[11px]">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-200">
-                            <LocateFixed className={`w-3.5 h-3.5 ${gpsActive ? 'text-[#00B53F]' : 'text-zinc-400'}`} />
-                            <span>{gpsActive ? 'Live GPS On' : 'GPS Paused'}</span>
-                          </span>
+                        {/* GPS Broadcast Control */}
+                        <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-800 dark:text-zinc-200">
+                              <Radio className={`w-3.5 h-3.5 ${gpsActive ? 'text-red-500 animate-pulse' : 'text-zinc-400'}`} />
+                              <span>{gpsActive ? 'Broadcasting Live GPS' : 'GPS Broadcast Off'}</span>
+                            </span>
+                            {lastGpsSyncedAt && (
+                              <span className="text-[10px] font-mono text-zinc-500">
+                                {new Date(lastGpsSyncedAt).toLocaleTimeString()}
+                              </span>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => setGpsActive((v) => !v)}
-                            className={`px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                            className={`w-full py-2 px-3 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
                               gpsActive
-                                ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-white'
-                                : 'bg-[#00B53F] text-white'
+                                ? 'bg-red-600 hover:bg-red-700 text-white'
+                                : 'bg-[#00B53F] hover:bg-[#009b35] text-white'
                             }`}
                           >
-                            {gpsActive ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                            <span>{gpsActive ? 'Pause' : 'Start'}</span>
+                            {gpsActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            <span>
+                              {gpsActive ? 'Stop Live GPS Broadcast' : 'Start Live GPS Broadcast'}
+                            </span>
                           </button>
                         </div>
 

@@ -102,6 +102,10 @@
   border: none;
 }
 
+.ozara-rider-marker {
+  will-change: transform;
+}
+
 .leaflet-container {
   font-family: var(--font-sans);
   z-index: 0;
@@ -129,5 +133,140 @@
 
 .dark .ozara-leaflet-map .leaflet-control-attribution a {
   color: #00B53F !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ozara-rider-marker span,
+  .ozara-shimmer {
+    animation: none !important;
+  }
+}
+
+@keyframes ozaraShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ozara-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgb(244 244 245) 25%,
+    rgb(228 228 231) 50%,
+    rgb(244 244 245) 75%
+  );
+  background-size: 200% 100%;
+  animation: ozaraShimmer 1.4s ease-in-out infinite;
+}
+
+.dark .ozara-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgb(39 39 42) 25%,
+    rgb(63 63 70) 50%,
+    rgb(39 39 42) 75%
+  );
+  background-size: 200% 100%;
+  animation: ozaraShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes ozaraRingSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ozaraBarSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes ozaraWordmarkEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ozara-ring-spin {
+  animation: ozaraRingSpin 0.8s linear infinite;
+}
+
+.ozara-bar-sweep {
+  animation: ozaraBarSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ozara-wordmark-enter {
+  animation: ozaraWordmarkEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ozara-ring-spin,
+  .ozara-bar-sweep,
+  .ozara-wordmark-enter,
+  .ozara-orbit-spin,
+  .ozara-dot-orbit,
+  .ozara-center-pulse,
+  .ozara-letter-wave {
+    animation: none !important;
+  }
+}
+
+@keyframes ozaraDotOrbit {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes ozaraCenterPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.92);
+    opacity: 0.78;
+  }
+}
+
+@keyframes ozaraLetterWave {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 0.72;
+  }
+}
+
+.ozara-orbit-spin {
+  animation: ozaraRingSpin 5.5s linear infinite;
+}
+
+.ozara-dot-orbit {
+  animation: ozaraDotOrbit 1.8s linear infinite;
+}
+
+.ozara-center-pulse {
+  animation: ozaraCenterPulse 1.8s ease-in-out infinite;
+}
+
+.ozara-letter-wave {
+  animation: ozaraLetterWave 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
