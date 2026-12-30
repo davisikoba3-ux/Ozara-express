@@ -279,5 +279,191 @@ service cloud.firestore {
       allow get: if isValidId(settingId);
       allow create, update: if isAdmin() && isValidId(settingId) && isValidMarketplaceSettings(request.resource.data);
     }
+
+    function isRegisteredRider() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/riders/$(request.auth.uid));
+    }
+
+    function isValidDropshipApp(data) {
+      return data.keys().hasAll(['userEmail', 'userName', 'ninNumber', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userEmail', 'userName', 'ninNumber', 'idImageUrl', 'status', 'createdAt'])
+        && data.userEmail is string && data.userEmail.size() <= 150
+        && data.userName is string && data.userName.size() <= 100
+        && data.ninNumber is string && data.ninNumber.size() >= 4 && data.ninNumber.size() <= 40
+        && (!('idImageUrl' in data) || (data.idImageUrl is string && data.idImageUrl.size() <= 900000))
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is number;
+    }
+
+    function isValidRider(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'currentLat', 'currentLng', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 40
+        && data.vehicleType in ['Boda Boda', 'Car', 'Bicycle', 'Van']
+        && data.plateNumber is string && data.plateNumber.size() <= 30
+        && data.isAvailable is bool
+        && (!('currentLat' in data) || (data.currentLat is number && data.currentLat >= -90 && data.currentLat <= 90))
+        && (!('currentLng' in data) || (data.currentLng is number && data.currentLng >= -180 && data.currentLng <= 180))
+        && data.completedDeliveries is number && data.completedDeliveries >= 0
+        && data.totalEarned is number && data.totalEarned >= 0
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['listingId', 'listingTitle', 'listingPrice', 'buyerId', 'buyerName', 'buyerPhone', 'sellerName', 'sellerPhone', 'deliveryOption', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'deliveryFee', 'distanceKm', 'totalAmount', 'deliveryStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['listingId', 'listingTitle', 'listingPrice', 'listingImage', 'buyerId', 'buyerName', 'buyerPhone', 'sellerName', 'sellerPhone', 'sellerOwnerId', 'deliveryOption', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'deliveryFee', 'distanceKm', 'totalAmount', 'deliveryStatus', 'riderId', 'riderName', 'riderPhone', 'riderLat', 'riderLng', 'riderUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.listingId is string && data.listingId.size() > 0 && data.listingId.size() <= 128
+        && data.listingTitle is string && data.listingTitle.size() > 0 && data.listingTitle.size() <= 150
+        && data.listingPrice is number && data.listingPrice >= 0
+        && (!('listingImage' in data) || (data.listingImage is string && data.listingImage.size() <= 900000))
+        && data.buyerId is string && data.buyerId.size() > 0 && data.buyerId.size() <= 128
+        && data.buyerName is string && data.buyerName.size() > 0 && data.buyerName.size() <= 100
+        && data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 40
+        && data.sellerName is string && data.sellerName.size() <= 100
+        && data.sellerPhone is string && data.sellerPhone.size() <= 40
+        && (!('sellerOwnerId' in data) || data.sellerOwnerId == null || (data.sellerOwnerId is string && data.sellerOwnerId.size() <= 128))
+        && data.deliveryOption == 'ozara_rider'
+        && data.pickupArea is string && data.pickupArea.size() > 0 && data.pickupArea.size() <= 120
+        && data.pickupLat is number && data.pickupLat >= -90 && data.pickupLat <= 90
+        && data.pickupLng is number && data.pickupLng >= -180 && data.pickupLng <= 180
+        && data.dropoffArea is string && data.dropoffArea.size() > 0 && data.dropoffArea.size() <= 120
+        && data.dropoffLat is number && data.dropoffLat >= -90 && data.dropoffLat <= 90
+        && data.dropoffLng is number && data.dropoffLng >= -180 && data.dropoffLng <= 180
+        && data.deliveryFee is number && data.deliveryFee >= 5000 && data.deliveryFee <= 100000
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 500
+        && data.totalAmount is number && data.totalAmount >= data.deliveryFee
+        && data.deliveryStatus in ['waiting_for_rider', 'accepted', 'picked_up', 'delivered', 'cancelled']
+        && (!('riderId' in data) || data.riderId == null || (data.riderId is string && data.riderId.size() <= 128))
+        && (!('riderName' in data) || (data.riderName is string && data.riderName.size() <= 100))
+        && (!('riderPhone' in data) || (data.riderPhone is string && data.riderPhone.size() <= 40))
+        && (!('riderLat' in data) || (data.riderLat is number && data.riderLat >= -90 && data.riderLat <= 90))
+        && (!('riderLng' in data) || (data.riderLng is number && data.riderLng >= -180 && data.riderLng <= 180))
+        && (!('riderUpdatedAt' in data) || data.riderUpdatedAt is number)
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    match /dropshippingApplications/{userId} {
+      allow list: if isAdmin();
+      allow get: if request.auth != null && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(userId)
+                    && request.auth.uid == userId
+                    && isValidDropshipApp(request.resource.data)
+                    && request.resource.data.status == 'pending';
+      allow update: if isAdmin()
+                    && isValidId(userId)
+                    && isValidDropshipApp(request.resource.data);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /riders/{riderId} {
+      allow list: if isAdmin();
+      allow get: if request.auth != null && isValidId(riderId) && (request.auth.uid == riderId || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(riderId)
+                    && request.auth.uid == riderId
+                    && isValidRider(request.resource.data)
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.completedDeliveries == 0
+                    && request.resource.data.totalEarned == 0;
+      allow update: if request.auth != null
+                    && isValidId(riderId)
+                    && isValidRider(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        request.auth.uid == riderId
+                        && request.resource.data.userId == resource.data.userId
+                        && request.resource.data.createdAt == resource.data.createdAt
+                        && (
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'currentLat', 'currentLng', 'updatedAt'])
+                          || (
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedDeliveries', 'totalEarned', 'updatedAt'])
+                            && request.resource.data.completedDeliveries == resource.data.completedDeliveries + 1
+                            && request.resource.data.totalEarned >= resource.data.totalEarned
+                            && request.resource.data.totalEarned <= resource.data.totalEarned + 100000
+                          )
+                        )
+                      )
+                    );
+      allow delete: if isAdmin() && isValidId(riderId);
+    }
+
+    match /orders/{orderId} {
+      allow list: if request.auth != null
+                  && (
+                    isAdmin()
+                    || resource.data.buyerId == request.auth.uid
+                    || resource.data.sellerOwnerId == request.auth.uid
+                    || resource.data.riderId == request.auth.uid
+                    || (resource.data.deliveryStatus == 'waiting_for_rider' && isRegisteredRider())
+                  );
+      allow get: if request.auth != null
+                 && isValidId(orderId)
+                 && (
+                   isAdmin()
+                   || resource.data.buyerId == request.auth.uid
+                   || resource.data.sellerOwnerId == request.auth.uid
+                   || resource.data.riderId == request.auth.uid
+                   || (resource.data.deliveryStatus == 'waiting_for_rider' && isRegisteredRider())
+                 );
+      allow create: if request.auth != null
+                    && isValidId(orderId)
+                    && isValidOrder(request.resource.data)
+                    && request.resource.data.buyerId == request.auth.uid
+                    && request.resource.data.deliveryStatus == 'waiting_for_rider'
+                    && (!('riderId' in request.resource.data) || request.resource.data.riderId == null);
+      allow update: if request.auth != null
+                    && isValidId(orderId)
+                    && isValidOrder(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        resource.data.deliveryStatus == 'waiting_for_rider'
+                        && request.resource.data.deliveryStatus == 'accepted'
+                        && isRegisteredRider()
+                        && request.resource.data.riderId == request.auth.uid
+                        && request.resource.data.buyerId == resource.data.buyerId
+                        && request.resource.data.listingId == resource.data.listingId
+                        && request.resource.data.deliveryFee == resource.data.deliveryFee
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'riderId', 'riderName', 'riderPhone', 'riderLat', 'riderLng', 'riderUpdatedAt', 'updatedAt'])
+                      )
+                      || (
+                        resource.data.riderId == request.auth.uid
+                        && resource.data.deliveryStatus in ['accepted', 'picked_up']
+                        && request.resource.data.riderId == resource.data.riderId
+                        && request.resource.data.buyerId == resource.data.buyerId
+                        && request.resource.data.deliveryFee == resource.data.deliveryFee
+                        && (
+                          (
+                            request.resource.data.deliveryStatus == resource.data.deliveryStatus
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['riderLat', 'riderLng', 'riderUpdatedAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.deliveryStatus == 'accepted'
+                            && request.resource.data.deliveryStatus == 'picked_up'
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'riderLat', 'riderLng', 'riderUpdatedAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.deliveryStatus in ['accepted', 'picked_up']
+                            && request.resource.data.deliveryStatus == 'delivered'
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'riderLat', 'riderLng', 'riderUpdatedAt', 'updatedAt'])
+                          )
+                        )
+                      )
+                      || (
+                        resource.data.buyerId == request.auth.uid
+                        && resource.data.deliveryStatus == 'waiting_for_rider'
+                        && request.resource.data.deliveryStatus == 'cancelled'
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt'])
+                      )
+                    );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
   }
 }

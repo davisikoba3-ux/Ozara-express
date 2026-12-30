@@ -146,6 +146,77 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["autoApproveListings", "reviewWindowMinutes", "updatedBy", "updatedAt"]
+    },
+    "DropshippingApplication": {
+      "title": "DropshippingApplication",
+      "description": "User application for verified dropshipping access",
+      "type": "object",
+      "properties": {
+        "userEmail": { "type": "string", "maxLength": 150 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "ninNumber": { "type": "string", "maxLength": 40 },
+        "idImageUrl": { "type": "string", "maxLength": 900000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userEmail", "userName", "ninNumber", "status", "createdAt"]
+    },
+    "Rider": {
+      "title": "Rider",
+      "description": "Registered Ozara Express delivery rider profile and earnings stats",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "phoneNumber": { "type": "string", "maxLength": 40 },
+        "vehicleType": { "type": "string", "enum": ["Boda Boda", "Car", "Bicycle", "Van"] },
+        "plateNumber": { "type": "string", "maxLength": 30 },
+        "isAvailable": { "type": "boolean" },
+        "currentLat": { "type": "number" },
+        "currentLng": { "type": "number" },
+        "completedDeliveries": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "fullName", "phoneNumber", "vehicleType", "plateNumber", "isAvailable", "completedDeliveries", "totalEarned", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Marketplace delivery order dispatched to Ozara Express riders",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 150 },
+        "listingPrice": { "type": "number" },
+        "listingImage": { "type": "string", "maxLength": 900000 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "buyerPhone": { "type": "string", "maxLength": 40 },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerPhone": { "type": "string", "maxLength": 40 },
+        "sellerOwnerId": { "type": "string", "maxLength": 128 },
+        "deliveryOption": { "type": "string", "enum": ["ozara_rider"] },
+        "pickupArea": { "type": "string", "maxLength": 120 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "dropoffArea": { "type": "string", "maxLength": 120 },
+        "dropoffLat": { "type": "number" },
+        "dropoffLng": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "deliveryStatus": { "type": "string", "enum": ["waiting_for_rider", "accepted", "picked_up", "delivered", "cancelled"] },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "riderName": { "type": "string", "maxLength": 100 },
+        "riderPhone": { "type": "string", "maxLength": 40 },
+        "riderLat": { "type": "number" },
+        "riderLng": { "type": "number" },
+        "riderUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["listingId", "listingTitle", "listingPrice", "buyerId", "buyerName", "buyerPhone", "sellerName", "sellerPhone", "deliveryOption", "pickupArea", "pickupLat", "pickupLng", "dropoffArea", "dropoffLat", "dropoffLng", "deliveryFee", "distanceKm", "totalAmount", "deliveryStatus", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -184,6 +255,18 @@
     "/settings/{settingId}": {
       "schema": "MarketplaceSettings",
       "description": "Global marketplace configuration such as auto-pass for newly posted ads"
+    },
+    "/dropshippingApplications/{userId}": {
+      "schema": "DropshippingApplication",
+      "description": "Dropshipping verification applications reviewed by admins"
+    },
+    "/riders/{riderId}": {
+      "schema": "Rider",
+      "description": "Registered delivery riders with vehicle details, live availability, and earnings totals"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Orders requesting Ozara Express delivery rider dispatch and live GPS tracking"
     }
   }
 }

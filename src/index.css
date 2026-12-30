@@ -96,3 +96,38 @@
     animation: none;
   }
 }
+
+.ozara-map-pin {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 0;
+  background: #e4e4e7;
+}
+
+.dark .leaflet-container {
+  background: #18181b;
+}
+
+.dark .ozara-leaflet-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(85%);
+}
+
+.ozara-leaflet-map .leaflet-control-attribution {
+  font-size: 9px;
+  background: rgba(255, 255, 255, 0.75) !important;
+  backdrop-filter: blur(4px);
+}
+
+.dark .ozara-leaflet-map .leaflet-control-attribution {
+  background: rgba(24, 24, 27, 0.75) !important;
+  color: #a1a1aa !important;
+}
+
+.dark .ozara-leaflet-map .leaflet-control-attribution a {
+  color: #00B53F !important;
+}
+

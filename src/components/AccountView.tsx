@@ -21,6 +21,8 @@ import {
   ChevronRight,
   X,
   ArrowUpRight,
+  Bike,
+  Navigation,
 } from 'lucide-react';
 import { Listing, UserProfilePrefs } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -48,6 +50,8 @@ interface AccountViewProps {
   profilePrefs: UserProfilePrefs;
   onUpdateProfilePrefs: (prefs: UserProfilePrefs) => void;
   onOpenDropship: () => void;
+  onOpenRiderSignup: () => void;
+  onOpenRiderJobs: () => void;
 }
 
 type ListingFilter = 'all' | 'live' | 'pending' | 'suspended';
@@ -73,6 +77,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
   profilePrefs,
   onUpdateProfilePrefs,
   onOpenDropship,
+  onOpenRiderSignup,
+  onOpenRiderJobs,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [adsFilter, setAdsFilter] = useState<ListingFilter>('all');
@@ -336,6 +342,48 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   </div>
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     Dropshipping · Optional
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenRiderSignup}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[#00B53F] flex items-center justify-center shrink-0">
+                  <Bike className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-zinc-950 dark:text-white leading-tight">
+                    Delivery Rider
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Register · Earn per drop
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenRiderJobs}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center shrink-0">
+                  <Navigation className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-zinc-950 dark:text-white leading-tight">
+                    Rider Job Board
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Live Kampala map & payouts
                   </div>
                 </div>
               </div>

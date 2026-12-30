@@ -18,19 +18,24 @@ import {
   ChevronLeft,
   ChevronRight,
   Package,
+  Bike,
 } from 'lucide-react';
-import { Listing } from '../types';
+import { Listing, UserProfilePrefs } from '../types';
 import { formatUGX } from '../utils/format';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import { ProductCard } from './ProductCard';
+import { CheckoutDeliveryModal } from './CheckoutDeliveryModal';
 
 interface ProductDetailViewProps {
   listing: Listing;
   similarListings: Listing[];
   savedIds: string[];
   currentUserUid?: string | null;
+  profilePrefs?: UserProfilePrefs;
   onBack: () => void;
   onOpenAccount?: () => void;
+  onOpenAuth?: () => void;
+  onShowToast?: (msg: string) => void;
   onSelectListing: (listing: Listing) => void;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onStartChat: (listing: Listing) => void;
@@ -44,8 +49,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   similarListings,
   savedIds,
   currentUserUid,
+  profilePrefs,
   onBack,
   onOpenAccount,
+  onOpenAuth,
+  onShowToast,
   onSelectListing,
   onToggleSave,
   onStartChat,
@@ -57,6 +65,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const [activeIdx, setActiveIdx] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -445,6 +454,20 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => setShowDeliveryModal(true)}
+                    className="w-full py-3 px-4 rounded-xl border border-[#00B53F] bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-zinc-950 dark:text-white font-semibold text-xs sm:text-sm flex items-center justify-between gap-2 transition cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Bike className="w-4 h-4 text-[#00B53F] shrink-0" />
+                      <span>Request Ozara Rider Delivery</span>
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-[#00B53F]">
+                      From UGX 5,000
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => onReportListing(listing)}
                     className="w-full pt-2 text-xs text-zinc-500 dark:text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
@@ -477,6 +500,28 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             ))}
           </div>
         </section>
+      )}
+
+      {showDeliveryModal && (
+        <CheckoutDeliveryModal
+          listing={listing}
+          userUid={currentUserUid || null}
+          profilePrefs={
+            profilePrefs || {
+              displayName: '',
+              phone: '',
+              country: listing.country || 'Uganda',
+              district: listing.district || 'Kampala',
+              experience: '',
+            }
+          }
+          onClose={() => setShowDeliveryModal(false)}
+          onOpenAuth={() => {
+            setShowDeliveryModal(false);
+            onOpenAuth?.();
+          }}
+          onShowToast={(msg) => onShowToast?.(msg)}
+        />
       )}
     </div>
   );

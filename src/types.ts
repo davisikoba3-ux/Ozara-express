@@ -39,7 +39,9 @@ export type PageView =
   | 'admin'
   | 'terms'
   | 'referrals'
-  | 'dropship';
+  | 'dropship'
+  | 'rider_signup'
+  | 'rider_jobs';
 
 export interface Listing {
   id: string;
@@ -135,3 +137,60 @@ export interface DropshippingApplication {
   createdAt: number;
 }
 
+export type RiderVehicleType = 'Boda Boda' | 'Car' | 'Bicycle' | 'Van';
+
+export interface RiderProfile {
+  id: string; // userUid
+  userId: string;
+  fullName: string;
+  phoneNumber: string;
+  vehicleType: RiderVehicleType;
+  plateNumber: string;
+  isAvailable: boolean;
+  currentLat?: number;
+  currentLng?: number;
+  completedDeliveries: number;
+  totalEarned: number; // in UGX
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type DeliveryStatus =
+  | 'waiting_for_rider'
+  | 'accepted'
+  | 'picked_up'
+  | 'delivered'
+  | 'cancelled';
+
+export interface DeliveryOrder {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: number;
+  listingImage: string;
+  buyerId: string;
+  buyerName: string;
+  buyerPhone: string;
+  sellerName: string;
+  sellerPhone: string;
+  sellerOwnerId?: string | null;
+  deliveryOption: 'ozara_rider';
+  pickupArea: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffArea: string;
+  dropoffLat: number;
+  dropoffLng: number;
+  deliveryFee: number; // in UGX (5,000 UGX base)
+  distanceKm: number;
+  totalAmount: number;
+  deliveryStatus: DeliveryStatus;
+  riderId?: string | null;
+  riderName?: string;
+  riderPhone?: string;
+  riderLat?: number;
+  riderLng?: number;
+  riderUpdatedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}

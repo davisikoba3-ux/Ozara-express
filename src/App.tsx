@@ -27,6 +27,8 @@ import { CategorySlider } from './components/CategorySlider';
 import { TermsView } from './components/TermsView';
 import { ReferralsView } from './components/ReferralsView';
 import { DropshippingView } from './components/DropshippingView';
+import { RiderSignupView } from './components/RiderSignupView';
+import { RiderJobsView } from './components/RiderJobsView';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -284,10 +286,15 @@ export default function App() {
     }
   }, [isAdmin, detectedCountry]);
 
-  // Clean Single-Page Flow Navigation (supports #admin link directly)
-  const [activePage, setActivePage] = useState<PageView>(() =>
-    window.location.hash === '#admin' ? 'admin' : 'home'
-  );
+  // Clean Single-Page Flow Navigation (supports #admin, /rider/signup, /rider/jobs directly)
+  const [activePage, setActivePage] = useState<PageView>(() => {
+    const path = window.location.pathname;
+    const hash = window.location.hash;
+    if (hash === '#admin') return 'admin';
+    if (path === '/rider/signup' || hash === '#rider/signup') return 'rider_signup';
+    if (path === '/rider/jobs' || hash === '#rider/jobs') return 'rider_jobs';
+    return 'home';
+  });
   const [returnPage, setReturnPage] = useState<PageView>('home');
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [chatListing, setChatListing] = useState<Listing | null>(null);
@@ -296,13 +303,23 @@ export default function App() {
   );
 
   useEffect(() => {
-    const handleHash = () => {
-      if (window.location.hash === '#admin') {
+    const syncRoute = () => {
+      const path = window.location.pathname;
+      const hash = window.location.hash;
+      if (hash === '#admin') {
         setActivePage('admin');
+      } else if (path === '/rider/signup' || hash === '#rider/signup') {
+        setActivePage('rider_signup');
+      } else if (path === '/rider/jobs' || hash === '#rider/jobs') {
+        setActivePage('rider_jobs');
       }
     };
-    window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
   }, []);
 
   const navigateTo = (page: PageView, backTarget?: PageView) => {
@@ -327,8 +344,16 @@ export default function App() {
     setActivePage(page);
     if (page === 'admin') {
       window.history.replaceState(null, '', '#admin');
-    } else if (window.location.hash === '#admin') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } else if (page === 'rider_signup') {
+      window.history.pushState(null, '', '/rider/signup');
+    } else if (page === 'rider_jobs') {
+      window.history.pushState(null, '', '/rider/jobs');
+    } else if (
+      window.location.hash === '#admin' ||
+      window.location.pathname === '/rider/signup' ||
+      window.location.pathname === '/rider/jobs'
+    ) {
+      window.history.replaceState(null, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1090,6 +1115,16 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'rider_signup' || activePage === 'rider_jobs') {
+      applySeoMetadata({
+        title: activePage === 'rider_signup' ? 'Delivery Rider Registration – Ozara Express' : 'Rider Job Board – Ozara Express',
+        description: 'Deliver orders across Kampala with Ozara Express, track live drops on OpenStreetMap, and earn UGX per delivery.',
+        canonicalUrl: baseUrl,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
     const activeCatObj =
       filters.category !== 'all'
         ? CATEGORY_LIST.find((c) => c.id === filters.category)
@@ -1119,42 +1154,46 @@ export default function App() {
       ? activePage
       : 'home';
 
+  const isFullPageMap = activePage === 'rider_jobs';
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#00B53F] selection:text-white transition-colors">
       
       {/* Sticky Top Header */}
-      <Header
-        searchQuery={filters.searchQuery}
-        onSearchChange={(q) => handleFilterChange({ searchQuery: q })}
-        selectedCountry={isAdmin ? filters.country : detectedCountry}
-        onCountryChange={(country) => {
-          if (!isAdmin) return;
-          manualCountryRef.current = true;
-          handleFilterChange({ country, district: 'All Cities' });
-          if (activePage !== 'home') navigateTo('home');
-        }}
-        selectedDistrict={filters.district}
-        onDistrictChange={(d) => {
-          handleFilterChange({ district: d });
-          if (activePage !== 'home') navigateTo('home');
-        }}
-        onDetectGps={handleDetectGps}
-        isLocating={isLocating}
-        onOpenSell={() => navigateTo('sell')}
-        onNavigatePage={(page) => navigateTo(page)}
-        activePage={activePage}
-        onOpenChat={() => {
-          setChatListing(null);
-          navigateTo('chats');
-        }}
-        chatCount={chatCount}
-        userEmail={userEmail}
-        isAdmin={isAdmin}
-        onOpenAuth={() => navigateTo('auth')}
-      />
+      {!isFullPageMap && (
+        <Header
+          searchQuery={filters.searchQuery}
+          onSearchChange={(q) => handleFilterChange({ searchQuery: q })}
+          selectedCountry={isAdmin ? filters.country : detectedCountry}
+          onCountryChange={(country) => {
+            if (!isAdmin) return;
+            manualCountryRef.current = true;
+            handleFilterChange({ country, district: 'All Cities' });
+            if (activePage !== 'home') navigateTo('home');
+          }}
+          selectedDistrict={filters.district}
+          onDistrictChange={(d) => {
+            handleFilterChange({ district: d });
+            if (activePage !== 'home') navigateTo('home');
+          }}
+          onDetectGps={handleDetectGps}
+          isLocating={isLocating}
+          onOpenSell={() => navigateTo('sell')}
+          onNavigatePage={(page) => navigateTo(page)}
+          activePage={activePage}
+          onOpenChat={() => {
+            setChatListing(null);
+            navigateTo('chats');
+          }}
+          chatCount={chatCount}
+          userEmail={userEmail}
+          isAdmin={isAdmin}
+          onOpenAuth={() => navigateTo('auth')}
+        />
+      )}
 
       {/* Single Clean Active Page Flow */}
-      <main className="flex-1 pb-20 md:pb-12">
+      <main className={isFullPageMap ? 'flex-1' : 'flex-1 pb-20 md:pb-12'}>
         {activePage === 'admin' ? (
           <AdminView
             isAdmin={isAdmin}
@@ -1194,8 +1233,11 @@ export default function App() {
             similarListings={similarListings}
             savedIds={savedIds}
             currentUserUid={userUid}
+            profilePrefs={profilePrefs}
             onBack={() => navigateTo(returnPage === 'product' ? 'home' : returnPage)}
             onOpenAccount={() => navigateTo('account')}
+            onOpenAuth={() => navigateTo('auth', 'product')}
+            onShowToast={showToast}
             onSelectListing={handleSelectListing}
             onToggleSave={handleToggleSave}
             onStartChat={handleStartChat}
@@ -1235,6 +1277,24 @@ export default function App() {
             onShowToast={showToast}
             onOpenAuth={() => navigateTo('auth', 'dropship')}
             onSelectListing={handleSelectListing}
+          />
+        ) : activePage === 'rider_signup' ? (
+          <RiderSignupView
+            userUid={userUid}
+            userEmail={userEmail}
+            profilePrefs={profilePrefs}
+            onBack={() => navigateTo(returnPage === 'rider_signup' ? 'account' : returnPage)}
+            onOpenAuth={() => navigateTo('auth', 'rider_signup')}
+            onOpenJobs={() => navigateTo('rider_jobs', 'rider_signup')}
+            onShowToast={showToast}
+          />
+        ) : activePage === 'rider_jobs' ? (
+          <RiderJobsView
+            userUid={userUid}
+            onBack={() => navigateTo(returnPage === 'rider_jobs' ? 'account' : returnPage)}
+            onOpenAuth={() => navigateTo('auth', 'rider_jobs')}
+            onOpenSignup={() => navigateTo('rider_signup', 'rider_jobs')}
+            onShowToast={showToast}
           />
         ) : activePage === 'report' && selectedListing ? (
           <ReportView
@@ -1288,6 +1348,12 @@ export default function App() {
                   ? 'sell'
                   : returnPage === 'chats'
                   ? 'chats'
+                  : returnPage === 'product'
+                  ? 'product'
+                  : returnPage === 'rider_signup'
+                  ? 'rider_signup'
+                  : returnPage === 'rider_jobs'
+                  ? 'rider_jobs'
                   : 'account'
               );
             }}
@@ -1331,6 +1397,8 @@ export default function App() {
             profilePrefs={profilePrefs}
             onUpdateProfilePrefs={handleUpdateProfilePrefs}
             onOpenDropship={() => navigateTo('dropship', 'account')}
+            onOpenRiderSignup={() => navigateTo('rider_signup', 'account')}
+            onOpenRiderJobs={() => navigateTo('rider_jobs', 'account')}
           />
         ) : activePage === 'categories' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
@@ -1417,43 +1485,51 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <Footer
-        isAdmin={isAdmin}
-        currentCountry={detectedCountry}
-        onSelectCountry={(country, city) => {
-          if (!isAdmin) return;
-          manualCountryRef.current = true;
-          handleFilterChange({ country, district: city || 'All Cities' });
-          navigateTo('home');
-        }}
-        onSelectDistrict={(city) => {
-          handleFilterChange({ district: city });
-          navigateTo('home');
-        }}
-        onSelectCategory={(cat) => {
-          handleFilterChange({ category: cat });
-          navigateTo('home');
-        }}
-        onOpenSupport={() => {
-          setChatListing(null);
-          navigateTo('chats');
-        }}
-        onOpenTerms={() => navigateTo('terms')}
-        onOpenReferrals={() => navigateTo('referrals')}
-        onOpenDropship={() => navigateTo('dropship')}
-      />
+      {!isFullPageMap && (
+        <Footer
+          isAdmin={isAdmin}
+          currentCountry={detectedCountry}
+          onSelectCountry={(country, city) => {
+            if (!isAdmin) return;
+            manualCountryRef.current = true;
+            handleFilterChange({ country, district: city || 'All Cities' });
+            navigateTo('home');
+          }}
+          onSelectDistrict={(city) => {
+            handleFilterChange({ district: city });
+            navigateTo('home');
+          }}
+          onSelectCategory={(cat) => {
+            handleFilterChange({ category: cat });
+            navigateTo('home');
+          }}
+          onOpenSupport={() => {
+            setChatListing(null);
+            navigateTo('chats');
+          }}
+          onOpenTerms={() => navigateTo('terms')}
+          onOpenReferrals={() => navigateTo('referrals')}
+          onOpenDropship={() => navigateTo('dropship')}
+        />
+      )}
 
       {/* Sticky Mobile Bottom Navigation Bar */}
-      <BottomNav
-        activeTab={bottomNavActive}
-        onNavigateTab={(tab) => navigateTo(tab)}
-        onOpenSell={() => navigateTo('sell')}
-        savedCount={savedIds.length}
-      />
+      {!isFullPageMap && (
+        <BottomNav
+          activeTab={bottomNavActive}
+          onNavigateTab={(tab) => navigateTo(tab)}
+          onOpenSell={() => navigateTo('sell')}
+          savedCount={savedIds.length}
+        />
+      )}
 
       {/* Non-blocking Toast Feedback */}
       {toastMsg && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg animate-fade-in">
+        <div
+          className={`fixed left-1/2 -translate-x-1/2 z-[600] bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg animate-fade-in ${
+            isFullPageMap ? 'top-20' : 'bottom-20 md:bottom-6'
+          }`}
+        >
           {toastMsg}
         </div>
       )}
