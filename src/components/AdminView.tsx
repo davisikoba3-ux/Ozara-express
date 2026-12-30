@@ -13,7 +13,7 @@ import {
   Trash2,
   Eye,
   Star,
-  PlusCircle,
+  Plus,
   MessageSquare,
   PhoneCall,
   Activity,
@@ -26,9 +26,9 @@ import {
   Zap,
   CheckCheck,
   Database,
-  Radio,
   BarChart3,
   DollarSign,
+  Maximize2,
 } from 'lucide-react';
 import {
   AdReport,
@@ -81,7 +81,7 @@ interface AdminViewProps {
   onShowToast: (msg: string) => void;
 }
 
-type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'admins' | 'dropship';
+type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'admins';
 
 interface MonitorChat {
   id: string;
@@ -105,6 +105,9 @@ export const PRIMARY_ADMIN_EMAIL = 'davisikoba3@gmail.com';
 export function emailToAdminDocId(email: string): string {
   return email.toLowerCase().trim().replace(/[^a-z0-9]/g, '_');
 }
+
+const INPUT_CLASS =
+  'w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition';
 
 export const AdminView: React.FC<AdminViewProps> = ({
   isAdmin,
@@ -159,6 +162,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [listingSearch, setListingSearch] = useState('');
   const [listingCountryFilter, setListingCountryFilter] = useState<string>('All Countries');
   const [listingStatusFilter, setListingStatusFilter] = useState<'all' | 'pending' | 'active' | 'suspended'>('all');
+  const [dropshipFilter, setDropshipFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [previewIdImage, setPreviewIdImage] = useState<{ url: string; name: string; nin: string } | null>(null);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'moderator' | 'super_admin'>('moderator');
   const [suspendTargetName, setSuspendTargetName] = useState('');
@@ -166,13 +171,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [suspendReason, setSuspendReason] = useState('Violation of Ozara Express safety guidelines');
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Admin full-control chat inspector state
+  // Admin chat inspector
   const [inspectedChatId, setInspectedChatId] = useState<string | null>(null);
   const [inspectedMessages, setInspectedMessages] = useState<
     { id: string; senderName: string; text: string; createdAt: number }[]
   >([]);
 
-  // Admin inline listing editor state
+  // Admin inline listing editor
   const [editingListing, setEditingListing] = useState<Listing | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
@@ -233,7 +238,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   }, [isAdmin]);
 
-  // Real-time Firestore onSnapshot subscriptions for Live Dashboard readings
   useEffect(() => {
     if (!isAdmin) return;
     setFirestoreStatus('connecting');
@@ -294,7 +298,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
           });
         });
         setLiveListings(docs);
-        setServerCounts((prev) => ({ ...prev, listings: prev.listings === null ? docs.length : Math.max(prev.listings, docs.length) }));
+        setServerCounts((prev) => ({
+          ...prev,
+          listings: prev.listings === null ? docs.length : Math.max(prev.listings, docs.length),
+        }));
         onSyncListingsRef.current?.(docs);
         markSynced();
       },
@@ -485,7 +492,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
     return () => unsub();
   }, [isAdmin, inspectedChatId]);
 
-  const effectiveSuspendedSellers = liveSuspendedSellers.length > 0 ? liveSuspendedSellers : suspendedSellers;
+  const effectiveSuspendedSellers =
+    liveSuspendedSellers.length > 0 ? liveSuspendedSellers : suspendedSellers;
   const effectiveListings = firestoreStatus === 'live' ? liveListings : allListings;
 
   const pendingListings = useMemo(
@@ -516,6 +524,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
     () => dropshipApps.filter((a) => a.status === 'pending').length,
     [dropshipApps]
   );
+
+  const filteredDropshipApps = useMemo(() => {
+    if (dropshipFilter === 'all') return dropshipApps;
+    return dropshipApps.filter((a) => a.status === dropshipFilter);
+  }, [dropshipApps, dropshipFilter]);
 
   const categoryBreakdown = useMemo(() => {
     const counts = new Map<CategoryId, { count: number; views: number }>();
@@ -592,35 +605,33 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   if (!isAdmin) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-10 animate-fade-in">
-        <div className="mb-4">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Marketplace</span>
-          </button>
-        </div>
+      <div className="max-w-md mx-auto px-4 py-12 animate-fade-in">
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-5 inline-flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
 
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950 text-amber-600 flex items-center justify-center mx-auto mb-4">
-            <ShieldAlert className="w-7 h-7" />
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4">
+            <ShieldAlert className="w-6 h-6" />
           </div>
-          <h1 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-            Admin Access Required
+          <h1 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+            Admin access required
           </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-6">
-            This control center is restricted to authorized Ozara Express administrators ({PRIMARY_ADMIN_EMAIL} and approved moderators).
-            {userEmail ? ` You are currently signed in as ${userEmail}.` : ''}
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-2 mb-6">
+            Restricted to authorized Ozara Express administrators.
+            {userEmail ? ` Signed in as ${userEmail}.` : ''}
           </p>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs"
+            className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
-            Sign In with Admin Google Account
+            Sign in with admin account
           </button>
         </div>
       </div>
@@ -938,7 +949,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
     try {
       await updateDoc(doc(db, 'admins', admin.id), { role: nextRole });
       setAdmins((prev) => prev.map((a) => (a.id === admin.id ? { ...a, role: nextRole } : a)));
-      onShowToast(`Updated ${admin.email} to ${nextRole === 'super_admin' ? 'Super Admin' : 'Moderator'}`);
+      onShowToast(
+        `Updated ${admin.email} to ${nextRole === 'super_admin' ? 'Super Admin' : 'Moderator'}`
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `admins/${admin.id}`);
     } finally {
@@ -987,1150 +1000,1523 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const navItems: {
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+    alert?: boolean;
+  }[] = [
+    { id: 'monitor', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
+    {
+      id: 'listings',
+      label: 'Listings',
+      icon: <Package className="w-4 h-4" />,
+      count: pendingListings.length > 0 ? pendingListings.length : (serverCounts.listings ?? effectiveListings.length),
+      alert: pendingListings.length > 0,
+    },
+    {
+      id: 'reports',
+      label: 'Reports',
+      icon: <Flag className="w-4 h-4" />,
+      count: serverCounts.openReports ?? openReportsCount,
+      alert: (serverCounts.openReports ?? openReportsCount) > 0,
+    },
+    {
+      id: 'sellers',
+      label: 'Sellers',
+      icon: <Users className="w-4 h-4" />,
+      count: effectiveSuspendedSellers.length > 0 ? effectiveSuspendedSellers.length : undefined,
+    },
+    {
+      id: 'dropship',
+      label: 'Dropship',
+      icon: <DollarSign className="w-4 h-4" />,
+      count: pendingDropshipCount > 0 ? pendingDropshipCount : (serverCounts.dropship ?? dropshipApps.length),
+      alert: pendingDropshipCount > 0,
+    },
+    {
+      id: 'admins',
+      label: 'Admins',
+      icon: <UserPlus className="w-4 h-4" />,
+      count: (serverCounts.admins ?? admins.length) + 1,
+    },
+  ];
+
+  const activeNavMeta = navItems.find((n) => n.id === tab);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 animate-fade-in">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-200 dark:border-gray-800">
-        <div className="flex items-center gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:border-[#00B53F] transition"
-            title="Back to Marketplace"
+            className="w-9 h-9 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600 hover:text-zinc-950 dark:hover:text-white flex items-center justify-center transition shrink-0 cursor-pointer"
+            title="Back"
+            aria-label="Back to marketplace"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div>
+
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-[#00B53F]" />
-              <h1 className="text-lg sm:text-xl font-black text-gray-900 dark:text-white">
-                Ozara Express Admin Center
+              <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-zinc-950 dark:text-white truncate">
+                Admin Console
               </h1>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    firestoreStatus === 'live'
+                      ? 'bg-[#00B53F]'
+                      : firestoreStatus === 'error'
+                      ? 'bg-red-500'
+                      : 'bg-amber-500'
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {firestoreStatus === 'live'
+                    ? 'Live'
+                    : firestoreStatus === 'error'
+                    ? 'Error'
+                    : 'Syncing'}
+                </span>
+              </span>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Signed in as {userEmail} • Global Marketplace Moderation
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span className="truncate">{userEmail}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                {activeNavMeta?.label}
+              </span>
+              {lastSyncedAt && (
+                <>
+                  <span aria-hidden="true" className="hidden sm:inline">·</span>
+                  <span className="hidden sm:inline font-mono tabular-nums">
+                    {new Date(lastSyncedAt).toLocaleTimeString()}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             disabled={isRefreshing}
             onClick={refreshServerCounts}
-            className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-[#00B53F] text-gray-700 dark:text-gray-200 px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50"
-            title="Refresh Firestore server totals"
+            className="h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            title="Refresh server counts"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#00B53F]' : ''}`} />
-            <span>Sync Counts</span>
+            <span className="hidden sm:inline">Sync</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenSell}
-            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+            className="h-9 px-3.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
           >
-            <PlusCircle className="w-4 h-4" />
-            <span>Add New Ad</span>
+            <Plus className="w-4 h-4" />
+            <span>Post Ad</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Live Firestore Stream Connection Strip */}
-      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Radio
-            className={`w-4 h-4 shrink-0 ${
-              firestoreStatus === 'live'
-                ? 'text-[#00B53F]'
-                : firestoreStatus === 'error'
-                ? 'text-red-500'
-                : 'text-amber-500'
-            }`}
-          />
-          <div className="text-xs">
-            <span className="font-bold text-gray-900 dark:text-white">
-              {firestoreStatus === 'live'
-                ? 'Firestore Live Stream Active'
-                : firestoreStatus === 'error'
-                ? 'Firestore Stream Error'
-                : 'Connecting to Cloud Firestore...'}
-            </span>
-            <span className="text-gray-400 mx-1.5">·</span>
-            <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
-              DB: {firebaseConfig.firestoreDatabaseId}
-            </span>
-          </div>
+      {firestoreErrorMsg && (
+        <div className="mt-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl px-4 py-2.5 text-xs text-red-700 dark:text-red-300">
+          {firestoreErrorMsg}
         </div>
-        <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-gray-500 dark:text-gray-400">
-          {firestoreErrorMsg && (
-            <span className="text-red-500 font-sans font-semibold">{firestoreErrorMsg}</span>
-          )}
-          <span>
-            Last sync: {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString() : '—'}
-          </span>
-        </div>
-      </div>
+      )}
 
-      {/* Listing Confirmation & Auto-Pass Control Panel */}
-      <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
-        <div className="flex items-start gap-3">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              liveAutoApprove
-                ? 'bg-emerald-50 dark:bg-emerald-950 text-[#00B53F]'
-                : 'bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400'
-            }`}
+      {/* Mobile Underline Navigation */}
+      <nav
+        aria-label="Admin sections"
+        className="lg:hidden flex items-center gap-5 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800 mt-2 -mx-1 px-1"
+      >
+        {navItems.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`py-3 border-b-2 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
+                active
+                  ? 'border-[#00B53F] text-zinc-950 dark:text-white'
+                  : 'border-transparent text-zinc-500 dark:text-zinc-400'
+              }`}
+            >
+              <span>{item.label}</span>
+              {typeof item.count === 'number' && (
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    item.alert
+                      ? 'text-amber-600 dark:text-amber-400 font-bold'
+                      : 'text-zinc-400'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Main Workspace with Desktop Sidebar */}
+      <div className="mt-6 flex flex-col lg:flex-row gap-6 items-start">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:flex w-56 shrink-0 flex-col gap-5 sticky top-20">
+          <nav
+            aria-label="Admin sidebar"
+            className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-2 space-y-0.5"
           >
-            {liveAutoApprove ? <Zap className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                Product Confirmation Mode
-              </h2>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                  liveAutoApprove
-                    ? 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]'
-                    : 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
-                }`}
-              >
-                {liveAutoApprove ? 'Auto-Pass Active' : '2-Hour Review Queue'}
-              </span>
-            </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
-              {liveAutoApprove
-                ? 'Auto-Pass is ON: all new seller products publish instantly without waiting 2 hours.'
-                : 'New seller products arrive here for admin confirmation and go live automatically after 2 hours if not reviewed earlier.'}
-            </p>
-          </div>
-        </div>
+            {navItems.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition cursor-pointer ${
+                    active
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#00B53F]'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {typeof item.count === 'number' && (
+                    <span
+                      className={`font-mono tabular-nums text-[11px] ${
+                        active
+                          ? 'text-[#00B53F] font-bold'
+                          : item.alert
+                          ? 'text-amber-600 dark:text-amber-400 font-bold'
+                          : 'text-zinc-400'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {pendingListings.length > 0 && (
-            <>
+          {/* Compact Auto-Pass Card in Sidebar */}
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-zinc-950 dark:text-white">
+                {liveAutoApprove ? (
+                  <Zap className="w-3.5 h-3.5 text-[#00B53F]" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5 text-amber-500" />
+                )}
+                <span>Auto-Pass</span>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  setTab('listings');
-                  setListingStatusFilter('pending');
-                }}
-                className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 hover:bg-amber-100 transition"
+                role="switch"
+                aria-checked={liveAutoApprove}
+                aria-label="Toggle auto-pass mode"
+                disabled={isUpdatingAutoPass}
+                onClick={handleAutoPassToggleClick}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-50 ${
+                  liveAutoApprove ? 'bg-[#00B53F]' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
               >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Review Queue ({pendingListings.length})</span>
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ${
+                    liveAutoApprove ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
               </button>
-
+            </div>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              {liveAutoApprove
+                ? 'New ads publish instantly.'
+                : '2-hour review queue active.'}
+            </p>
+            {pendingListings.length > 0 && (
               <button
                 type="button"
                 disabled={isUpdatingAutoPass}
                 onClick={handleApproveAllClick}
-                className="px-3.5 py-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition disabled:opacity-50"
+                className="w-full py-2 px-3 rounded-lg bg-[#00B53F] hover:bg-[#009b35] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
-                <span>Approve All Pending</span>
+                <span>Approve all ({pendingListings.length})</span>
               </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            disabled={isUpdatingAutoPass}
-            onClick={handleAutoPassToggleClick}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition disabled:opacity-50 ${
-              liveAutoApprove
-                ? 'bg-emerald-50 dark:bg-emerald-950/70 border-[#00B53F] text-[#00B53F]'
-                : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 hover:border-[#00B53F]'
-            }`}
-          >
-            <span
-              className={`w-8 h-4 rounded-full p-0.5 transition flex items-center ${
-                liveAutoApprove ? 'bg-[#00B53F] justify-end' : 'bg-gray-400 justify-start'
-              }`}
-            >
-              <span className="w-3 h-3 rounded-full bg-white shadow-2xs" />
-            </span>
-            <span>{liveAutoApprove ? 'Auto-Pass: ON' : 'Auto-Pass All'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {(
-          [
-            { id: 'monitor', label: 'Live Dashboard', icon: <Activity className="w-4 h-4" /> },
-            {
-              id: 'listings',
-              label:
-                pendingListings.length > 0
-                  ? `Ads (${effectiveListings.length} · ${pendingListings.length} pending)`
-                  : `Ads (${serverCounts.listings ?? effectiveListings.length})`,
-              icon: <Package className="w-4 h-4" />,
-            },
-            { id: 'reports', label: `Reports (${serverCounts.openReports ?? openReportsCount})`, icon: <Flag className="w-4 h-4" /> },
-            { id: 'sellers', label: `Sellers (${effectiveSuspendedSellers.length} susp.)`, icon: <Users className="w-4 h-4" /> },
-            { id: 'admins', label: `Admins (${(serverCounts.admins ?? admins.length) + 1})`, icon: <UserPlus className="w-4 h-4" /> },
-            { id: 'dropship', label: `Dropship Apps (${serverCounts.dropship ?? pendingDropshipCount})`, icon: <DollarSign className="w-4 h-4" /> },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap border transition ${
-              tab === item.id
-                ? 'bg-[#00B53F] text-white border-[#00B53F] shadow-xs'
-                : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:border-[#00B53F]'
-            }`}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* MONITOR TAB (LIVE FIRESTORE DASHBOARD) */}
-      {tab === 'monitor' && (
-        <div className="space-y-6">
-          {/* Real Firestore KPI Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Firestore Ads</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
-                {serverCounts.listings ?? liveListings.length}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">live docs</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTab('listings');
-                setListingStatusFilter('pending');
-              }}
-              className={`text-left p-4 rounded-xl border transition ${
-                pendingListings.length > 0
-                  ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 hover:border-amber-500'
-                  : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 hover:border-[#00B53F]'
-              }`}
-            >
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Pending Review</span>
-              <div className={`text-2xl font-mono tabular-nums font-black mt-1 ${pendingListings.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-900 dark:text-white'}`}>
-                {pendingListings.length}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">2h queue</span>
-            </button>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Active Ads</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-[#00B53F] mt-1">{activeListingsCount}</div>
-              <span className="text-[10px] font-mono text-gray-400">public live</span>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Real Ad Views</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
-                {totalViewsCount.toLocaleString()}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">tracked</span>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Live Chats</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-blue-600 mt-1">
-                {serverCounts.chats ?? chats.length}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">threads</span>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Calls Logged</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-gray-900 dark:text-white mt-1">
-                {serverCounts.calls ?? calls.length}
-              </div>
-              <span className={`text-[10px] font-mono ${ringingCallsCount > 0 ? 'text-[#00B53F] font-bold' : 'text-gray-400'}`}>
-                {ringingCallsCount > 0 ? `${ringingCallsCount} ringing` : 'signaling'}
-              </span>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Open Reports</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-red-500 mt-1">
-                {serverCounts.openReports ?? openReportsCount}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">{reports.length} total</span>
-            </div>
-
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
-              <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Susp. Sellers</span>
-              <div className="text-2xl font-mono tabular-nums font-black text-amber-500 mt-1">
-                {serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length}
-              </div>
-              <span className="text-[10px] font-mono text-gray-400">{(serverCounts.admins ?? admins.length) + 1} admins</span>
-            </div>
+            )}
           </div>
 
-          {/* Real Firestore Collection Inventory & Category Breakdown */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[#00B53F]" />
-                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                    Firestore Collections Live Readout
-                  </h2>
-                </div>
-                <span className="text-[11px] font-mono text-gray-400">onSnapshot</span>
-              </div>
-              <div className="divide-y divide-gray-100 dark:divide-gray-800 text-xs">
-                {[
-                  { path: '/listings', count: serverCounts.listings ?? liveListings.length, detail: `${activeListingsCount} live · ${pendingListings.length} pending · ${suspendedListingsCount} susp.` },
-                  { path: '/chats', count: serverCounts.chats ?? chats.length, detail: `${chats.length} synced threads` },
-                  { path: '/calls', count: serverCounts.calls ?? calls.length, detail: `${ringingCallsCount} active ringing` },
-                  { path: '/reports', count: reports.length, detail: `${openReportsCount} open awaiting action` },
-                  { path: '/suspendedSellers', count: serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length, detail: 'Seller restriction records' },
-                  { path: '/admins', count: (serverCounts.admins ?? admins.length) + 1, detail: 'Authorized accounts (incl. owner)' },
-                ].map((row) => (
-                  <div key={row.path} className="px-5 py-3 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-mono font-bold text-gray-900 dark:text-white">{row.path}</div>
-                      <div className="text-[11px] text-gray-500 dark:text-gray-400">{row.detail}</div>
-                    </div>
-                    <div className="font-mono tabular-nums text-sm font-black text-[#00B53F]">
-                      {row.count}
-                    </div>
-                  </div>
-                ))}
-              </div>
+          {/* Database Meta */}
+          <div className="px-2 space-y-1 text-[11px] text-zinc-400">
+            <div className="font-medium flex items-center gap-1.5">
+              <Shield className="w-3 h-3 text-[#00B53F]" />
+              <span>Firestore Connected</span>
             </div>
+            <div className="font-mono text-[10px] truncate" title={firebaseConfig.firestoreDatabaseId}>
+              {firebaseConfig.firestoreDatabaseId}
+            </div>
+          </div>
+        </aside>
 
-            <div className="lg:col-span-7 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-[#00B53F]" />
-                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                    Live Firestore Ads by Category
-                  </h2>
-                </div>
-                <span className="text-[11px] font-mono tabular-nums text-gray-400">
-                  {liveListings.length} docs sampled
+        {/* Main Content Viewport */}
+        <main className="flex-1 min-w-0 w-full space-y-5">
+          {/* Mobile Auto-Pass Strip */}
+          <div className="lg:hidden bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {liveAutoApprove ? (
+                <Zap className="w-4 h-4 text-[#00B53F] shrink-0" />
+              ) : (
+                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+              )}
+              <div className="text-xs">
+                <span className="font-semibold text-zinc-950 dark:text-white">
+                  {liveAutoApprove ? 'Auto-Pass On' : '2h Review Queue'}
                 </span>
-              </div>
-              <div className="p-5 space-y-3">
-                {categoryBreakdown.length === 0 ? (
-                  <div className="py-6 text-center space-y-2">
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      No listing documents currently stored in Cloud Firestore `/listings`.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onOpenSell}
-                      className="inline-flex items-center gap-1.5 bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>Publish First Firestore Ad</span>
-                    </button>
-                  </div>
-                ) : (
-                  categoryBreakdown.map((cat) => (
-                    <div key={cat.id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-gray-800 dark:text-gray-200">{cat.name}</span>
-                        <span className="font-mono tabular-nums text-[11px] text-gray-500 dark:text-gray-400">
-                          {cat.count} {cat.count === 1 ? 'ad' : 'ads'} ({cat.pct}%) · {cat.views.toLocaleString()} views
-                        </span>
-                      </div>
-                      <div className="h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#00B53F] rounded-full transition-all duration-300"
-                          style={{ width: `${Math.max(4, cat.pct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))
+                {pendingListings.length > 0 && (
+                  <span className="text-amber-600 dark:text-amber-400 font-mono tabular-nums ml-2">
+                    {pendingListings.length} pending
+                  </span>
                 )}
               </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Live Chats Monitor */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#00B53F]" />
-                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                    Live Customer Chats Monitor
-                  </h2>
-                </div>
-                <span className="text-[11px] text-gray-400">{chats.length} active</span>
-              </div>
-              <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-96 overflow-y-auto">
-                {chats.length === 0 ? (
-                  <p className="p-6 text-xs text-center text-gray-500">No active customer chats right now.</p>
-                ) : (
-                  chats.map((c) => {
-                    const isInspecting = inspectedChatId === c.id;
-                    return (
-                      <div key={c.id} className="px-5 py-3 space-y-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                              {c.listingTitle}
-                            </p>
-                            <p className="text-[11px] text-[#00B53F] font-semibold">
-                              {c.buyerName} → {c.sellerName} ({c.updatedAt})
-                            </p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                              {c.lastMessage}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setInspectedChatId(isInspecting ? null : c.id)}
-                              className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-[11px] font-bold text-gray-700 dark:text-gray-200 transition"
-                            >
-                              {isInspecting ? 'Hide' : 'Inspect'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === c.id}
-                              onClick={() => handleDeleteChat(c.id)}
-                              className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg transition"
-                              title="Remove chat thread"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {isInspecting && (
-                          <div className="bg-gray-50 dark:bg-gray-800/80 rounded-xl p-3 border border-gray-200 dark:border-gray-700 space-y-1.5 max-h-44 overflow-y-auto">
-                            {inspectedMessages.length === 0 ? (
-                              <p className="text-[11px] text-gray-400">No messages in thread.</p>
-                            ) : (
-                              inspectedMessages.map((m) => (
-                                <div key={m.id} className="text-[11px] leading-snug">
-                                  <span className="font-bold text-gray-900 dark:text-white">
-                                    {m.senderName}:{' '}
-                                  </span>
-                                  <span className="text-gray-700 dark:text-gray-300">{m.text}</span>
-                                </div>
-                              ))
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* Live Calls Monitor */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <PhoneCall className="w-4 h-4 text-[#00B53F]" />
-                  <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                    Voice & Video Calls Monitor
-                  </h2>
-                </div>
-                <span className="text-[11px] text-gray-400">{calls.length} logged</span>
-              </div>
-              <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-80 overflow-y-auto">
-                {calls.length === 0 ? (
-                  <p className="p-6 text-xs text-center text-gray-500">No recent call sessions.</p>
-                ) : (
-                  calls.map((c) => (
-                    <div key={c.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                          {c.listingTitle}
-                        </p>
-                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                          Caller: <span className="font-semibold">{c.callerName}</span> • Status:{' '}
-                          <span className={c.status === 'ringing' ? 'text-[#00B53F] font-bold' : ''}>
-                            {c.status}
-                          </span>
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busyId === c.id}
-                        onClick={() => handleEndOrDeleteCall(c.id)}
-                        className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg transition shrink-0"
-                        title="Clear call log"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* LISTINGS MODERATION TAB */}
-      {tab === 'listings' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 p-3.5 rounded-2xl border border-gray-200 dark:border-gray-800">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={listingSearch}
-                onChange={(e) => setListingSearch(e.target.value)}
-                placeholder="Search ads by title, seller, or location..."
-                className="w-full pl-9 pr-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-            </div>
-
-            <select
-              value={listingCountryFilter}
-              onChange={(e) => setListingCountryFilter(e.target.value)}
-              aria-label="Filter listings by country"
-              className="px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-bold text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-            >
-              <option value="All Countries">All Countries</option>
-              {WORLD_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl overflow-x-auto">
-              {(
-                [
-                  { id: 'all', label: `All (${effectiveListings.length})` },
-                  { id: 'pending', label: `Pending (${pendingListings.length})` },
-                  { id: 'active', label: `Active (${activeListingsCount})` },
-                  { id: 'suspended', label: `Suspended (${suspendedListingsCount})` },
-                ] as const
-              ).map((s) => (
+            <div className="flex items-center gap-2 shrink-0">
+              {pendingListings.length > 0 && (
                 <button
-                  key={s.id}
                   type="button"
-                  onClick={() => setListingStatusFilter(s.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${
-                    listingStatusFilter === s.id
-                      ? 'bg-white dark:bg-gray-900 text-[#00B53F] shadow-2xs'
-                      : 'text-gray-600 dark:text-gray-400'
+                  disabled={isUpdatingAutoPass}
+                  onClick={handleApproveAllClick}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#00B53F] text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Approve all
+                </button>
+              )}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={liveAutoApprove}
+                disabled={isUpdatingAutoPass}
+                onClick={handleAutoPassToggleClick}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                  liveAutoApprove ? 'bg-[#00B53F]' : 'bg-zinc-300 dark:bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition duration-200 ${
+                    liveAutoApprove ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* OVERVIEW TAB */}
+          {tab === 'monitor' && (
+            <div className="space-y-5">
+              {/* Primary 4-Column KPI Grid */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5">
+                  <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    Total Ads
+                  </div>
+                  <div className="mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white">
+                    {serverCounts.listings ?? liveListings.length}
+                  </div>
+                  <div className="mt-1 text-[11px] text-[#00B53F] font-mono tabular-nums">
+                    {activeListingsCount} live
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('listings');
+                    setListingStatusFilter('pending');
+                  }}
+                  className={`text-left rounded-2xl border p-4 sm:p-5 transition cursor-pointer ${
+                    pendingListings.length > 0
+                      ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800 hover:border-amber-400'
+                      : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
                 >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {filteredListings.length === 0 ? (
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center">
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                No products match the selected filter.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredListings.map((item) => {
-                const isSuspended = item.status === 'suspended';
-                const isPending = isListingPendingReview(item);
-                const remainingStr = isPending ? formatRemainingReviewTime(item.autoApproveAt) : '';
-                return (
+                  <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    Pending Review
+                  </div>
                   <div
-                    key={item.id}
-                    className={`bg-white dark:bg-gray-900 rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
-                      isSuspended
-                        ? 'border-red-300 dark:border-red-800 bg-red-50/20 dark:bg-red-950/10'
-                        : isPending
-                        ? 'border-amber-300 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10'
-                        : 'border-gray-200 dark:border-gray-800'
+                    className={`mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold ${
+                      pendingListings.length > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-zinc-950 dark:text-white'
                     }`}
                   >
-                    <div className="flex gap-3">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-20 h-20 rounded-xl object-cover shrink-0 bg-gray-100 dark:bg-gray-800"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                              isSuspended
-                                ? 'bg-red-500 text-white'
-                                : isPending
-                                ? 'bg-amber-500 text-white'
-                                : 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]'
-                            }`}
-                          >
-                            {isSuspended
-                              ? 'Suspended'
-                              : isPending
-                              ? `Pending • Live in ${remainingStr}`
-                              : 'Active'}
-                          </span>
-                          {item.isTopAd && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 uppercase">
-                              Top Ad
-                            </span>
-                          )}
-                          <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                            {item.district}, {item.country || 'Uganda'}
-                          </span>
+                    {pendingListings.length}
+                  </div>
+                  <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    2-hour queue
+                  </div>
+                </button>
+
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5">
+                  <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    Total Views
+                  </div>
+                  <div className="mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white">
+                    {totalViewsCount.toLocaleString()}
+                  </div>
+                  <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Across listings
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setTab('reports')}
+                  className="text-left bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 p-4 sm:p-5 transition cursor-pointer"
+                >
+                  <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    Open Reports
+                  </div>
+                  <div
+                    className={`mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold ${
+                      (serverCounts.openReports ?? openReportsCount) > 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-zinc-950 dark:text-white'
+                    }`}
+                  >
+                    {serverCounts.openReports ?? openReportsCount}
+                  </div>
+                  <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                    {reports.length} total
+                  </div>
+                </button>
+              </div>
+
+              {/* Secondary Operational Strip */}
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+                <div className="px-4 py-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Chats</span>
+                  <span className="font-mono tabular-nums text-sm font-bold text-zinc-950 dark:text-white">
+                    {serverCounts.chats ?? chats.length}
+                  </span>
+                </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-2 border-l border-zinc-100 dark:border-zinc-800 sm:border-l-0">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Calls</span>
+                  <span className="font-mono tabular-nums text-sm font-bold text-zinc-950 dark:text-white">
+                    {serverCounts.calls ?? calls.length}
+                    {ringingCallsCount > 0 && (
+                      <span className="text-[#00B53F] text-[11px] ml-1.5">
+                        ({ringingCallsCount} live)
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('dropship')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                >
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Dropship Pending</span>
+                  <span
+                    className={`font-mono tabular-nums text-sm font-bold ${
+                      pendingDropshipCount > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-zinc-950 dark:text-white'
+                    }`}
+                  >
+                    {pendingDropshipCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('sellers')}
+                  className="px-4 py-3 flex items-center justify-between gap-2 border-l border-zinc-100 dark:border-zinc-800 sm:border-l-0 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                >
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">Suspended</span>
+                  <span className="font-mono tabular-nums text-sm font-bold text-zinc-950 dark:text-white">
+                    {serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length}
+                  </span>
+                </button>
+              </div>
+
+              {/* Collections & Category Distribution */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                <div className="xl:col-span-5 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <Database className="w-4 h-4 text-[#00B53F]" />
+                      <span>Collections</span>
+                    </h2>
+                    <span className="text-[11px] font-mono text-zinc-400">realtime</span>
+                  </div>
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs">
+                    {[
+                      {
+                        path: '/listings',
+                        count: serverCounts.listings ?? liveListings.length,
+                        detail: `${activeListingsCount} live · ${pendingListings.length} pending · ${suspendedListingsCount} susp.`,
+                      },
+                      {
+                        path: '/dropshippingApplications',
+                        count: serverCounts.dropship ?? dropshipApps.length,
+                        detail: `${pendingDropshipCount} awaiting verification`,
+                      },
+                      {
+                        path: '/chats',
+                        count: serverCounts.chats ?? chats.length,
+                        detail: `${chats.length} active threads`,
+                      },
+                      {
+                        path: '/calls',
+                        count: serverCounts.calls ?? calls.length,
+                        detail: `${ringingCallsCount} ringing`,
+                      },
+                      {
+                        path: '/reports',
+                        count: reports.length,
+                        detail: `${openReportsCount} open`,
+                      },
+                      {
+                        path: '/suspendedSellers',
+                        count: serverCounts.suspendedSellers ?? effectiveSuspendedSellers.length,
+                        detail: 'Restricted accounts',
+                      },
+                      {
+                        path: '/admins',
+                        count: (serverCounts.admins ?? admins.length) + 1,
+                        detail: 'Authorized staff',
+                      },
+                    ].map((row) => (
+                      <div key={row.path} className="px-5 py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-zinc-900 dark:text-white truncate">
+                            {row.path}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                            {row.detail}
+                          </div>
                         </div>
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-white line-clamp-1 mt-1">
-                          {item.title}
-                        </h3>
-                        <p className="text-xs font-black text-[#00B53F] mt-0.5">
-                          {formatUGX(item.price)}
-                        </p>
-                        <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 flex flex-wrap items-center gap-2">
-                          <span>Seller: {item.seller.name}</span>
-                          <a
-                            href={`tel:${item.seller.phone.replace(/\s+/g, '')}`}
-                            className="inline-flex items-center gap-1 text-[#00B53F] font-bold hover:underline"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>{item.seller.phone}</span>
-                          </a>
-                          <span>• {(item.views || 0).toLocaleString()} views</span>
+                        <div className="font-mono tabular-nums text-sm font-bold text-[#00B53F] shrink-0">
+                          {row.count}
                         </div>
                       </div>
-                    </div>
+                    ))}
+                  </div>
+                </div>
 
-                    <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {isPending && (
+                <div className="xl:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-[#00B53F]" />
+                      <span>By Category</span>
+                    </h2>
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                      {liveListings.length} ads
+                    </span>
+                  </div>
+                  <div className="p-5 space-y-3.5">
+                    {categoryBreakdown.length === 0 ? (
+                      <div className="py-10 text-center space-y-3">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                          No listings yet in Firestore.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={onOpenSell}
+                          className="inline-flex items-center gap-1.5 bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Post first ad</span>
+                        </button>
+                      </div>
+                    ) : (
+                      categoryBreakdown.map((cat) => (
+                        <div key={cat.id} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {cat.name}
+                            </span>
+                            <span className="font-mono tabular-nums text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                              {cat.count} · {cat.pct}% · {cat.views.toLocaleString()} views
+                            </span>
+                          </div>
+                          <div className="h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#00B53F] rounded-full transition-all duration-300"
+                              style={{ width: `${Math.max(4, cat.pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Chats & Calls Monitors */}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-[#00B53F]" />
+                      <span>Live Chats</span>
+                    </h2>
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                      {chats.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 max-h-96 overflow-y-auto">
+                    {chats.length === 0 ? (
+                      <p className="p-8 text-xs text-center text-zinc-500 dark:text-zinc-400">
+                        No active chats.
+                      </p>
+                    ) : (
+                      chats.map((c) => {
+                        const isInspecting = inspectedChatId === c.id;
+                        return (
+                          <div key={c.id} className="px-5 py-3 space-y-2">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                                  {c.listingTitle}
+                                </p>
+                                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                                  <span className="text-[#00B53F] font-medium">
+                                    {c.buyerName} → {c.sellerName}
+                                  </span>
+                                  {c.updatedAt && ` · ${c.updatedAt}`}
+                                </p>
+                                {c.lastMessage && (
+                                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                                    {c.lastMessage}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedChatId(isInspecting ? null : c.id)}
+                                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+                                >
+                                  {isInspecting ? 'Hide' : 'Open'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === c.id}
+                                  onClick={() => handleDeleteChat(c.id)}
+                                  className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition cursor-pointer"
+                                  title="Delete thread"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {isInspecting && (
+                              <div className="bg-zinc-50 dark:bg-zinc-950 rounded-xl p-3 border border-zinc-200 dark:border-zinc-800 space-y-1.5 max-h-44 overflow-y-auto">
+                                {inspectedMessages.length === 0 ? (
+                                  <p className="text-[11px] text-zinc-400">No messages.</p>
+                                ) : (
+                                  inspectedMessages.map((m) => (
+                                    <div key={m.id} className="text-[11px] leading-snug">
+                                      <span className="font-semibold text-zinc-900 dark:text-white">
+                                        {m.senderName}:{' '}
+                                      </span>
+                                      <span className="text-zinc-600 dark:text-zinc-300">
+                                        {m.text}
+                                      </span>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <PhoneCall className="w-4 h-4 text-[#00B53F]" />
+                      <span>Call Logs</span>
+                    </h2>
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                      {calls.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 max-h-96 overflow-y-auto">
+                    {calls.length === 0 ? (
+                      <p className="p-8 text-xs text-center text-zinc-500 dark:text-zinc-400">
+                        No recent calls.
+                      </p>
+                    ) : (
+                      calls.map((c) => (
+                        <div key={c.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                              {c.listingTitle}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                              <span>{c.callerName}</span>
+                              <span aria-hidden="true"> · </span>
+                              <span
+                                className={
+                                  c.status === 'ringing' ? 'text-[#00B53F] font-semibold' : ''
+                                }
+                              >
+                                {c.status}
+                              </span>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busyId === c.id}
+                            onClick={() => handleEndOrDeleteCall(c.id)}
+                            className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition shrink-0 cursor-pointer"
+                            title="Clear log"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* LISTINGS MODERATION TAB */}
+          {tab === 'listings' && (
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+              {/* Filter Toolbar */}
+              <div className="p-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center gap-3">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={listingSearch}
+                    onChange={(e) => setListingSearch(e.target.value)}
+                    placeholder="Search title, seller, or city..."
+                    className="w-full pl-9 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                  />
+                </div>
+
+                <select
+                  value={listingCountryFilter}
+                  onChange={(e) => setListingCountryFilter(e.target.value)}
+                  aria-label="Filter listings by country"
+                  className="px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F]"
+                >
+                  <option value="All Countries">All Countries</option>
+                  {WORLD_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl overflow-x-auto">
+                  {(
+                    [
+                      { id: 'all', label: `All (${effectiveListings.length})` },
+                      { id: 'pending', label: `Pending (${pendingListings.length})` },
+                      { id: 'active', label: `Live (${activeListingsCount})` },
+                      { id: 'suspended', label: `Susp. (${suspendedListingsCount})` },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setListingStatusFilter(s.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                        listingStatusFilter === s.id
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-2xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredListings.length === 0 ? (
+                <div className="py-12 px-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No listings match this filter.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {filteredListings.map((item) => {
+                    const isSuspended = item.status === 'suspended';
+                    const isPending = isListingPendingReview(item);
+                    const remainingStr = isPending ? formatRemainingReviewTime(item.autoApproveAt) : '';
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.title}
+                            className="w-16 h-16 rounded-xl object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/70 dark:border-zinc-800"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                              <span
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  isSuspended
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : isPending
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-[#00B53F]'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    isSuspended
+                                      ? 'bg-red-500'
+                                      : isPending
+                                      ? 'bg-amber-500'
+                                      : 'bg-[#00B53F]'
+                                  }`}
+                                />
+                                {isSuspended
+                                  ? 'Suspended'
+                                  : isPending
+                                  ? `Pending · ${remainingStr}`
+                                  : 'Live'}
+                              </span>
+                              {item.isTopAd && (
+                                <>
+                                  <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+                                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                    Top Ad
+                                  </span>
+                                </>
+                              )}
+                              <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+                              <span className="text-zinc-500 dark:text-zinc-400">
+                                {item.district}, {item.country || 'Uganda'}
+                              </span>
+                            </div>
+
+                            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white truncate mt-0.5">
+                              {item.title}
+                            </h3>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                              <span className="font-mono tabular-nums font-bold text-[#00B53F]">
+                                {formatUGX(item.price)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.seller.name}</span>
+                              <a
+                                href={`tel:${item.seller.phone.replace(/\s+/g, '')}`}
+                                className="inline-flex items-center gap-1 font-mono tabular-nums text-zinc-700 dark:text-zinc-300 hover:text-[#00B53F]"
+                              >
+                                <Phone className="w-3 h-3" />
+                                <span>{item.seller.phone}</span>
+                              </a>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {(item.views || 0).toLocaleString()} views
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {isPending && (
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleApproveListing(item)}
+                              className="px-3 py-1.5 rounded-lg bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                            >
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Approve</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             disabled={busyId === item.id}
-                            onClick={() => handleApproveListing(item)}
-                            className="px-3 py-1.5 rounded-lg bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold flex items-center gap-1 transition"
+                            onClick={() => handleToggleListingStatus(item)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 border transition cursor-pointer ${
+                              isSuspended
+                                ? 'bg-[#00B53F] border-[#00B53F] hover:bg-[#009b35] text-white'
+                                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 hover:border-amber-400 text-amber-700 dark:text-amber-400'
+                            }`}
                           >
-                            <CheckCircle className="w-3.5 h-3.5" />
-                            <span>Approve Now</span>
+                            {isSuspended ? (
+                              <>
+                                <CheckCircle className="w-3.5 h-3.5" />
+                                <span>Restore</span>
+                              </>
+                            ) : (
+                              <>
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Suspend</span>
+                              </>
+                            )}
                           </button>
-                        )}
 
-                        <button
-                          type="button"
-                          disabled={busyId === item.id}
-                          onClick={() => handleToggleListingStatus(item)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
-                            isSuspended
-                              ? 'bg-[#00B53F] hover:bg-[#009b35] text-white'
-                              : 'bg-amber-100 dark:bg-amber-950 hover:bg-amber-200 text-amber-800 dark:text-amber-200'
-                          }`}
-                        >
-                          {isSuspended ? (
-                            <>
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              <span>Restore Ad</span>
-                            </>
-                          ) : (
-                            <>
-                              <Ban className="w-3.5 h-3.5" />
-                              <span>Suspend</span>
-                            </>
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => handleToggleTopAd(item)}
+                            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition cursor-pointer"
+                            title={item.isTopAd ? 'Remove Top Ad' : 'Feature as Top Ad'}
+                          >
+                            <Star
+                              className={`w-3.5 h-3.5 ${
+                                item.isTopAd ? 'fill-amber-500 text-amber-500' : ''
+                              }`}
+                            />
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleToggleTopAd(item)}
-                        className="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1 transition"
-                      >
-                        <Star className={`w-3.5 h-3.5 ${item.isTopAd ? 'fill-amber-500 text-amber-500' : ''}`} />
-                        <span>{item.isTopAd ? 'Unfeature' : 'Top Ad'}</span>
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditListingModal(item)}
+                            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition cursor-pointer"
+                            title="Edit listing"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => openEditListingModal(item)}
-                        className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1 transition"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
-                    </div>
+                          <button
+                            type="button"
+                            onClick={() => onSelectListing(item)}
+                            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition cursor-pointer"
+                            title="Preview listing"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectListing(item)}
-                        className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-                        title="View Ad"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleDeleteListing(item.id)}
-                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition"
-                        title="Delete Ad"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => handleDeleteListing(item.id)}
+                            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900 text-zinc-400 hover:text-red-600 transition cursor-pointer"
+                            title="Delete listing"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* REPORTS TAB */}
-      {tab === 'reports' && (
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800">
-            <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-              Reported Ads & Safety Queue ({reports.length})
-            </h2>
-          </div>
-
-          {reports.length === 0 ? (
-            <div className="p-10 text-center text-xs text-gray-500 dark:text-gray-400">
-              No reports submitted yet. When users report an ad, it appears here for review.
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-100 dark:divide-gray-800">
-              {reports.map((r) => (
-                <div key={r.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                          r.status === 'open'
-                            ? 'bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-300'
-                            : 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]'
-                        }`}
-                      >
-                        {r.status}
-                      </span>
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                        {r.reason}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                      {r.listingTitle}
-                    </h3>
-                    {r.details && (
-                      <p className="text-xs text-gray-600 dark:text-gray-400">{r.details}</p>
-                    )}
-                    <p className="text-[11px] text-gray-400">
-                      Ad ID: {r.listingId} • {new Date(r.createdAt).toLocaleString()}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {r.status === 'open' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busyId === r.id}
-                          onClick={() => handleSuspendFromReport(r)}
-                          className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition"
-                        >
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Suspend Ad</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === r.id}
-                          onClick={() => handleUpdateReportStatus(r, 'resolved')}
-                          className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition"
-                        >
-                          <CheckCircle className="w-3.5 h-3.5" />
-                          <span>Resolve</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === r.id}
-                          onClick={() => handleUpdateReportStatus(r, 'dismissed')}
-                          className="bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 px-3 py-1.5 rounded-lg text-xs font-bold transition"
-                        >
-                          Dismiss
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busyId === r.id}
-                      onClick={() => handleDeleteReport(r.id)}
-                      className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg transition"
-                      title="Delete report"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SELLERS & SUSPENSIONS TAB */}
-      {tab === 'sellers' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Manual Suspend Form + Active Suspensions */}
-          <div className="lg:col-span-5 space-y-4">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSuspendSeller(suspendTargetName, suspendTargetPhone, null, suspendReason);
-              }}
-              className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 space-y-3"
-            >
-              <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <Ban className="w-4 h-4 text-amber-500" />
-                <span>Suspend a Seller</span>
-              </h2>
-              <input
-                type="text"
-                required
-                placeholder="Seller name or shop name..."
-                value={suspendTargetName}
-                onChange={(e) => setSuspendTargetName(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-              <input
-                type="text"
-                placeholder="Phone (optional)"
-                value={suspendTargetPhone}
-                onChange={(e) => setSuspendTargetPhone(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-              <input
-                type="text"
-                required
-                placeholder="Suspension reason..."
-                value={suspendReason}
-                onChange={(e) => setSuspendReason(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-              <button
-                type="submit"
-                disabled={!suspendTargetName.trim()}
-                className="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-bold transition"
-              >
-                Suspend Seller
-              </button>
-            </form>
-
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                  Suspended Sellers ({effectiveSuspendedSellers.length})
-                </h3>
+          {/* REPORTS TAB */}
+          {tab === 'reports' && (
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+              <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                  <Flag className="w-4 h-4 text-[#00B53F]" />
+                  <span>Reports Queue</span>
+                </h2>
+                <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                  {openReportsCount} open · {reports.length} total
+                </span>
               </div>
-              {effectiveSuspendedSellers.length === 0 ? (
-                <p className="p-6 text-xs text-center text-gray-500">No sellers currently suspended.</p>
+
+              {reports.length === 0 ? (
+                <div className="py-12 px-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No reports submitted.
+                </div>
               ) : (
-                <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {effectiveSuspendedSellers.map((s) => (
-                    <div key={s.id} className="p-4 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                          {s.sellerName}
-                        </p>
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 truncate">
-                          {s.reason}
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {reports.map((r) => (
+                    <div
+                      key={r.id}
+                      className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold capitalize ${
+                              r.status === 'open'
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-[#00B53F]'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                r.status === 'open' ? 'bg-red-500' : 'bg-[#00B53F]'
+                              }`}
+                            />
+                            {r.status}
+                          </span>
+                          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+                          <span className="font-medium text-amber-600 dark:text-amber-400">
+                            {r.reason}
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-semibold text-zinc-950 dark:text-white truncate">
+                          {r.listingTitle}
+                        </h3>
+                        {r.details && (
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            {r.details}
+                          </p>
+                        )}
+                        <p className="text-[11px] font-mono tabular-nums text-zinc-400">
+                          {r.listingId} · {new Date(r.createdAt).toLocaleString()}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleUnsuspendSeller(s.id)}
-                        className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition"
-                      >
-                        Restore
-                      </button>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {r.status === 'open' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleSuspendFromReport(r)}
+                              className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>Suspend</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleUpdateReportStatus(r, 'resolved')}
+                              className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                            >
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Resolve</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleUpdateReportStatus(r, 'dismissed')}
+                              className="border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
+                            >
+                              Dismiss
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => handleDeleteReport(r.id)}
+                          className="p-2 text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition cursor-pointer"
+                          title="Delete report"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
-          </div>
+          )}
 
-          {/* Directory of Marketplace Sellers */}
-          <div className="lg:col-span-7 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-              <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                Marketplace Sellers ({uniqueSellers.length})
-              </h2>
-            </div>
-            <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[520px] overflow-y-auto">
-              {uniqueSellers.map((seller) => {
-                const isSusp = effectiveSuspendedSellers.some(
-                  (s) => s.sellerName.toLowerCase() === seller.name.toLowerCase()
-                );
-                return (
-                  <div key={seller.name} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                        {seller.name}
-                      </p>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-1.5">
-                        <a
-                          href={`tel:${seller.phone.replace(/\s+/g, '')}`}
-                          className="inline-flex items-center gap-1 text-[#00B53F] font-bold hover:underline"
-                        >
-                          <Phone className="w-3 h-3" />
-                          <span>{seller.phone}</span>
-                        </a>
-                        <span>• {seller.district} • {seller.count} ad(s)</span>
-                      </p>
-                    </div>
-                    {isSusp ? (
-                      <span className="text-[11px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-950 px-2.5 py-1 rounded-lg">
-                        Suspended
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSuspendSeller(seller.name, seller.phone, seller.ownerId)}
-                        className="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-amber-100 dark:hover:bg-amber-950 text-xs font-bold text-gray-700 dark:text-gray-200 hover:text-amber-700 transition shrink-0"
-                      >
-                        Suspend
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ADMINS MANAGEMENT TAB ("can add more") */}
-      {tab === 'admins' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5">
-            <form
-              onSubmit={handleAddAdmin}
-              className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 space-y-4"
-            >
-              <div>
-                <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-[#00B53F]" />
-                  <span>Add New Administrator</span>
-                </h2>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Grant admin dashboard access to another Google account email.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
-                  Admin Email *
-                </label>
-                <input
-                  type="email"
-                  required
-                  placeholder="moderator@gmail.com"
-                  value={newAdminEmail}
-                  onChange={(e) => setNewAdminEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
-                  Role
-                </label>
-                <select
-                  value={newAdminRole}
-                  onChange={(e) => setNewAdminRole(e.target.value as 'moderator' | 'super_admin')}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
+          {/* SELLERS TAB */}
+          {tab === 'sellers' && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+              <div className="xl:col-span-5 space-y-5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSuspendSeller(
+                      suspendTargetName,
+                      suspendTargetPhone,
+                      null,
+                      suspendReason
+                    );
+                  }}
+                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-3.5"
                 >
-                  <option value="moderator">Moderator (Monitor, Suspend, Reports)</option>
-                  <option value="super_admin">Super Admin (Full Access + Add Admins)</option>
-                </select>
+                  <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                    <Ban className="w-4 h-4 text-amber-500" />
+                    <span>Suspend Seller</span>
+                  </h2>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seller or shop name"
+                    value={suspendTargetName}
+                    onChange={(e) => setSuspendTargetName(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone (optional)"
+                    value={suspendTargetPhone}
+                    onChange={(e) => setSuspendTargetPhone(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Reason"
+                    value={suspendReason}
+                    onChange={(e) => setSuspendReason(e.target.value)}
+                    className={INPUT_CLASS}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!suspendTargetName.trim()}
+                    className="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+                  >
+                    Suspend Seller
+                  </button>
+                </form>
+
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                    <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                      Suspended
+                    </h3>
+                    <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                      {effectiveSuspendedSellers.length}
+                    </span>
+                  </div>
+                  {effectiveSuspendedSellers.length === 0 ? (
+                    <p className="p-6 text-xs text-center text-zinc-500 dark:text-zinc-400">
+                      No suspended sellers.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {effectiveSuspendedSellers.map((s) => (
+                        <div key={s.id} className="p-4 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                              {s.sellerName}
+                            </p>
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
+                              {s.reason}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleUnsuspendSeller(s.id)}
+                            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition cursor-pointer"
+                          >
+                            Restore
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={busyId === 'add-admin' || !newAdminEmail.trim()}
-                className="w-full bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-bold transition"
-              >
-                {busyId === 'add-admin' ? 'Adding Admin...' : 'Add Admin Access'}
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-7 bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 dark:border-gray-800">
-              <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                Authorized Admins ({admins.length + 1})
-              </h2>
-            </div>
-
-            <div className="divide-y divide-gray-100 dark:divide-gray-800">
-              {/* Primary Super Admin (always protected) */}
-              <div className="px-5 py-4 flex items-center justify-between gap-3 bg-emerald-50/40 dark:bg-emerald-950/20">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#00B53F] text-white font-bold flex items-center justify-center shrink-0">
-                    D
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                      {PRIMARY_ADMIN_EMAIL}
-                    </p>
-                    <p className="text-[11px] text-[#00B53F] font-semibold flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Primary Super Admin</span>
-                    </p>
-                  </div>
+              <div className="xl:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                  <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#00B53F]" />
+                    <span>Seller Directory</span>
+                  </h2>
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                    {uniqueSellers.length}
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]">
-                  Owner
-                </span>
+                {uniqueSellers.length === 0 ? (
+                  <p className="p-8 text-xs text-center text-zinc-500 dark:text-zinc-400">
+                    No active sellers yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 max-h-[540px] overflow-y-auto">
+                    {uniqueSellers.map((seller) => {
+                      const isSusp = effectiveSuspendedSellers.some(
+                        (s) => s.sellerName.toLowerCase() === seller.name.toLowerCase()
+                      );
+                      return (
+                        <div
+                          key={seller.name}
+                          className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                              {seller.name}
+                            </p>
+                            <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              {seller.phone && (
+                                <a
+                                  href={`tel:${seller.phone.replace(/\s+/g, '')}`}
+                                  className="inline-flex items-center gap-1 font-mono tabular-nums text-[#00B53F] hover:underline"
+                                >
+                                  <Phone className="w-3 h-3" />
+                                  <span>{seller.phone}</span>
+                                </a>
+                              )}
+                              <span>{seller.district}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {seller.count} {seller.count === 1 ? 'ad' : 'ads'}
+                              </span>
+                            </div>
+                          </div>
+                          {isSusp ? (
+                            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
+                              Suspended
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSuspendSeller(seller.name, seller.phone, seller.ownerId)
+                              }
+                              className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:border-amber-400 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition shrink-0 cursor-pointer"
+                            >
+                              Suspend
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-
-              {admins
-                .filter((a) => a.email.toLowerCase() !== PRIMARY_ADMIN_EMAIL)
-                .map((a) => (
-                  <div key={a.id} className="px-5 py-4 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                        {a.email}
-                      </p>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                        Role: <span className="font-semibold">{a.role === 'super_admin' ? 'Super Admin' : 'Moderator'}</span> • Added by {a.addedBy}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busyId === a.id}
-                        onClick={() => handleToggleAdminRole(a)}
-                        className="px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-[11px] font-bold text-gray-700 dark:text-gray-200 transition"
-                      >
-                        {a.role === 'super_admin' ? 'Make Moderator' : 'Make Super Admin'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === a.id}
-                        onClick={() => handleRemoveAdmin(a)}
-                        className="text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DROPSHIP APPLICATIONS TAB */}
-      {tab === 'dropship' && (
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6 space-y-4 shadow-2xs">
-          <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
-            <div>
-              <h2 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-[#00B53F]" />
-                <span>Dropshipping Agent Applications ({dropshipApps.length})</span>
-              </h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Review ID pictures and NIN numbers submitted by users. Once approved, users unlock the Earn Money dropshipping dashboard.
-              </p>
-            </div>
-          </div>
-
-          {dropshipApps.length === 0 ? (
-            <div className="py-12 text-center text-xs text-gray-500 dark:text-gray-400">
-              No dropshipping applications submitted yet.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {dropshipApps.map((app) => (
-                <div key={app.id} className="p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-start gap-4">
-                    {app.idImageUrl ? (
-                      <img src={app.idImageUrl} alt="National ID" className="w-24 h-16 rounded-lg object-cover border border-gray-200 dark:border-gray-700 shrink-0 bg-gray-100" />
-                    ) : (
-                      <div className="w-24 h-16 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs text-gray-400 shrink-0">
-                        No ID Photo
-                      </div>
-                    )}
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                          {app.userName} ({app.userEmail})
-                        </h3>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
-                          app.status === 'approved' ? 'bg-emerald-100 dark:bg-emerald-950 text-[#00B53F]' : app.status === 'rejected' ? 'bg-red-100 dark:bg-red-950 text-red-600' : 'bg-amber-100 dark:bg-amber-950 text-amber-800'
-                        }`}>
-                          {app.status}
-                        </span>
-                      </div>
-                      <p className="text-xs font-mono text-gray-700 dark:text-gray-300 mt-1">
-                        NIN Number: <span className="font-bold text-[#00B53F]">{app.ninNumber}</span>
-                      </p>
-                      <p className="text-[11px] text-gray-400 mt-0.5">
-                        Submitted: {new Date(app.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {app.status !== 'approved' && (
-                      <button
-                        type="button"
-                        disabled={busyId === app.id}
-                        onClick={() => handleUpdateDropshipStatus(app.id, 'approved')}
-                        className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
-                      >
-                        Approve Agent
-                      </button>
-                    )}
-                    {app.status !== 'rejected' && (
-                      <button
-                        type="button"
-                        disabled={busyId === app.id}
-                        onClick={() => handleUpdateDropshipStatus(app.id, 'rejected')}
-                        className="bg-red-500 hover:bg-red-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
-                      >
-                        Reject
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Admin Full-Control Inline Listing Editor Modal */}
-      {editingListing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
-            <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Pencil className="w-4 h-4 text-[#00B53F]" />
-                <h2 className="text-sm font-black text-gray-900 dark:text-white">
-                  Admin Edit Listing
-                </h2>
+          {/* DROPSHIP APPLICATIONS TAB */}
+          {tab === 'dropship' && (
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+              <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-[#00B53F]" />
+                    <span>Dropship Applications</span>
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Verify ID photo and NIN before approving Earn Money access.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl overflow-x-auto">
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setDropshipFilter(statusKey)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold capitalize whitespace-nowrap transition cursor-pointer ${
+                        dropshipFilter === statusKey
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-2xs'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {statusKey}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredDropshipApps.length === 0 ? (
+                <div className="py-12 px-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No applications in this view.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {filteredDropshipApps.map((app) => (
+                    <div
+                      key={app.id}
+                      className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition"
+                    >
+                      <div className="flex items-start gap-4 min-w-0">
+                        {app.idImageUrl ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewIdImage({
+                                url: app.idImageUrl,
+                                name: app.userName,
+                                nin: app.ninNumber,
+                              })
+                            }
+                            className="group relative w-24 h-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shrink-0 bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
+                            title="Inspect ID photo"
+                          >
+                            <img
+                              src={app.idImageUrl}
+                              alt="National ID"
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/40 flex items-center justify-center transition">
+                              <Maximize2 className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition" />
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="w-24 h-16 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[11px] text-zinc-400 shrink-0">
+                            No ID
+                          </div>
+                        )}
+
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold text-zinc-950 dark:text-white truncate">
+                              {app.userName}
+                            </h3>
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-semibold capitalize ${
+                                app.status === 'approved'
+                                  ? 'text-[#00B53F]'
+                                  : app.status === 'rejected'
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  app.status === 'approved'
+                                    ? 'bg-[#00B53F]'
+                                    : app.status === 'rejected'
+                                    ? 'bg-red-500'
+                                    : 'bg-amber-500'
+                                }`}
+                              />
+                              {app.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                            {app.userEmail}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                            <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-white">
+                              NIN: <span className="text-[#00B53F]">{app.ninNumber}</span>
+                            </span>
+                            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+                            <span className="font-mono tabular-nums text-zinc-400">
+                              {new Date(app.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {app.status !== 'approved' && (
+                          <button
+                            type="button"
+                            disabled={busyId === app.id}
+                            onClick={() => handleUpdateDropshipStatus(app.id, 'approved')}
+                            className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {app.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={busyId === app.id}
+                            onClick={() => handleUpdateDropshipStatus(app.id, 'rejected')}
+                            className="border border-zinc-200 dark:border-zinc-700 hover:border-red-300 hover:text-red-600 dark:hover:border-red-800 dark:hover:text-red-400 text-zinc-700 dark:text-zinc-300 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ADMINS TAB */}
+          {tab === 'admins' && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+              <div className="xl:col-span-5">
+                <form
+                  onSubmit={handleAddAdmin}
+                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4"
+                >
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <UserPlus className="w-4 h-4 text-[#00B53F]" />
+                      <span>Add Admin</span>
+                    </h2>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                      Grant dashboard access to a Google email.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="moderator@gmail.com"
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                      Role
+                    </label>
+                    <select
+                      value={newAdminRole}
+                      onChange={(e) =>
+                        setNewAdminRole(e.target.value as 'moderator' | 'super_admin')
+                      }
+                      className={INPUT_CLASS}
+                    >
+                      <option value="moderator">Moderator</option>
+                      <option value="super_admin">Super Admin</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busyId === 'add-admin' || !newAdminEmail.trim()}
+                    className="w-full bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer"
+                  >
+                    {busyId === 'add-admin' ? 'Adding...' : 'Add Admin'}
+                  </button>
+                </form>
+              </div>
+
+              <div className="xl:col-span-7 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                  <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                    Authorized Admins
+                  </h2>
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-400">
+                    {admins.length + 1}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  <div className="px-5 py-4 flex items-center justify-between gap-3 bg-emerald-50/40 dark:bg-emerald-950/20">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#00B53F] text-white font-display font-bold flex items-center justify-center shrink-0">
+                        D
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                          {PRIMARY_ADMIN_EMAIL}
+                        </p>
+                        <p className="text-[11px] text-[#00B53F] font-medium inline-flex items-center gap-1 mt-0.5">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Primary Owner</span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {admins
+                    .filter((a) => a.email.toLowerCase() !== PRIMARY_ADMIN_EMAIL)
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
+                            {a.email}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            {a.role === 'super_admin' ? 'Super Admin' : 'Moderator'}
+                            <span aria-hidden="true"> · </span>
+                            <span>Added by {a.addedBy}</span>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyId === a.id}
+                            onClick={() => handleToggleAdminRole(a)}
+                            className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 transition cursor-pointer"
+                          >
+                            {a.role === 'super_admin' ? 'Set Moderator' : 'Set Super Admin'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === a.id}
+                            onClick={() => handleRemoveAdmin(a)}
+                            className="p-2 text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition cursor-pointer"
+                            title="Remove admin"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* National ID Preview Modal */}
+      {previewIdImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewIdImage(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 max-w-2xl w-full overflow-hidden shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                  {previewIdImage.name}
+                </h3>
+                <p className="font-mono text-xs text-[#00B53F]">
+                  NIN: {previewIdImage.nin}
+                </p>
               </div>
               <button
                 type="button"
+                onClick={() => setPreviewIdImage(null)}
+                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+                aria-label="Close ID preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-zinc-950 flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img
+                src={previewIdImage.url}
+                alt={`ID for ${previewIdImage.name}`}
+                className="max-w-full max-h-[75vh] object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Edit Listing Modal */}
+      {editingListing && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+              <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                <Pencil className="w-4 h-4 text-[#00B53F]" />
+                <span>Edit Listing</span>
+              </h2>
+              <button
+                type="button"
                 onClick={() => setEditingListing(null)}
-                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500"
+                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+                aria-label="Close edit modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2138,7 +2524,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
             <form onSubmit={handleSaveListingEdit} className="p-5 space-y-4">
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                   Title
                 </label>
                 <input
@@ -2147,13 +2533,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   maxLength={150}
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Price (UGX)
                   </label>
                   <input
@@ -2162,31 +2548,33 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     min={0}
                     value={editPrice}
                     onChange={(e) => setEditPrice(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Category
                   </label>
                   <select
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value as CategoryId)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={INPUT_CLASS}
                   >
                     {CATEGORY_LIST.map((cat) => (
-                      <option key={cat.id} value={cat.id}>{cat.name}</option>
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Condition
                   </label>
                   <select
                     value={editCondition}
                     onChange={(e) => setEditCondition(e.target.value as Condition)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={INPUT_CLASS}
                   >
                     <option value="New">New</option>
                     <option value="Used">Used</option>
@@ -2196,7 +2584,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Country
                   </label>
                   <select
@@ -2207,36 +2595,40 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       const nextCities = getCitiesForCountry(nextCountry);
                       if (nextCities.length > 0) setEditDistrict(nextCities[0].name);
                     }}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={INPUT_CLASS}
                   >
                     {WORLD_COUNTRIES.map((c) => (
-                      <option key={c.code} value={c.name}>{c.name}</option>
+                      <option key={c.code} value={c.name}>
+                        {c.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
-                    City / District
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    City
                   </label>
                   <input
                     type="text"
                     required
                     value={editDistrict}
                     onChange={(e) => setEditDistrict(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Status
                   </label>
                   <select
                     value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as 'active' | 'pending' | 'suspended')}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    onChange={(e) =>
+                      setEditStatus(e.target.value as 'active' | 'pending' | 'suspended')
+                    }
+                    className={INPUT_CLASS}
                   >
                     <option value="active">Active (Live)</option>
-                    <option value="pending">Pending Review (2h Queue)</option>
+                    <option value="pending">Pending Review</option>
                     <option value="suspended">Suspended</option>
                   </select>
                 </div>
@@ -2244,7 +2636,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                     Seller Name
                   </label>
                   <input
@@ -2252,36 +2644,36 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     required
                     value={editSellerName}
                     onChange={(e) => setEditSellerName(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
-                    Primary Phone
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    Phone
                   </label>
                   <input
                     type="tel"
                     required
                     value={editSellerPhone}
                     onChange={(e) => setEditSellerPhone(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
-                    Alt / WhatsApp Phone
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                    WhatsApp
                   </label>
                   <input
                     type="tel"
                     value={editSellerWhatsapp}
                     onChange={(e) => setEditSellerWhatsapp(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                    className={`${INPUT_CLASS} font-mono`}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase mb-1">
+                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
                   Description
                 </label>
                 <textarea
@@ -2290,34 +2682,34 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   maxLength={1000}
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editIsTopAd}
                   onChange={(e) => setEditIsTopAd(e.target.checked)}
-                  className="w-4 h-4 accent-[#00B53F]"
+                  className="w-4 h-4 accent-[#00B53F] rounded"
                 />
                 <span>Feature as Top Ad</span>
               </label>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setEditingListing(null)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-xs font-bold text-gray-700 dark:text-gray-200"
+                  className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={busyId === editingListing.id}
-                  className="px-5 py-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold transition"
+                  className="px-5 py-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
                 >
-                  Save Changes
+                  Save changes
                 </button>
               </div>
             </form>

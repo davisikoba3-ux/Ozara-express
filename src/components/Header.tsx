@@ -64,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Unified 2027 Command Search + Location Omnibar (Desktop & Tablet) */}
-        <div className="flex-1 max-w-xl hidden md:flex items-center bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-xl overflow-hidden focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:border-[#00B53F] focus-within:ring-2 focus-within:ring-[#00B53F]/15 transition-all">
+        <div className="flex-1 max-w-xl hidden md:flex items-center bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-full overflow-hidden focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:border-[#00B53F] focus-within:ring-2 focus-within:ring-[#00B53F]/15 transition-all">
           {isAdmin && (
             <div className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800">
               <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#00B53F]">
@@ -210,10 +210,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenSell}
-            className="hidden md:inline-flex bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl font-semibold text-xs sm:text-sm transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98]"
+            className="hidden md:inline-flex relative overflow-hidden bg-gradient-to-r from-[#00B53F] to-[#009f37] hover:from-[#00c444] hover:to-[#00a83a] text-white px-4 py-2 rounded-full font-semibold text-xs sm:text-sm transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] shadow-sm shadow-[#00B53F]/25 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Sell</span>
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-0 w-7 bg-white/30 blur-[2px] animate-sell-sheen pointer-events-none"
+            />
+            <Plus className="w-4 h-4 relative z-10" />
+            <span className="relative z-10">Sell</span>
           </button>
         </nav>
       </div>
@@ -256,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        <div className="relative flex-1 flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
+        <div className="relative flex-1 flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-full">
           <Search className="w-3.5 h-3.5 text-zinc-400 ml-2.5 shrink-0" />
           <input
             type="text"

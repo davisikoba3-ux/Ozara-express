@@ -1353,33 +1353,65 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-            <CategorySlider
-              variant="slider"
-              listings={publicListings}
-              selectedCategory={filters.category}
-              onSelectCategory={(cat) => handleFilterChange({ category: cat })}
-            />
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
+            {filters.category === 'all' && !filters.searchQuery.trim() ? (
+              <>
+                <CategorySlider
+                  variant="grid"
+                  listings={publicListings}
+                  selectedCategory={filters.category}
+                  onSelectCategory={(cat) => handleFilterChange({ category: cat })}
+                />
 
-            <FilterBar
-              filters={filters}
-              detectedCity={detectedCity}
-              isAdmin={isAdmin}
-              isLocating={isLocating}
-              onDetectGps={handleDetectGps}
-              onFilterChange={handleFilterChange}
-              onResetFilters={resetFilters}
-              totalCount={filteredListings.length}
-            />
+                {filteredListings.length > 0 && (
+                  <ProductGrid
+                    listings={filteredListings}
+                    savedIds={savedIds}
+                    currentUserUid={userUid}
+                    onToggleSave={handleToggleSave}
+                    onSelectListing={handleSelectListing}
+                    onResetFilters={resetFilters}
+                  />
+                )}
+              </>
+            ) : (
+              <div className="space-y-4 animate-fade-in">
+                <div className="flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
+                  >
+                    ← Back
+                  </button>
+                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
+                    {filters.category !== 'all'
+                      ? CATEGORY_LIST.find((c) => c.id === filters.category)?.name || 'Category'
+                      : `"${filters.searchQuery}"`}
+                  </h2>
+                </div>
 
-            <ProductGrid
-              listings={filteredListings}
-              savedIds={savedIds}
-              currentUserUid={userUid}
-              onToggleSave={handleToggleSave}
-              onSelectListing={handleSelectListing}
-              onResetFilters={resetFilters}
-            />
+                <FilterBar
+                  filters={filters}
+                  detectedCity={detectedCity}
+                  isAdmin={isAdmin}
+                  isLocating={isLocating}
+                  onDetectGps={handleDetectGps}
+                  onFilterChange={handleFilterChange}
+                  onResetFilters={resetFilters}
+                  totalCount={filteredListings.length}
+                />
+
+                <ProductGrid
+                  listings={filteredListings}
+                  savedIds={savedIds}
+                  currentUserUid={userUid}
+                  onToggleSave={handleToggleSave}
+                  onSelectListing={handleSelectListing}
+                  onResetFilters={resetFilters}
+                />
+              </div>
+            )}
           </div>
         )}
       </main>

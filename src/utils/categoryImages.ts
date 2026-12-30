@@ -5,6 +5,12 @@ import propertyStudioImg from '../assets/images/cat_property_studio_179863464989
 import electronicsStudioImg from '../assets/images/cat_electronics_studio_1798634650588.jpg';
 import laptopsStudioImg from '../assets/images/cat_laptops_studio_1798634649990.jpg';
 import furnitureStudioImg from '../assets/images/cat_furniture_studio_1798634649828.jpg';
+import fashionCutoutImg from '../assets/images/cat_fashion_cutout_1798648902846.jpg';
+import beautyCutoutImg from '../assets/images/cat_beauty_cutout_1798648903241.jpg';
+import appliancesCutoutImg from '../assets/images/cat_appliances_cutout_1798648904106.jpg';
+import motorcyclesCutoutImg from '../assets/images/cat_motorcycles_cutout_1798648904360.jpg';
+import agricultureCutoutImg from '../assets/images/cat_agriculture_cutout_1798648904590.jpg';
+import animalsCutoutImg from '../assets/images/cat_animals_cutout_1798648904261.jpg';
 
 const STUDIO_CATEGORY_IMAGES: Partial<Record<CategoryId, string>> = {
   phones: phonesStudioImg,
@@ -13,6 +19,12 @@ const STUDIO_CATEGORY_IMAGES: Partial<Record<CategoryId, string>> = {
   electronics: electronicsStudioImg,
   laptops: laptopsStudioImg,
   furniture: furnitureStudioImg,
+  fashion: fashionCutoutImg,
+  beauty: beautyCutoutImg,
+  appliances: appliancesCutoutImg,
+  motorcycles: motorcyclesCutoutImg,
+  agriculture: agricultureCutoutImg,
+  animals: animalsCutoutImg,
 };
 
 export function getCategoryPicture(
