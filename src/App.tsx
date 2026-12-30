@@ -24,7 +24,8 @@ import { AuthView } from './components/AuthView';
 import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/AdminView';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
-import { JijiCategoryGrid } from './components/JijiCategoryGrid';
+import { CategorySlider } from './components/CategorySlider';
+import { TermsView } from './components/TermsView';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -289,6 +290,9 @@ export default function App() {
   const [returnPage, setReturnPage] = useState<PageView>('home');
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [chatListing, setChatListing] = useState<Listing | null>(null);
+  const [pendingCallId, setPendingCallId] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('call')
+  );
 
   useEffect(() => {
     const handleHash = () => {
@@ -539,6 +543,7 @@ export default function App() {
             description: data.description,
             isTopAd: data.isTopAd,
             createdAt: data.createdAt,
+            sellerLastSeen: typeof data.sellerLastSeen === 'number' ? data.sellerLastSeen : undefined,
             seller: {
               name: data.sellerName,
               phone: data.sellerPhone,
@@ -742,6 +747,7 @@ export default function App() {
       description: newListing.description,
       isTopAd: newListing.isTopAd || false,
       createdAt: newListing.createdAt,
+      sellerLastSeen: typeof newListing.sellerLastSeen === 'number' ? newListing.sellerLastSeen : Date.now(),
       sellerName: newListing.seller.name,
       sellerPhone: newListing.seller.phone,
       sellerWhatsapp: (newListing.seller.whatsapp || '').slice(0, 40),
@@ -974,11 +980,13 @@ export default function App() {
       .slice(0, 4);
   }, [publicListings, selectedListing]);
 
-  // Open ?ad=<id> deep link on initial load when listings arrive
+  // Open ?ad=<id> (and optional ?call=<callId>) deep link on initial load when listings arrive
   const deepLinkAppliedRef = React.useRef(false);
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
-    const adId = new URLSearchParams(window.location.search).get('ad');
+    const params = new URLSearchParams(window.location.search);
+    const adId = params.get('ad');
+    const callParam = params.get('call');
     if (!adId) {
       deepLinkAppliedRef.current = true;
       return;
@@ -989,9 +997,34 @@ export default function App() {
     if (found) {
       deepLinkAppliedRef.current = true;
       setSelectedListing(found);
-      setActivePage('product');
+      if (callParam) {
+        setPendingCallId(callParam);
+        setActivePage('call');
+      } else {
+        setActivePage('product');
+      }
     }
   }, [listings, isAdmin, userUid]);
+
+  // Update sellerLastSeen once per session on user's own Firestore listings
+  const presenceSyncedRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!userUid || presenceSyncedRef.current === userUid) return;
+    const ownedFirestoreIds = listings
+      .filter((l) => l.ownerId === userUid && firestoreListingIdsRef.current.has(l.id))
+      .map((l) => l.id)
+      .slice(0, 10);
+    if (ownedFirestoreIds.length === 0) return;
+
+    presenceSyncedRef.current = userUid;
+    const now = Date.now();
+    ownedFirestoreIds.forEach((id) => {
+      updateDoc(doc(db, 'listings', id), { sellerLastSeen: now }).catch(() => {});
+    });
+    setListings((prev) =>
+      prev.map((l) => (l.ownerId === userUid ? { ...l, sellerLastSeen: now } : l))
+    );
+  }, [userUid, listings]);
 
   // Dynamic SEO metadata, canonical URL & Schema.org structured data for Google Search
   useEffect(() => {
@@ -1020,6 +1053,17 @@ export default function App() {
         description:
           'Explore phones, vehicles, property, electronics, fashion, appliances, agriculture, and services near you on Ozara Express.',
         canonicalUrl: catUrl,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
+    if (activePage === 'terms') {
+      applySeoMetadata({
+        title: 'Terms & Conditions – Ozara Express Marketplace',
+        description:
+          'Read Ozara Express marketplace rules, listing review policy, safe trading guidelines, and privacy terms.',
+        canonicalUrl: baseUrl,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
       });
       return;
@@ -1091,6 +1135,7 @@ export default function App() {
       {/* Category Bar shown cleanly on Home Marketplace only */}
       {activePage === 'home' && (
         <CategoryBar
+          listings={publicListings}
           selectedCategory={filters.category}
           onSelectCategory={(cat) => handleFilterChange({ category: cat })}
         />
@@ -1150,7 +1195,15 @@ export default function App() {
           <CallView
             listing={selectedListing}
             callerName={profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Ozara Customer')}
-            onBack={() => navigateTo('product', 'home')}
+            initialCallId={pendingCallId}
+            onBack={() => {
+              setPendingCallId(null);
+              navigateTo('product', 'home');
+            }}
+          />
+        ) : activePage === 'terms' ? (
+          <TermsView
+            onBack={() => navigateTo(returnPage === 'terms' ? 'home' : returnPage)}
           />
         ) : activePage === 'report' && selectedListing ? (
           <ReportView
@@ -1173,6 +1226,7 @@ export default function App() {
             onBack={() => navigateTo(returnPage === 'sell' ? 'home' : returnPage)}
             onAddListing={handleAddListing}
             onOpenAuth={() => navigateTo('auth', 'sell')}
+            onOpenTerms={() => navigateTo('terms', 'sell')}
             userEmail={userEmail}
             isAdmin={isAdmin}
             autoApproveListings={autoApproveListings}
@@ -1184,6 +1238,7 @@ export default function App() {
             detectedCountry={detectedCountry}
             detectedCity={detectedCity}
             onBack={() => navigateTo(returnPage === 'auth' || returnPage === 'sell' ? 'home' : returnPage)}
+            onOpenTerms={() => navigateTo('terms', 'auth')}
             onSuccess={(email, contact) => {
               setUserEmail(email);
               if (contact) {
@@ -1260,7 +1315,8 @@ export default function App() {
                 {CATEGORY_LIST.length} categories · {detectedCountry}
               </span>
             </div>
-            <JijiCategoryGrid
+            <CategorySlider
+              variant="grid"
               listings={publicListings}
               selectedCategory={filters.category}
               onSelectCategory={(cat) => {
@@ -1271,8 +1327,9 @@ export default function App() {
           </div>
         ) : (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-            <JijiCategoryGrid
-              listings={filteredListings}
+            <CategorySlider
+              variant="slider"
+              listings={publicListings}
               selectedCategory={filters.category}
               onSelectCategory={(cat) => handleFilterChange({ category: cat })}
             />
@@ -1322,6 +1379,7 @@ export default function App() {
           setChatListing(null);
           navigateTo('chats');
         }}
+        onOpenTerms={() => navigateTo('terms')}
       />
 
       {/* Sticky Mobile Bottom Navigation Bar */}

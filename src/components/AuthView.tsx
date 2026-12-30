@@ -20,6 +20,7 @@ interface AuthViewProps {
   detectedCountry: string;
   detectedCity: string;
   onBack: () => void;
+  onOpenTerms?: () => void;
   onSuccess: (email: string, contact?: SignupContactPayload) => void;
 }
 
@@ -27,6 +28,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   detectedCountry,
   detectedCity,
   onBack,
+  onOpenTerms,
   onSuccess,
 }) => {
   const [isSignUp, setIsSignUp] = useState(false);
@@ -305,6 +307,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
             >
               {loading ? 'Saving...' : 'Save Phone & Continue'}
             </button>
+            {onOpenTerms && (
+              <p className="text-[11px] text-center text-gray-500 dark:text-gray-400">
+                By continuing, you agree to our{' '}
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
+                >
+                  Terms & Conditions
+                </button>
+                .
+              </p>
+            )}
           </form>
         </div>
       </div>
@@ -491,7 +506,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </button>
         </form>
 
-        <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 text-center">
+        <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 text-center space-y-2.5">
           <button
             type="button"
             onClick={() => {
@@ -502,6 +517,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
           >
             {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}
           </button>
+          {onOpenTerms && (
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              By using Ozara Express, you agree to the{' '}
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
+              >
+                Terms & Conditions
+              </button>
+              .
+            </p>
+          )}
         </div>
       </div>
     </div>

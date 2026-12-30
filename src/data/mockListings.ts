@@ -291,7 +291,7 @@ export const INITIAL_LISTINGS: Listing[] = [
   {
     id: 'ug-11',
     title: 'Yamaha DT125 Enduro Motorbike (Logbook in Hand)',
-    category: 'vehicles',
+    category: 'motorcycles',
     price: 4500000,
     country: 'Uganda',
     district: 'Mbale',
@@ -649,7 +649,7 @@ export const INITIAL_LISTINGS: Listing[] = [
   {
     id: 'ug-14',
     title: '550W Monocrystalline Solar Panel + 200Ah Gel Battery Kit',
-    category: 'construction',
+    category: 'solar',
     price: 1680000,
     country: 'Uganda',
     district: 'Jinja',

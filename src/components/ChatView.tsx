@@ -3,6 +3,7 @@ import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones } from '
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
+import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import {
   collection,
   doc,
@@ -505,12 +506,30 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           ? 'Ozara Express Customer Support'
                           : targetListing?.title || activeThread?.listingTitle || 'Customer Chat'}
                       </h4>
-                      <p className="text-[11px] text-[#00B53F] font-semibold truncate">
-                        {isSupportChat
-                          ? 'Help & Safety Desk (+256 747 943247)'
-                          : isSellerInThread
-                          ? `Buyer: ${activeThread?.buyerName || 'Customer'}`
-                          : targetListing?.seller.name || activeThread?.sellerName || 'Verified Seller'}
+                      <p className="text-[11px] text-[#00B53F] font-semibold truncate flex items-center gap-1.5">
+                        {isSupportChat ? (
+                          <span>Help & Safety Desk (+256 747 943247)</span>
+                        ) : isSellerInThread ? (
+                          <span>Buyer: {activeThread?.buyerName || 'Customer'}</span>
+                        ) : (
+                          <>
+                            <span>
+                              {targetListing?.seller.name || activeThread?.sellerName || 'Verified Seller'}
+                            </span>
+                            {targetListing && (
+                              <>
+                                <span aria-hidden="true" className="text-gray-400">·</span>
+                                <span className="text-gray-500 dark:text-gray-400 font-normal">
+                                  {formatLastSeen(targetListing.sellerLastSeen, targetListing.seller.isVerified).label}
+                                  {' · '}
+                                  {formatProductSpent(targetListing.productAge, targetListing.condition)}
+                                  {' · '}
+                                  {targetListing.createdAt}
+                                </span>
+                              </>
+                            )}
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>

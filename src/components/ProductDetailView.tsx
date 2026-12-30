@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Listing } from '../types';
 import { formatUGX } from '../utils/format';
+import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import { ProductCard } from './ProductCard';
 
 interface ProductDetailViewProps {
@@ -66,6 +67,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const isSaved = savedIds.includes(listing.id);
   const isOwnListing = Boolean(currentUserUid && listing.ownerId && listing.ownerId === currentUserUid);
   const activeImage = images[activeIdx] || listing.imageUrl;
+  const presence = formatLastSeen(listing.sellerLastSeen, listing.seller.isVerified);
+  const spentLabel = formatProductSpent(listing.productAge, listing.condition);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 animate-fade-in">
@@ -213,19 +216,19 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
 
               <div>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                  Age / Usage
+                  Time Used / Spent
                 </span>
                 <span className="text-sm font-semibold text-zinc-950 dark:text-white mt-0.5 block">
-                  {listing.productAge || (listing.condition === 'New' ? 'Brand New' : '1-2 yrs')}
+                  {spentLabel}
                 </span>
               </div>
 
               <div>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                  Location
+                  Posted Date
                 </span>
                 <span className="text-sm font-semibold text-zinc-950 dark:text-white mt-0.5 block">
-                  {listing.district}, {listing.country || 'Uganda'}
+                  {listing.createdAt}
                 </span>
               </div>
 
@@ -325,6 +328,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        {presence.isOnline && (
+                          <span className="w-2 h-2 rounded-full bg-[#00B53F] shrink-0" aria-hidden="true" />
+                        )}
+                        <span className={presence.isOnline ? 'text-[#00B53F] font-semibold' : ''}>
+                          {presence.label}
+                        </span>
+                      </span>
+                      <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1 text-[#00B53F] font-medium">
                         <Award className="w-3 h-3" />
                         {listing.seller.experience || '5+ yrs on Ozara'}

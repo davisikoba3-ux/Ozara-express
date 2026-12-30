@@ -1,14 +1,50 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CATEGORY_LIST } from '../data/categories';
-import { CategoryIcon } from './CategoryIcon';
-import { CategoryId } from '../types';
+import { CategoryGlyph } from '../utils/categoryIcons';
+import { getCategoryPicture } from '../utils/categoryImages';
+import { CategoryId, Listing } from '../types';
 
 interface CategoryBarProps {
+  listings: Listing[];
   selectedCategory: CategoryId;
   onSelectCategory: (category: CategoryId) => void;
 }
 
-export const CategoryBar: React.FC<CategoryBarProps> = ({ selectedCategory, onSelectCategory }) => {
+const CategoryChipThumb: React.FC<{
+  categoryId: CategoryId;
+  name: string;
+  imageUrl: string | null;
+  selected: boolean;
+}> = ({ categoryId, name, imageUrl, selected }) => {
+  const [failed, setFailed] = useState(false);
+
+  if (!imageUrl || failed) {
+    return (
+      <CategoryGlyph
+        categoryId={categoryId}
+        className="w-3.5 h-3.5"
+        selected={selected}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={imageUrl}
+      alt={name}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="w-4 h-4 rounded-full object-cover shrink-0 bg-zinc-200 dark:bg-zinc-800"
+      loading="lazy"
+    />
+  );
+};
+
+export const CategoryBar: React.FC<CategoryBarProps> = ({
+  listings,
+  selectedCategory,
+  onSelectCategory,
+}) => {
   const items: { id: CategoryId; name: string }[] = [
     { id: 'all', name: 'All Categories' },
     ...CATEGORY_LIST.map((c) => ({ id: c.id, name: c.name })),
@@ -20,6 +56,7 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({ selectedCategory, onSe
         <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-2.5">
           {items.map((cat) => {
             const isSelected = selectedCategory === cat.id;
+            const picUrl = getCategoryPicture(cat.id, listings);
             return (
               <button
                 key={cat.id}
@@ -31,7 +68,12 @@ export const CategoryBar: React.FC<CategoryBarProps> = ({ selectedCategory, onSe
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
                 }`}
               >
-                <CategoryIcon categoryId={cat.id} className="w-4 h-4 shrink-0" />
+                <CategoryChipThumb
+                  categoryId={cat.id}
+                  name={cat.name}
+                  imageUrl={picUrl}
+                  selected={isSelected}
+                />
                 <span>{cat.name}</span>
               </button>
             );

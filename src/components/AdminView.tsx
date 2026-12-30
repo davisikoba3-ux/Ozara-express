@@ -270,6 +270,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             description: data.description || '',
             isTopAd: Boolean(data.isTopAd),
             createdAt: data.createdAt || 'Recently',
+            sellerLastSeen: typeof data.sellerLastSeen === 'number' ? data.sellerLastSeen : undefined,
             seller: {
               name: data.sellerName || 'Seller',
               phone: data.sellerPhone || '',

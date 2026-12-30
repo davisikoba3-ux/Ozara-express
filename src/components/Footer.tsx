@@ -10,6 +10,7 @@ interface FooterProps {
   onSelectDistrict?: (city: string) => void;
   onSelectCategory?: (category: CategoryId) => void;
   onOpenSupport?: () => void;
+  onOpenTerms?: () => void;
 }
 
 const FOOTER_LOCATIONS: { label: string; country: string; city: string }[] = [
@@ -37,6 +38,7 @@ export const Footer: React.FC<FooterProps> = ({
   onSelectDistrict,
   onSelectCategory,
   onOpenSupport,
+  onOpenTerms,
 }) => {
   const localCities = getCitiesForCountry(currentCountry).slice(0, 6);
 
@@ -161,6 +163,18 @@ export const Footer: React.FC<FooterProps> = ({
             <span>Verified Sellers</span>
             <span aria-hidden="true">·</span>
             <span>Local Nearby Matching</span>
+            {onOpenTerms && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className="text-zinc-300 hover:text-white underline underline-offset-2 transition cursor-pointer"
+                >
+                  Terms & Conditions
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

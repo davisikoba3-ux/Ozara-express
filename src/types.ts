@@ -36,7 +36,8 @@ export type PageView =
   | 'call'
   | 'report'
   | 'auth'
-  | 'admin';
+  | 'admin'
+  | 'terms';
 
 export interface Listing {
   id: string;
@@ -58,6 +59,7 @@ export interface Listing {
   status?: 'active' | 'pending' | 'suspended';
   autoApproveAt?: number;
   createdAt: string;
+  sellerLastSeen?: number;
   seller: {
     name: string;
     phone: string;

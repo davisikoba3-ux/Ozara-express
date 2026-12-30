@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Phone,
+  PhoneCall,
   PhoneOff,
   Mic,
   MicOff,
@@ -9,10 +10,13 @@ import {
   Copy,
   Check,
   ArrowLeft,
-  Radio,
+  Share2,
+  MapPin,
 } from 'lucide-react';
 import { Listing } from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { formatLastSeen, formatProductSpent } from '../utils/presence';
+import { playNotificationSound } from '../utils/sound';
 import {
   collection,
   doc,
@@ -29,6 +33,7 @@ import {
 interface CallViewProps {
   listing: Listing;
   callerName: string;
+  initialCallId?: string | null;
   onBack: () => void;
 }
 
@@ -41,15 +46,21 @@ const ICE_SERVERS: RTCConfiguration = {
 export const CallView: React.FC<CallViewProps> = ({
   listing,
   callerName,
+  initialCallId = null,
   onBack,
 }) => {
   const [callId, setCallId] = useState<string>('');
-  const [joinCodeInput, setJoinCodeInput] = useState<string>('');
-  const [activeRingingCallId, setActiveRingingCallId] = useState<string | null>(null);
+  const [joinCodeInput, setJoinCodeInput] = useState<string>(initialCallId || '');
+  const [activeRingingCall, setActiveRingingCall] = useState<{
+    id: string;
+    callerName: string;
+  } | null>(null);
   const [status, setStatus] = useState<'idle' | 'calling' | 'connected' | 'ended'>('idle');
   const [isMuted, setIsMuted] = useState(false);
   const [videoEnabled, setVideoEnabled] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [cameraOn, setCameraOn] = useState(true);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [durationSec, setDurationSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -64,6 +75,10 @@ export const CallView: React.FC<CallViewProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const activeCallIdRef = useRef<string>('');
+  const notifiedRingIdRef = useRef<string | null>(null);
+
+  const presence = formatLastSeen(listing.sellerLastSeen, listing.seller.isVerified);
+  const spentLabel = formatProductSpent(listing.productAge, listing.condition);
 
   const cleanupCall = async (markEnded = true) => {
     if (animFrameRef.current) {
@@ -92,7 +107,7 @@ export const CallView: React.FC<CallViewProps> = ({
       try {
         await updateDoc(doc(db, 'calls', idToEnd), { status: 'ended' });
       } catch {
-        // ignore if already ended or closed
+        // ignore if already ended or unreachable
       }
     }
   };
@@ -109,9 +124,18 @@ export const CallView: React.FC<CallViewProps> = ({
       callsQuery,
       (snap) => {
         if (!snap.empty && status === 'idle') {
-          setActiveRingingCallId(snap.docs[0].id);
+          const docSnap = snap.docs[0];
+          const data = docSnap.data();
+          setActiveRingingCall({
+            id: docSnap.id,
+            callerName: typeof data.callerName === 'string' ? data.callerName : 'Buyer',
+          });
+          if (notifiedRingIdRef.current !== docSnap.id) {
+            notifiedRingIdRef.current = docSnap.id;
+            playNotificationSound();
+          }
         } else {
-          setActiveRingingCallId(null);
+          setActiveRingingCall(null);
         }
       },
       () => {}
@@ -164,6 +188,9 @@ export const CallView: React.FC<CallViewProps> = ({
   };
 
   const acquireMedia = async (withVideo: boolean) => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('UNSUPPORTED_MEDIA');
+    }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: true,
       video: withVideo,
@@ -203,7 +230,8 @@ export const CallView: React.FC<CallViewProps> = ({
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         setStatus('connected');
-      } else if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+        playNotificationSound();
+      } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         setStatus('ended');
       }
     };
@@ -215,10 +243,13 @@ export const CallView: React.FC<CallViewProps> = ({
   const handleStartCall = async (withVideo = false) => {
     setErrorMsg(null);
     setVideoEnabled(withVideo);
+    setCameraOn(withVideo);
+    setIsMuted(false);
+
     try {
       await acquireMedia(withVideo);
       const pc = createPeerConnection();
-      const newCallId = `call_${listing.id}_${Date.now()}`;
+      const newCallId = `call_${listing.id}_${Date.now()}`.replace(/[^a-zA-Z0-9_-]/g, '_');
       setCallId(newCallId);
       activeCallIdRef.current = newCallId;
       setStatus('calling');
@@ -239,7 +270,7 @@ export const CallView: React.FC<CallViewProps> = ({
       await setDoc(callDocRef, {
         listingId: listing.id,
         listingTitle: listing.title.slice(0, 150),
-        callerName: callerName || 'Customer',
+        callerName: (callerName || 'Customer').slice(0, 100),
         status: 'ringing',
         createdAt: Date.now(),
         offer: {
@@ -256,6 +287,7 @@ export const CallView: React.FC<CallViewProps> = ({
             const answerDesc = new RTCSessionDescription(data.answer);
             pc.setRemoteDescription(answerDesc).catch(() => {});
             setStatus('connected');
+            playNotificationSound();
           }
           if (data?.status === 'ended') {
             setStatus('ended');
@@ -274,8 +306,13 @@ export const CallView: React.FC<CallViewProps> = ({
       });
 
       unsubRef.current.push(unsubDoc, unsubAns);
-    } catch {
-      setErrorMsg('Please allow microphone or camera permission in your browser to start a call.');
+    } catch (err) {
+      await cleanupCall(false);
+      const msg =
+        err instanceof Error && err.message === 'UNSUPPORTED_MEDIA'
+          ? 'Your browser does not support online calls here. Use Direct Phone Call above instead.'
+          : 'Microphone/camera access was blocked. Allow permission in browser settings or call the phone number directly.';
+      setErrorMsg(msg);
       setStatus('idle');
     }
   };
@@ -285,18 +322,20 @@ export const CallView: React.FC<CallViewProps> = ({
     if (!cleanId) return;
     setErrorMsg(null);
     setVideoEnabled(withVideo);
+    setCameraOn(withVideo);
+    setIsMuted(false);
 
     try {
       const callDocRef = doc(db, 'calls', cleanId);
       const callSnap = await getDoc(callDocRef);
       if (!callSnap.exists()) {
-        setErrorMsg('Call was not found. Please check the invite code and try again.');
+        setErrorMsg('Call invite code was not found. Double-check the code or dial the phone number directly.');
         return;
       }
 
       const callData = callSnap.data();
-      if (!callData?.offer) {
-        setErrorMsg('This call has already ended or is not ready yet.');
+      if (!callData?.offer || callData.status === 'ended') {
+        setErrorMsg('This call has already ended.');
         return;
       }
 
@@ -343,7 +382,8 @@ export const CallView: React.FC<CallViewProps> = ({
 
       unsubRef.current.push(unsubOfferCand, unsubStatus);
     } catch {
-      setErrorMsg('Unable to connect the call right now. Check microphone permission and try again.');
+      await cleanupCall(false);
+      setErrorMsg('Unable to connect online call. Please allow microphone permission or use Direct Phone Call.');
       setStatus('idle');
     }
   };
@@ -360,24 +400,49 @@ export const CallView: React.FC<CallViewProps> = ({
     if (!localStreamRef.current) return;
     const videoTracks = localStreamRef.current.getVideoTracks();
     if (videoTracks.length > 0) {
+      const next = !cameraOn;
       videoTracks.forEach((t) => {
-        t.enabled = !videoEnabled;
+        t.enabled = next;
       });
-      setVideoEnabled(!videoEnabled);
+      setCameraOn(next);
     }
   };
 
-  const handleEndCall = async () => {
+  const handleHangupAndReset = async () => {
     await cleanupCall(true);
-    setStatus('ended');
+    setCallId('');
+    setStatus('idle');
+  };
+
+  const handleExit = async () => {
+    await cleanupCall(true);
     onBack();
+  };
+
+  const shareInviteLink = () => {
+    if (!callId) return;
+    const inviteUrl = `${window.location.origin}/?ad=${encodeURIComponent(listing.id)}&call=${encodeURIComponent(callId)}`;
+    if (navigator.share) {
+      navigator
+        .share({
+          title: `Ozara Call: ${listing.title}`,
+          text: `Tap to join our voice/video call about "${listing.title}"`,
+          url: inviteUrl,
+        })
+        .catch(() => {});
+      return;
+    }
+    navigator.clipboard?.writeText(inviteUrl).then(() => {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    });
   };
 
   const copyCallCode = () => {
     if (!callId) return;
-    navigator.clipboard.writeText(callId).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    navigator.clipboard?.writeText(callId).then(() => {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
     });
   };
 
@@ -388,156 +453,201 @@ export const CallView: React.FC<CallViewProps> = ({
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 animate-fade-in">
-      {/* Top Back Bar */}
+    <div className="max-w-lg mx-auto px-4 py-6 sm:py-8 animate-fade-in">
       <div className="mb-4">
         <button
           type="button"
-          onClick={handleEndCall}
-          className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
+          onClick={handleExit}
+          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Product</span>
+          <span>Back to Listing</span>
         </button>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-sm border border-gray-200 dark:border-gray-800">
-        {/* Header */}
-        <div className="px-5 py-4 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-sm">
+        {/* Clean Header */}
+        <div className="px-5 py-4 bg-zinc-50 dark:bg-zinc-950/60 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-[#00B53F] animate-pulse" />
-            <span className="text-sm font-bold text-gray-900 dark:text-white">
-              Direct Voice & Video Call
+            <PhoneCall className="w-4 h-4 text-[#00B53F]" />
+            <span className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+              Voice & Video Call
             </span>
           </div>
-          <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-            Free Online Call
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            {presence.label}
           </span>
         </div>
 
         <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-        <div className="p-6">
-          {/* Product Summary */}
-          <div className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/70 rounded-xl border border-gray-200 dark:border-gray-700 mb-5">
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Seller & Listing Summary Strip */}
+          <div className="flex items-center gap-3 p-3 bg-zinc-50 dark:bg-zinc-950/70 rounded-xl border border-zinc-200/80 dark:border-zinc-800">
             <img
               src={listing.imageUrl}
               alt={listing.title}
-              className="w-12 h-12 rounded-lg object-cover shrink-0"
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-lg object-cover shrink-0 bg-zinc-200 dark:bg-zinc-800"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                {listing.seller.name}
-              </p>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                  {listing.seller.name}
+                </p>
+                {presence.isOnline && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#00B53F] shrink-0" aria-hidden="true" />
+                )}
+              </div>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate mt-0.5">
                 {listing.title}
+              </p>
+              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5 truncate">
+                <MapPin className="w-3 h-3 text-[#00B53F] shrink-0" />
+                <span>
+                  {listing.district} · {spentLabel} · {listing.createdAt}
+                </span>
               </p>
             </div>
           </div>
 
           {errorMsg && (
-            <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs p-3 rounded-xl mb-4">
+            <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs p-3.5 rounded-xl leading-relaxed">
               {errorMsg}
             </div>
           )}
 
           {status === 'idle' ? (
-            <div className="space-y-4">
-              {activeRingingCallId && (
-                <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4 text-center">
-                  <p className="text-xs font-bold text-[#00B53F] mb-2">
-                    Someone is calling about this item!
+            <div className="space-y-5">
+              {/* Incoming Ringing Call Prompt */}
+              {activeRingingCall && (
+                <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4 text-center space-y-2.5">
+                  <p className="text-xs font-bold text-[#00B53F]">
+                    Incoming online call from {activeRingingCall.callerName}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => handleJoinCall(activeRingingCallId, false)}
-                    className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-2.5 rounded-xl font-bold text-xs shadow-sm transition"
-                  >
-                    Answer Incoming Call
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleJoinCall(activeRingingCall.id, false)}
+                      className="bg-[#00B53F] hover:bg-[#009b35] text-white py-2.5 rounded-xl font-semibold text-xs transition cursor-pointer"
+                    >
+                      Answer Audio
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleJoinCall(activeRingingCall.id, true)}
+                      className="bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 py-2.5 rounded-xl font-semibold text-xs transition cursor-pointer"
+                    >
+                      Answer Video
+                    </button>
+                  </div>
                 </div>
               )}
 
-              <p className="text-xs text-gray-600 dark:text-gray-400 text-center">
-                Pick a phone number to call {listing.seller.name} directly, or start a free online call.
-              </p>
-
-              {/* Direct Owner Phone Call Options */}
+              {/* 1. Direct Cellular Carrier Call */}
               <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                    Direct Phone Call
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(listing.seller.phone);
+                      setCopiedPhone(true);
+                      setTimeout(() => setCopiedPhone(false), 2000);
+                    }}
+                    className="text-[11px] font-semibold text-[#00B53F] hover:underline cursor-pointer"
+                  >
+                    {copiedPhone ? 'Copied!' : 'Copy number'}
+                  </button>
+                </div>
+
                 <a
                   href={`tel:${listing.seller.phone.replace(/\s+/g, '')}`}
-                  className="w-full bg-gray-900 dark:bg-gray-800 hover:bg-black text-white py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-between transition shadow-xs"
+                  className="w-full bg-zinc-950 dark:bg-white hover:bg-zinc-800 dark:hover:bg-zinc-100 text-white dark:text-zinc-950 py-3 px-4 rounded-xl font-semibold text-xs flex items-center justify-between transition"
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-2 font-mono tabular-nums">
                     <Phone className="w-4 h-4 text-[#00B53F]" />
-                    <span>Call Owner: {listing.seller.phone}</span>
+                    <span>{listing.seller.phone}</span>
                   </span>
-                  <span className="bg-[#00B53F] text-white text-[10px] px-2 py-0.5 rounded">
-                    Dial Now
-                  </span>
+                  <span className="text-[#00B53F] font-semibold">Dial Now</span>
                 </a>
+
                 {listing.seller.whatsapp &&
                   listing.seller.whatsapp.replace(/\s+/g, '') !==
                     listing.seller.phone.replace(/\s+/g, '') && (
                     <a
                       href={`tel:${listing.seller.whatsapp.replace(/\s+/g, '')}`}
-                      className="w-full bg-gray-50 dark:bg-gray-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-between transition"
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-800 py-2.5 px-4 rounded-xl font-medium text-xs flex items-center justify-between transition"
                     >
-                      <span className="flex items-center gap-2">
-                        <Phone className="w-4 h-4 text-[#00B53F]" />
-                        <span>Alt Phone: {listing.seller.whatsapp}</span>
+                      <span className="flex items-center gap-2 font-mono tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
+                        <span>Alt: {listing.seller.whatsapp}</span>
                       </span>
-                      <span className="text-[#00B53F] text-[10px] font-bold">Dial</span>
+                      <span className="text-[#00B53F] font-semibold">Dial</span>
                     </a>
                   )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleStartCall(false)}
-                  className="bg-[#00B53F] hover:bg-[#009b35] text-white py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>Online Voice Call</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStartCall(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition"
-                >
-                  <Video className="w-4 h-4" />
-                  <span>Online Video Call</span>
-                </button>
-              </div>
+              {/* 2. Browser Voice / Video Room */}
+              <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+                <div>
+                  <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Online Browser Call Room
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Start a free live room and share the invite link with {listing.seller.name}.
+                  </p>
+                </div>
 
-              <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
-                <label className="block text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-1.5">
-                  Have a Call Invite Code?
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value)}
-                    placeholder="Paste invite code..."
-                    className="flex-1 px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleJoinCall(joinCodeInput, false)}
-                    disabled={!joinCodeInput.trim()}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-bold transition"
+                    onClick={() => handleStartCall(false)}
+                    className="bg-[#00B53F] hover:bg-[#009b35] text-white py-3 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
                   >
-                    Join
+                    <Phone className="w-4 h-4" />
+                    <span>Start Voice Call</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartCall(true)}
+                    className="bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-950 dark:text-white py-3 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Video className="w-4 h-4 text-[#00B53F]" />
+                    <span>Start Video Call</span>
+                  </button>
+                </div>
+
+                <div className="pt-2">
+                  <label className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+                    Join an existing call code
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value)}
+                      placeholder="Paste invite code..."
+                      className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-[#00B53F]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleJoinCall(joinCodeInput, false)}
+                      disabled={!joinCodeInput.trim()}
+                      className="bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                    >
+                      Join Audio
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           ) : (
             <div className="flex flex-col items-center text-center">
               {videoEnabled && (
-                <div className="relative w-full aspect-video bg-gray-900 rounded-xl overflow-hidden mb-4 border border-gray-700">
+                <div className="relative w-full aspect-video bg-zinc-950 rounded-xl overflow-hidden mb-4 border border-zinc-800">
                   <video
                     ref={remoteVideoRef}
                     autoPlay
@@ -549,89 +659,122 @@ export const CallView: React.FC<CallViewProps> = ({
                     autoPlay
                     muted
                     playsInline
-                    className="absolute bottom-2 right-2 w-24 h-16 rounded-lg object-cover border-2 border-white shadow-md bg-black"
+                    className="absolute bottom-2 right-2 w-24 h-16 rounded-lg object-cover border border-white/60 shadow-md bg-black"
                   />
                 </div>
               )}
 
               {!videoEnabled && (
-                <div className="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-950 text-[#00B53F] font-black text-2xl flex items-center justify-center mb-3 relative">
-                  {listing.seller.name.charAt(0)}
+                <div className="w-20 h-20 rounded-full bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] font-display font-bold text-2xl flex items-center justify-center mb-3 relative border border-emerald-200 dark:border-emerald-800">
+                  {listing.seller.name.charAt(0).toUpperCase()}
                   {status === 'calling' && (
-                    <span className="absolute inset-0 rounded-full border-2 border-[#00B53F] animate-ping opacity-40" />
+                    <span className="absolute inset-0 rounded-full border-2 border-[#00B53F] animate-ping opacity-35" />
                   )}
                 </div>
               )}
 
-              <p className="text-sm font-bold text-gray-900 dark:text-white">
+              <p className="text-sm font-bold text-zinc-950 dark:text-white">
                 {status === 'calling'
-                  ? 'Calling seller...'
+                  ? 'Waiting for seller to join...'
                   : status === 'connected'
-                  ? 'Connected • Live Call'
+                  ? 'Connected · Live Call'
                   : 'Call Ended'}
               </p>
-              <p className="text-xs text-[#00B53F] font-mono font-bold mt-1">
+              <p className="text-xs text-[#00B53F] font-mono tabular-nums font-bold mt-1">
                 {formatTimer(durationSec)}
               </p>
 
-              {/* Microphone Activity Bar */}
-              <div className="w-full max-w-[200px] h-1.5 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden mt-3">
+              {/* Microphone Activity Meter */}
+              <div className="w-full max-w-[200px] h-1.5 bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden mt-3">
                 <div
                   className="h-full bg-[#00B53F] transition-all duration-100"
                   style={{ width: `${isMuted ? 0 : audioLevel}%` }}
                 />
               </div>
 
-              {callId && (
-                <div className="mt-4 w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono text-gray-600 dark:text-gray-300 truncate">
-                    Call Code: {callId}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyCallCode}
-                    className="text-[11px] font-bold text-[#00B53F] flex items-center gap-1 shrink-0"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
+              {callId && status !== 'ended' && (
+                <div className="mt-4 w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 space-y-2 text-left">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-300 truncate">
+                      {callId}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={copyCallCode}
+                        className="text-[11px] font-semibold text-[#00B53F] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedCode ? 'Copied' : 'Copy Code'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={shareInviteLink}
+                        className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1 hover:text-[#00B53F] cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share Link</span>
+                      </button>
+                    </div>
+                  </div>
+                  {status === 'calling' && (
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      Share this call link or code with {listing.seller.name} via chat or SMS so they can join right away.
+                    </p>
+                  )}
                 </div>
               )}
 
               {/* Call Controls */}
-              <div className="flex items-center justify-center gap-4 mt-6">
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  className={`w-12 h-12 rounded-full flex items-center justify-center transition ${
-                    isMuted
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700'
-                  }`}
-                  title={isMuted ? 'Unmute' : 'Mute'}
-                >
-                  {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                </button>
+              <div className="flex items-center justify-center gap-3.5 mt-6">
+                {status !== 'ended' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      className={`w-12 h-12 rounded-full flex items-center justify-center transition cursor-pointer ${
+                        isMuted
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                      }`}
+                      title={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+                    >
+                      {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                    </button>
 
-                {videoEnabled && (
+                    {videoEnabled && (
+                      <button
+                        type="button"
+                        onClick={toggleVideo}
+                        className={`w-12 h-12 rounded-full flex items-center justify-center transition cursor-pointer ${
+                          !cameraOn
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        }`}
+                        title={cameraOn ? 'Turn off camera' : 'Turn on camera'}
+                      >
+                        {cameraOn ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleHangupAndReset}
+                      className="w-12 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center shadow-sm transition cursor-pointer"
+                      title="End Call"
+                    >
+                      <PhoneOff className="w-5 h-5" />
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    onClick={toggleVideo}
-                    className="w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center justify-center transition"
-                    title="Toggle Camera"
+                    onClick={handleHangupAndReset}
+                    className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl font-semibold text-xs transition cursor-pointer"
                   >
-                    <VideoOff className="w-5 h-5" />
+                    Return to Call Options
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={handleEndCall}
-                  className="w-12 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center shadow-md transition"
-                  title="End Call"
-                >
-                  <PhoneOff className="w-5 h-5" />
-                </button>
               </div>
             </div>
           )}

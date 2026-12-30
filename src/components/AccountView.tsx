@@ -24,6 +24,7 @@ import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
 import { formatUGX } from '../utils/format';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 import { isListingPendingReview, formatRemainingReviewTime } from '../utils/listingStatus';
+import { formatProductSpent } from '../utils/presence';
 
 interface AccountViewProps {
   userListings: Listing[];
@@ -548,7 +549,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                       {item.title}
                     </h3>
                     <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-                      {item.district}, {item.country} • {item.condition}
+                      {item.district}, {item.country} · {formatProductSpent(item.productAge, item.condition)} · {item.createdAt}
                     </p>
                   </div>
                 </div>

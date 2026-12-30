@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bookmark, MapPin, Phone, Package } from 'lucide-react';
 import { Listing } from '../types';
 import { formatUGX } from '../utils/format';
+import { formatLastSeen, formatProductSpent } from '../utils/presence';
 
 interface ProductCardProps {
   listing: Listing;
@@ -20,8 +21,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 }) => {
   const [imgError, setImgError] = useState(false);
 
-  const conditionText =
-    listing.productAge && listing.condition === 'Used' ? listing.productAge : listing.condition;
+  const spentText = formatProductSpent(listing.productAge, listing.condition);
+  const presence = formatLastSeen(listing.sellerLastSeen, listing.seller.isVerified);
 
   const locationText =
     listing.distanceKm !== undefined && listing.distanceKm <= 150
@@ -78,12 +79,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </div>
 
       {/* Clean Unboxed Card Body */}
-      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-3">
+      <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-2.5">
         <div>
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 truncate">
             <span className="capitalize font-medium">{listing.category}</span>
             <span aria-hidden="true">·</span>
-            <span>{conditionText}</span>
+            <span className="truncate">{spentText}</span>
           </div>
 
           <h3 className="font-display text-sm sm:text-[15px] font-semibold text-zinc-950 dark:text-zinc-50 line-clamp-2 min-h-[2.4rem] group-hover:text-[#00B53F] transition-colors leading-snug">
@@ -101,7 +102,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </h3>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#00B53F] tracking-tight truncate">
               {formatUGX(listing.price)}
@@ -113,7 +114,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             )}
           </div>
 
-          <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
+            <span className="truncate">{listing.createdAt || 'Recently'}</span>
+            <span className="inline-flex items-center gap-1 shrink-0 font-medium">
+              {presence.isOnline && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00B53F] shrink-0" aria-hidden="true" />
+              )}
+              <span className={presence.isOnline ? 'text-[#00B53F]' : ''}>{presence.label}</span>
+            </span>
+          </div>
+
+          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
               <MapPin className="w-3 h-3 text-[#00B53F] shrink-0" />
               <span className="truncate">{locationText}</span>

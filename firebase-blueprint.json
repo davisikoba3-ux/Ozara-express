@@ -22,6 +22,7 @@
         "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
         "autoApproveAt": { "type": "number" },
         "createdAt": { "type": "string", "maxLength": 50 },
+        "sellerLastSeen": { "type": "number" },
         "sellerName": { "type": "string", "maxLength": 100 },
         "sellerPhone": { "type": "string", "maxLength": 40 },
         "sellerWhatsapp": { "type": "string", "maxLength": 40 },

@@ -6,11 +6,13 @@ import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/loc
 import { auth } from '../firebase';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 import { REVIEW_WINDOW_MS } from '../utils/listingStatus';
+import { createPostedDateLabel } from '../utils/presence';
 
 interface SellViewProps {
   onBack: () => void;
   onAddListing: (newListing: Listing) => void;
   onOpenAuth: () => void;
+  onOpenTerms?: () => void;
   userEmail?: string | null;
   isAdmin?: boolean;
   autoApproveListings?: boolean;
@@ -20,7 +22,9 @@ interface SellViewProps {
 
 const PRODUCT_AGE_OPTIONS = [
   'Brand New',
-  'Under 1 yr',
+  'Under 1 month',
+  '1-6 months',
+  '6-12 months',
   '1-2 yrs',
   '3-4 yrs',
   '5+ yrs',
@@ -73,6 +77,7 @@ export const SellView: React.FC<SellViewProps> = ({
   onBack,
   onAddListing,
   onOpenAuth,
+  onOpenTerms,
   userEmail,
   isAdmin = false,
   autoApproveListings = false,
@@ -212,7 +217,8 @@ export const SellView: React.FC<SellViewProps> = ({
       additionalImages: images.slice(1),
       description: description.trim().slice(0, 1000),
       isTopAd: false,
-      createdAt: 'Just now',
+      createdAt: createPostedDateLabel(),
+      sellerLastSeen: Date.now(),
       seller: {
         name: sellerName.trim() || 'Ozara Seller',
         phone: normalizePhoneInput(sellerPhone),
@@ -411,7 +417,7 @@ export const SellView: React.FC<SellViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Years Used / Age
+                Time Used / Product Spent
               </label>
               <select
                 value={productAge}
@@ -564,9 +570,23 @@ export const SellView: React.FC<SellViewProps> = ({
               </div>
             )}
 
+            {onOpenTerms && (
+              <p className="text-[11px] text-center text-gray-500 dark:text-gray-400">
+                By submitting this listing, you agree to the{' '}
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
+                >
+                  Ozara Express Terms & Conditions
+                </button>
+                .
+              </p>
+            )}
+
             <button
               type="submit"
-              className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3.5 rounded-xl font-bold text-sm shadow-sm transition"
+              className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3.5 rounded-xl font-bold text-sm shadow-sm transition cursor-pointer"
             >
               {isAdmin || autoApproveListings ? 'Publish Ad Now' : 'Submit Ad for Confirmation'}
             </button>
