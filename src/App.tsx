@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { INITIAL_LISTINGS } from './data/mockListings';
-import { CATEGORY_LIST, getCategoryIcon } from './data/categories';
+import { CATEGORY_LIST } from './data/categories';
 import {
   Listing,
   CategoryId,
@@ -1262,56 +1262,6 @@ export default function App() {
           </div>
         ) : (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
-            {!filters.searchQuery.trim() &&
-              filters.category === 'all' &&
-              filters.district === 'All Cities' && (
-                <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/90 dark:border-zinc-800 overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                  <div className="lg:col-span-6 p-6 sm:p-9 lg:p-10 flex flex-col justify-between gap-6">
-                    <div className="space-y-3">
-                      <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                        Ozara Classifieds · {detectedCity}, {detectedCountry}
-                      </p>
-                      <h1 className="font-display text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight leading-[1.12] [text-wrap:balance]">
-                        The marketplace for direct buyer-seller discovery.
-                      </h1>
-                      <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-lg leading-relaxed">
-                        Explore verified phones, cars, property, jobs, and services near you with instant direct phone calls and secure chat.
-                      </p>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => navigateTo('sell')}
-                          className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer shadow-sm"
-                        >
-                          Post Free Ad
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigateTo('categories')}
-                          className="bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer"
-                        >
-                          All Categories
-                        </button>
-                      </div>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Verified Sellers · Direct Phone & Live Chat · Jiji Classifieds Style
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-6 relative min-h-[210px] lg:min-h-full bg-zinc-100 dark:bg-zinc-800">
-                    <img
-                      src={storefrontHeroImg}
-                      alt="Curated marketplace items on Ozara Express"
-                      className="w-full h-full object-cover lg:absolute lg:inset-0"
-                    />
-                  </div>
-                </section>
-              )}
-
             <JijiCategoryGrid
               listings={filteredListings}
               selectedCategory={filters.category}
