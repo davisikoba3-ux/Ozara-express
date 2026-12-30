@@ -1,0 +1,353 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  Store,
+  Plus,
+  Users,
+  Heart,
+  Star,
+  MapPin,
+  BadgeCheck,
+  ArrowLeft,
+  Sparkles,
+} from 'lucide-react';
+import { Listing, ShopProfile } from '../types';
+import { CATEGORY_LIST } from '../data/categories';
+import { getShopTheme } from '../data/shopThemes';
+import { SmartImage } from './SmartImage';
+import { OzaraLoader } from './OzaraLoader';
+
+interface ShopsDirectoryViewProps {
+  shops: ShopProfile[];
+  listings: Listing[];
+  isLoading: boolean;
+  currentUserUid: string | null;
+  myShop: ShopProfile | null;
+  onBack: () => void;
+  onSelectShop: (shop: ShopProfile) => void;
+  onCreateOrEditShop: () => void;
+}
+
+type SortMode = 'popular' | 'rated' | 'newest';
+
+export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
+  shops,
+  listings,
+  isLoading,
+  myShop,
+  onBack,
+  onSelectShop,
+  onCreateOrEditShop,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<SortMode>('popular');
+
+  const productCountByOwner = useMemo(() => {
+    const map = new Map<string, number>();
+    listings.forEach((l) => {
+      if (l.ownerId) {
+        map.set(l.ownerId, (map.get(l.ownerId) || 0) + 1);
+      }
+    });
+    return map;
+  }, [listings]);
+
+  const filteredShops = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return shops
+      .filter((shop) => {
+        if (selectedCategory !== 'all' && shop.category !== selectedCategory) {
+          return false;
+        }
+        if (q) {
+          const hay = `${shop.name} ${shop.handle} ${shop.city} ${shop.country} ${shop.category} ${shop.bio}`.toLowerCase();
+          return hay.includes(q);
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'rated') {
+          const avgA = a.ratingCount > 0 ? a.ratingSum / a.ratingCount : 0;
+          const avgB = b.ratingCount > 0 ? b.ratingSum / b.ratingCount : 0;
+          if (avgB !== avgA) return avgB - avgA;
+          return b.ratingCount - a.ratingCount;
+        }
+        if (sortBy === 'newest') {
+          return b.createdAt - a.createdAt;
+        }
+        // popular: followers + likes
+        return (b.followersCount + b.likesCount) - (a.followersCount + a.likesCount);
+      });
+  }, [shops, searchQuery, selectedCategory, sortBy]);
+
+  const categoryChoices = useMemo(() => {
+    const base = [{ id: 'all', name: 'All' }, { id: 'general', name: 'General' }];
+    return [...base, ...CATEGORY_LIST.slice(0, 10).map((c) => ({ id: c.id, name: c.name }))];
+  }, []);
+
+  return (
+    <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 space-y-5 animate-fade-in">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#0F6FFF] transition cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onCreateOrEditShop}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#0F6FFF] to-[#00B53F] hover:opacity-95 text-white text-xs sm:text-sm font-bold shadow-sm shadow-[#0F6FFF]/25 transition active:scale-[0.98] cursor-pointer"
+        >
+          {myShop ? <Store className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <span>{myShop ? 'My Shop' : 'Create Shop'}</span>
+        </button>
+      </div>
+
+      {/* Vibrant Hero Banner */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0F6FFF] via-[#2563EB] to-[#00B53F] text-white p-5 sm:p-7 shadow-md">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-xl">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/90">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>Ozara Shops</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+              Discover trusted local stores &amp; brands
+            </h1>
+            <p className="text-xs sm:text-sm text-white/90">
+              Follow your favorite sellers, leave reviews, and launch your own branded shop in seconds.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCreateOrEditShop}
+            className="self-start sm:self-center shrink-0 inline-flex items-center gap-2 bg-white text-[#0F6FFF] hover:bg-blue-50 px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold shadow-sm transition active:scale-[0.98] cursor-pointer"
+          >
+            <Store className="w-4 h-4" />
+            <span>{myShop ? 'Manage My Shop' : 'Open Free Shop'}</span>
+          </button>
+        </div>
+
+        {/* Decorative subtle color orbs */}
+        <div
+          aria-hidden="true"
+          className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/15 blur-2xl pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -left-10 -bottom-14 w-44 h-44 rounded-full bg-amber-300/25 blur-2xl pointer-events-none"
+        />
+      </section>
+
+      {/* Search + Sort Toolbar */}
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-3 sm:p-4 space-y-3 shadow-xs">
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1 flex items-center bg-zinc-100/90 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl focus-within:border-[#0F6FFF] focus-within:ring-2 focus-within:ring-[#0F6FFF]/15 transition">
+            <Search className="w-4 h-4 text-[#0F6FFF] ml-3 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search shops by name, @handle, city, or category..."
+              className="w-full px-2.5 py-2.5 bg-transparent text-xs sm:text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-1 rounded-xl shrink-0">
+            {(
+              [
+                { id: 'popular', label: 'Popular' },
+                { id: 'rated', label: 'Top Rated' },
+                { id: 'newest', label: 'Newest' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSortBy(opt.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  sortBy === opt.id
+                    ? 'bg-[#0F6FFF] text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none">
+          {categoryChoices.map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition cursor-pointer ${
+                  active
+                    ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 border-zinc-950 dark:border-white'
+                    : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-[#0F6FFF]'
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Results Count */}
+      <div className="flex items-center justify-between px-1">
+        <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          {isLoading ? 'Loading shops...' : `${filteredShops.length} ${filteredShops.length === 1 ? 'shop' : 'shops'}`}
+        </span>
+      </div>
+
+      {/* Shop Grid */}
+      {isLoading ? (
+        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800">
+          <OzaraLoader variant="section" size="md" showWordmark={true} />
+        </div>
+      ) : filteredShops.length === 0 ? (
+        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3 max-w-md mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-[#0F6FFF] flex items-center justify-center mx-auto">
+            <Store className="w-7 h-7" />
+          </div>
+          <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+            {shops.length === 0 ? 'Be the first shop on Ozara' : 'No matching shops'}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {shops.length === 0
+              ? 'Create your shop profile with a custom color, DP, and start collecting followers and reviews.'
+              : 'Try searching a different shop name or category.'}
+          </p>
+          <button
+            type="button"
+            onClick={shops.length === 0 ? onCreateOrEditShop : () => {
+              setSearchQuery('');
+              setSelectedCategory('all');
+            }}
+            className="inline-flex items-center gap-1.5 bg-[#0F6FFF] hover:bg-[#005ae6] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer"
+          >
+            {shops.length === 0 ? (
+              <>
+                <Plus className="w-4 h-4" />
+                <span>Create Your Shop</span>
+              </>
+            ) : (
+              <span>Reset Search</span>
+            )}
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {filteredShops.map((shop) => {
+            const theme = getShopTheme(shop.themeColor);
+            const avgRating =
+              shop.ratingCount > 0 ? (shop.ratingSum / shop.ratingCount).toFixed(1) : 'New';
+            const productCount = productCountByOwner.get(shop.ownerId) || 0;
+
+            return (
+              <article
+                key={shop.id}
+                onClick={() => onSelectShop(shop)}
+                className="group bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col"
+              >
+                {/* Colored Banner Strip */}
+                <div className={`relative h-20 bg-gradient-to-r ${theme.gradientClass} overflow-hidden`}>
+                  {shop.bannerUrl && (
+                    <SmartImage
+                      src={shop.bannerUrl}
+                      alt={shop.name}
+                      containerClassName="relative w-full h-full overflow-hidden"
+                      className="w-full h-full object-cover opacity-90"
+                    />
+                  )}
+                  <span className="absolute top-2.5 right-2.5 bg-zinc-950/55 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full capitalize">
+                    {shop.category}
+                  </span>
+                </div>
+
+                {/* Shop Identity */}
+                <div className="px-4 pb-4 flex-1 flex flex-col">
+                  <div className="flex items-end justify-between gap-2 -mt-8 mb-2.5 relative z-10">
+                    <div
+                      className={`w-16 h-16 rounded-2xl border-4 border-white dark:border-zinc-900 shadow-sm overflow-hidden shrink-0 bg-gradient-to-br ${theme.gradientClass} text-white flex items-center justify-center font-display font-extrabold text-2xl`}
+                    >
+                      {shop.avatarUrl ? (
+                        <SmartImage
+                          src={shop.avatarUrl}
+                          alt={shop.name}
+                          containerClassName="relative w-full h-full overflow-hidden"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        shop.name.charAt(0).toUpperCase()
+                      )}
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full ${theme.tintBgClass} ${theme.textClass}`}
+                    >
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <span>{avgRating}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h2 className="font-display text-base font-extrabold text-zinc-950 dark:text-white truncate group-hover:text-[#0F6FFF] transition-colors">
+                      {shop.name}
+                    </h2>
+                    {shop.isVerified && (
+                      <BadgeCheck className="w-4 h-4 text-[#0F6FFF] shrink-0" />
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                    <span className="truncate font-medium">@{shop.handle}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-0.5 truncate">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      {shop.city}
+                    </span>
+                  </div>
+
+                  {shop.bio && (
+                    <p className="text-xs text-zinc-600 dark:text-zinc-300 line-clamp-2 mt-2 leading-relaxed">
+                      {shop.bio}
+                    </p>
+                  )}
+
+                  {/* Stats Footer */}
+                  <div className="mt-auto pt-3.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 mt-3.5">
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-[#0F6FFF]" />
+                      <span className="font-mono tabular-nums">{shop.followersCount}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 text-rose-500" />
+                      <span className="font-mono tabular-nums">{shop.likesCount}</span>
+                    </span>
+                    <span className="font-mono tabular-nums text-[#00B53F]">
+                      {productCount} {productCount === 1 ? 'item' : 'items'}
+                    </span>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

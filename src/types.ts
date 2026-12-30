@@ -41,7 +41,10 @@ export type PageView =
   | 'referrals'
   | 'dropship'
   | 'rider_signup'
-  | 'rider_jobs';
+  | 'rider_jobs'
+  | 'shops'
+  | 'shop_profile'
+  | 'shop_create';
 
 export interface Listing {
   id: string;
@@ -191,6 +194,41 @@ export interface DeliveryOrder {
   riderLat?: number;
   riderLng?: number;
   riderUpdatedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ShopThemeColor = 'emerald' | 'blue' | 'violet' | 'amber' | 'coral' | 'slate';
+
+export interface ShopProfile {
+  id: string; // ownerId
+  ownerId: string;
+  name: string;
+  handle: string;
+  bio: string;
+  category: CategoryId | 'general';
+  city: string;
+  country: string;
+  phone?: string;
+  whatsapp?: string;
+  avatarUrl?: string;
+  bannerUrl?: string;
+  themeColor: ShopThemeColor;
+  isVerified: boolean;
+  followersCount: number;
+  likesCount: number;
+  ratingSum: number;
+  ratingCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShopReview {
+  id: string; // reviewerId
+  reviewerId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
   createdAt: number;
   updatedAt: number;
 }

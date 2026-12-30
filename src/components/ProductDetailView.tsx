@@ -20,8 +20,13 @@ import {
   Package,
   Bike,
   Lock,
+  Store,
+  BadgeCheck,
 } from 'lucide-react';
-import { Listing, UserProfilePrefs } from '../types';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+import { Listing, ShopProfile, UserProfilePrefs } from '../types';
+import { getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
 import { formatUGX } from '../utils/format';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
@@ -44,6 +49,7 @@ interface ProductDetailViewProps {
   onStartCall: (listing: Listing) => void;
   onReportListing: (listing: Listing) => void;
   onShareListing: (listing: Listing) => void;
+  onOpenShop?: (shop: ShopProfile) => void;
 }
 
 export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
@@ -62,16 +68,63 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   onStartCall,
   onReportListing,
   onShareListing,
+  onOpenShop,
 }) => {
   const images = [listing.imageUrl, ...(listing.additionalImages || [])].filter(Boolean);
   const [activeIdx, setActiveIdx] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [sellerShop, setSellerShop] = useState<ShopProfile | null>(null);
 
   useEffect(() => {
     setActiveIdx(0);
     setShowPhone(false);
   }, [listing.id]);
+
+  useEffect(() => {
+    if (!listing.ownerId) {
+      setSellerShop(null);
+      return;
+    }
+    let active = true;
+    getDoc(doc(db, 'shops', listing.ownerId))
+      .then((snap) => {
+        if (!active) return;
+        if (snap.exists()) {
+          const data = snap.data();
+          setSellerShop({
+            id: snap.id,
+            ownerId: data.ownerId || snap.id,
+            name: data.name || 'Shop',
+            handle: data.handle || 'shop',
+            bio: data.bio || '',
+            category: data.category || 'general',
+            city: data.city || 'Kampala',
+            country: data.country || 'Uganda',
+            phone: data.phone,
+            whatsapp: data.whatsapp,
+            avatarUrl: data.avatarUrl,
+            bannerUrl: data.bannerUrl,
+            themeColor: data.themeColor || 'blue',
+            isVerified: Boolean(data.isVerified),
+            followersCount: Number(data.followersCount) || 0,
+            likesCount: Number(data.likesCount) || 0,
+            ratingSum: Number(data.ratingSum) || 0,
+            ratingCount: Number(data.ratingCount) || 0,
+            createdAt: Number(data.createdAt) || 0,
+            updatedAt: Number(data.updatedAt) || 0,
+          });
+        } else {
+          setSellerShop(null);
+        }
+      })
+      .catch(() => {
+        if (active) setSellerShop(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [listing.ownerId]);
 
   const isSaved = savedIds.includes(listing.id);
   const isOwnListing = Boolean(currentUserUid && listing.ownerId && listing.ownerId === currentUserUid);
@@ -360,6 +413,40 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   <span>{listing.seller.rating}</span>
                 </div>
               </div>
+
+              {sellerShop && onOpenShop && (() => {
+                const shopTheme = getShopTheme(sellerShop.themeColor);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onOpenShop(sellerShop)}
+                    className={`w-full p-2.5 rounded-2xl border ${shopTheme.borderClass}/30 ${shopTheme.tintBgClass} flex items-center justify-between gap-3 hover:opacity-95 transition text-left cursor-pointer`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${shopTheme.gradientClass} text-white font-display font-bold flex items-center justify-center overflow-hidden shrink-0`}>
+                        {sellerShop.avatarUrl ? (
+                          <img src={sellerShop.avatarUrl} alt={sellerShop.name} className="w-full h-full object-cover" />
+                        ) : (
+                          sellerShop.name.charAt(0).toUpperCase()
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-xs font-bold text-zinc-950 dark:text-white truncate">
+                          <span className="truncate">{sellerShop.name}</span>
+                          {sellerShop.isVerified && <BadgeCheck className="w-3.5 h-3.5 text-[#0F6FFF] shrink-0" />}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                          @{sellerShop.handle} · {sellerShop.followersCount} followers
+                        </div>
+                      </div>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${shopTheme.textClass}`}>
+                      <Store className="w-3.5 h-3.5" />
+                      <span>Visit</span>
+                    </span>
+                  </button>
+                );
+              })()}
 
               {/* Contact / Owner Guard */}
               {isOwnListing ? (

@@ -24,6 +24,7 @@ import {
   Bike,
   Navigation,
   Map,
+  Store,
 } from 'lucide-react';
 import { Listing, UserProfilePrefs } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -56,6 +57,8 @@ interface AccountViewProps {
   onOpenDropship: () => void;
   onOpenRiderSignup: () => void;
   onOpenRiderJobs: () => void;
+  onOpenMyShop: () => void;
+  hasMyShop?: boolean;
 }
 
 type ListingFilter = 'all' | 'live' | 'pending' | 'suspended';
@@ -84,6 +87,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
   onOpenDropship,
   onOpenRiderSignup,
   onOpenRiderJobs,
+  onOpenMyShop,
+  hasMyShop = false,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [adsFilter, setAdsFilter] = useState<ListingFilter>('all');
@@ -353,6 +358,27 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   <ArrowUpRight className="w-4 h-4 text-[#00B53F] shrink-0" />
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={onOpenMyShop}
+                className="w-full min-h-[54px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-blue-50/60 dark:hover:bg-blue-950/30 transition text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0F6FFF] flex items-center justify-center shrink-0">
+                    <Store className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-zinc-950 dark:text-white leading-tight">
+                      {hasMyShop ? 'My Shop' : 'Create a Shop'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {hasMyShop ? 'Profile, followers & reviews' : 'Custom DP, color & followers'}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#0F6FFF] shrink-0" />
+              </button>
 
               <button
                 type="button"

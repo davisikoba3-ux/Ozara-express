@@ -8,6 +8,7 @@ import {
   LogIn,
   Shield,
   LocateFixed,
+  Store,
 } from 'lucide-react';
 import { PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -154,6 +155,21 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden sm:inline">Admin</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => onNavigatePage('shops')}
+            aria-label="Shops"
+            className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              activePage === 'shops' || activePage === 'shop_profile' || activePage === 'shop_create'
+                ? 'text-[#0F6FFF] bg-blue-50 dark:bg-blue-950/50'
+                : 'text-zinc-700 dark:text-zinc-300 hover:text-[#0F6FFF] hover:bg-blue-50/70 dark:hover:bg-blue-950/30'
+            }`}
+            title="Shops"
+          >
+            <Store className="w-4 h-4 text-[#0F6FFF]" />
+            <span className="hidden sm:inline">Shops</span>
+          </button>
 
           <button
             type="button"

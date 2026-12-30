@@ -32,9 +32,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
         />
 
-        {/* Location Tag on Photo */}
-        <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-zinc-950/65 backdrop-blur-xs text-white text-[11px] font-medium px-2 py-0.5 rounded-full max-w-[75%]">
-          <MapPin className="w-3 h-3 text-[#00B53F] shrink-0" />
+        {/* Vibrant Location Tag on Photo */}
+        <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-[#0F6FFF]/90 backdrop-blur-xs text-white text-[11px] font-semibold px-2 py-0.5 rounded-full max-w-[75%] shadow-xs">
+          <MapPin className="w-3 h-3 text-white shrink-0" />
           <span className="truncate">{listing.district}</span>
         </span>
 

@@ -8,6 +8,7 @@ import {
   PageView,
   UserProfilePrefs,
   SuspendedSeller,
+  ShopProfile,
 } from './types';
 import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
@@ -25,11 +26,15 @@ import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { CategorySlider } from './components/CategorySlider';
+import { QuickLinksBar } from './components/QuickLinksBar';
 import { TermsView } from './components/TermsView';
 import { ReferralsView } from './components/ReferralsView';
 import { DropshippingView } from './components/DropshippingView';
 import { RiderSignupView } from './components/RiderSignupView';
 import { RiderJobsView } from './components/RiderJobsView';
+import { ShopsDirectoryView } from './components/ShopsDirectoryView';
+import { ShopProfileView } from './components/ShopProfileView';
+import { ShopSetupView } from './components/ShopSetupView';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -80,6 +85,9 @@ export default function App() {
   const [isLoadingListings, setIsLoadingListings] = useState<boolean>(true);
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [splashMounted, setSplashMounted] = useState<boolean>(true);
+  const [shops, setShops] = useState<ShopProfile[]>([]);
+  const [isLoadingShops, setIsLoadingShops] = useState<boolean>(true);
+  const [selectedShop, setSelectedShop] = useState<ShopProfile | null>(null);
   const [suspendedSellers, setSuspendedSellers] = useState<SuspendedSeller[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userUid, setUserUid] = useState<string | null>(null);
@@ -290,13 +298,15 @@ export default function App() {
     }
   }, [isAdmin, detectedCountry]);
 
-  // Clean Single-Page Flow Navigation (supports #admin, /rider/signup, /rider/jobs directly)
+  // Clean Single-Page Flow Navigation (supports #admin, /rider/signup, /rider/jobs, /shops, /shop/:id)
   const [activePage, setActivePage] = useState<PageView>(() => {
     const path = window.location.pathname;
     const hash = window.location.hash;
     if (hash === '#admin') return 'admin';
     if (path === '/rider/signup' || hash === '#rider/signup') return 'rider_signup';
     if (path === '/rider/jobs' || hash === '#rider/jobs') return 'rider_jobs';
+    if (path === '/shops' || hash === '#shops') return 'shops';
+    if (path.startsWith('/shop/')) return 'shop_profile';
     return 'home';
   });
   const [returnPage, setReturnPage] = useState<PageView>('home');
@@ -316,6 +326,15 @@ export default function App() {
         setActivePage('rider_signup');
       } else if (path === '/rider/jobs' || hash === '#rider/jobs') {
         setActivePage('rider_jobs');
+      } else if (path === '/shops' || hash === '#shops') {
+        setActivePage('shops');
+      } else if (path.startsWith('/shop/')) {
+        const sid = decodeURIComponent(path.replace('/shop/', '').split('/')[0]);
+        const match = shops.find((s) => s.id === sid);
+        if (match) {
+          setSelectedShop(match);
+          setActivePage('shop_profile');
+        }
       }
     };
     window.addEventListener('hashchange', syncRoute);
@@ -324,7 +343,7 @@ export default function App() {
       window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('popstate', syncRoute);
     };
-  }, []);
+  }, [shops]);
 
   const PROTECTED_PAGES = useMemo(
     () =>
@@ -339,6 +358,7 @@ export default function App() {
         'dropship',
         'rider_signup',
         'rider_jobs',
+        'shop_create',
       ]),
     []
   );
@@ -356,6 +376,7 @@ export default function App() {
         dropship: 'Sign in to start earning',
         rider_signup: 'Sign in to become a rider',
         rider_jobs: 'Sign in to open the rider map',
+        shop_create: 'Sign in to create your shop',
       };
       setReturnPage(page);
       setActivePage('auth');
@@ -370,7 +391,8 @@ export default function App() {
       activePage === 'home' ||
       activePage === 'categories' ||
       activePage === 'saved' ||
-      activePage === 'account'
+      activePage === 'account' ||
+      activePage === 'shops'
     ) {
       setReturnPage(activePage);
     }
@@ -381,11 +403,15 @@ export default function App() {
       window.history.pushState(null, '', '/rider/signup');
     } else if (page === 'rider_jobs') {
       window.history.pushState(null, '', '/rider/jobs');
-    } else if (
+    } else if (page === 'shops') {
+      window.history.pushState(null, '', '/shops');
+    } else if (page !== 'shop_profile' && (
       window.location.hash === '#admin' ||
       window.location.pathname === '/rider/signup' ||
-      window.location.pathname === '/rider/jobs'
-    ) {
+      window.location.pathname === '/rider/jobs' ||
+      window.location.pathname === '/shops' ||
+      window.location.pathname.startsWith('/shop/')
+    )) {
       window.history.replaceState(null, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -656,6 +682,174 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // Load public Shops from Firestore once on mount
+  useEffect(() => {
+    let active = true;
+    setIsLoadingShops(true);
+    getDocs(query(collection(db, 'shops'), limit(50)))
+      .then((snap) => {
+        if (!active) return;
+        const list: ShopProfile[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          list.push({
+            id: docSnap.id,
+            ownerId: data.ownerId || docSnap.id,
+            name: data.name || 'Shop',
+            handle: data.handle || 'shop',
+            bio: data.bio || '',
+            category: data.category || 'general',
+            city: data.city || 'Kampala',
+            country: data.country || 'Uganda',
+            phone: data.phone,
+            whatsapp: data.whatsapp,
+            avatarUrl: data.avatarUrl,
+            bannerUrl: data.bannerUrl,
+            themeColor: data.themeColor || 'blue',
+            isVerified: Boolean(data.isVerified),
+            followersCount: Number(data.followersCount) || 0,
+            likesCount: Number(data.likesCount) || 0,
+            ratingSum: Number(data.ratingSum) || 0,
+            ratingCount: Number(data.ratingCount) || 0,
+            createdAt: Number(data.createdAt) || 0,
+            updatedAt: Number(data.updatedAt) || 0,
+          });
+        });
+        setShops(list);
+
+        if (window.location.pathname.startsWith('/shop/')) {
+          const sid = decodeURIComponent(window.location.pathname.replace('/shop/', '').split('/')[0]);
+          const found = list.find((s) => s.id === sid);
+          if (found) {
+            setSelectedShop(found);
+            setActivePage('shop_profile');
+          } else {
+            setActivePage('shops');
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setShops([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingShops(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const myShop = useMemo(() => {
+    if (!userUid) return null;
+    return shops.find((s) => s.ownerId === userUid) || null;
+  }, [shops, userUid]);
+
+  const handleOpenShop = (shop: ShopProfile) => {
+    setSelectedShop(shop);
+    setActivePage('shop_profile');
+    setReturnPage(activePage === 'shop_profile' ? returnPage : activePage);
+    window.history.pushState(null, '', `/shop/${encodeURIComponent(shop.id)}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleShopUpdated = (updated: ShopProfile) => {
+    setShops((prev) => {
+      const exists = prev.some((s) => s.id === updated.id);
+      return exists ? prev.map((s) => (s.id === updated.id ? updated : s)) : [updated, ...prev];
+    });
+    setSelectedShop((curr) => (curr && curr.id === updated.id ? updated : curr));
+  };
+
+  const handleSaveShop = async (
+    payload: Omit<
+      ShopProfile,
+      | 'id'
+      | 'ownerId'
+      | 'isVerified'
+      | 'followersCount'
+      | 'likesCount'
+      | 'ratingSum'
+      | 'ratingCount'
+      | 'createdAt'
+      | 'updatedAt'
+    >
+  ) => {
+    const uid = userUid || auth.currentUser?.uid;
+    if (!uid) {
+      navigateTo('auth', 'shop_create');
+      return;
+    }
+    const now = Date.now();
+    const existing = shops.find((s) => s.id === uid) || null;
+    const shopRef = doc(db, 'shops', uid);
+
+    const savedShop: ShopProfile = {
+      id: uid,
+      ownerId: uid,
+      name: payload.name,
+      handle: payload.handle,
+      bio: payload.bio,
+      category: payload.category,
+      city: payload.city,
+      country: payload.country,
+      phone: payload.phone || '',
+      whatsapp: payload.whatsapp || '',
+      avatarUrl: payload.avatarUrl || '',
+      bannerUrl: payload.bannerUrl || '',
+      themeColor: payload.themeColor,
+      isVerified: existing?.isVerified ?? false,
+      followersCount: existing?.followersCount ?? 0,
+      likesCount: existing?.likesCount ?? 0,
+      ratingSum: existing?.ratingSum ?? 0,
+      ratingCount: existing?.ratingCount ?? 0,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+
+    if (existing) {
+      await updateDoc(shopRef, {
+        name: savedShop.name,
+        handle: savedShop.handle,
+        bio: savedShop.bio,
+        category: savedShop.category,
+        city: savedShop.city,
+        country: savedShop.country,
+        phone: savedShop.phone,
+        whatsapp: savedShop.whatsapp,
+        avatarUrl: savedShop.avatarUrl,
+        bannerUrl: savedShop.bannerUrl,
+        themeColor: savedShop.themeColor,
+        updatedAt: now,
+      });
+    } else {
+      await setDoc(shopRef, {
+        ownerId: savedShop.ownerId,
+        name: savedShop.name,
+        handle: savedShop.handle,
+        bio: savedShop.bio,
+        category: savedShop.category,
+        city: savedShop.city,
+        country: savedShop.country,
+        phone: savedShop.phone,
+        whatsapp: savedShop.whatsapp,
+        avatarUrl: savedShop.avatarUrl,
+        bannerUrl: savedShop.bannerUrl,
+        themeColor: savedShop.themeColor,
+        isVerified: savedShop.isVerified,
+        followersCount: 0,
+        likesCount: 0,
+        ratingSum: 0,
+        ratingCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    handleShopUpdated(savedShop);
+    showToast(existing ? 'Shop updated!' : 'Your shop is now live!');
+    handleOpenShop(savedShop);
+  };
 
   // Lightweight chat badge count via getCountFromServer (only 1 count read instead of full stream)
   useEffect(() => {
@@ -1313,6 +1507,7 @@ export default function App() {
             onStartCall={handleStartCall}
             onReportListing={handleReportListing}
             onShareListing={handleShareListing}
+            onOpenShop={handleOpenShop}
           />
         ) : activePage === 'call' && selectedListing ? (
           <CallView
@@ -1363,6 +1558,48 @@ export default function App() {
             onBack={() => navigateTo(returnPage === 'rider_jobs' ? 'account' : returnPage)}
             onOpenAuth={() => navigateTo('auth', 'rider_jobs')}
             onOpenSignup={() => navigateTo('rider_signup', 'rider_jobs')}
+            onShowToast={showToast}
+          />
+        ) : activePage === 'shops' ? (
+          <ShopsDirectoryView
+            shops={shops}
+            listings={publicListings}
+            isLoading={isLoadingShops}
+            currentUserUid={userUid}
+            myShop={myShop}
+            onBack={() => navigateTo('home')}
+            onSelectShop={handleOpenShop}
+            onCreateOrEditShop={() => {
+              if (myShop) {
+                handleOpenShop(myShop);
+              } else {
+                navigateTo('shop_create', 'shops');
+              }
+            }}
+          />
+        ) : activePage === 'shop_create' ? (
+          <ShopSetupView
+            existingShop={myShop}
+            userUid={userUid}
+            profilePrefs={profilePrefs}
+            detectedCountry={detectedCountry}
+            onBack={() => navigateTo(myShop ? 'shop_profile' : 'shops')}
+            onSaveShop={handleSaveShop}
+            onOpenAuth={() => navigateTo('auth', 'shop_create')}
+          />
+        ) : activePage === 'shop_profile' && selectedShop ? (
+          <ShopProfileView
+            shop={selectedShop}
+            shopListings={publicListings.filter((l) => l.ownerId === selectedShop.ownerId)}
+            savedIds={savedIds}
+            currentUserUid={userUid}
+            currentUserName={profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Customer')}
+            onBack={() => navigateTo('shops')}
+            onEditShop={() => navigateTo('shop_create', 'shop_profile')}
+            onOpenAuth={() => navigateTo('auth', 'shop_profile')}
+            onToggleSave={handleToggleSave}
+            onSelectListing={handleSelectListing}
+            onShopUpdated={handleShopUpdated}
             onShowToast={showToast}
           />
         ) : activePage === 'report' && selectedListing ? (
@@ -1421,7 +1658,10 @@ export default function App() {
                   returnPage === 'referrals' ||
                   returnPage === 'dropship' ||
                   returnPage === 'rider_signup' ||
-                  returnPage === 'rider_jobs'
+                  returnPage === 'rider_jobs' ||
+                  returnPage === 'shop_create' ||
+                  returnPage === 'shop_profile' ||
+                  returnPage === 'shops'
                   ? returnPage
                   : 'account'
               );
@@ -1469,6 +1709,14 @@ export default function App() {
             onOpenDropship={() => navigateTo('dropship', 'account')}
             onOpenRiderSignup={() => navigateTo('rider_signup', 'account')}
             onOpenRiderJobs={() => navigateTo('rider_jobs', 'account')}
+            onOpenMyShop={() => {
+              if (myShop) {
+                handleOpenShop(myShop);
+              } else {
+                navigateTo('shop_create', 'account');
+              }
+            }}
+            hasMyShop={Boolean(myShop)}
           />
         ) : activePage === 'categories' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
@@ -1494,6 +1742,17 @@ export default function App() {
           <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
             {filters.category === 'all' && !filters.searchQuery.trim() ? (
               <>
+                <QuickLinksBar
+                  hasMyShop={Boolean(myShop)}
+                  onNavigate={(page) => {
+                    if (page === 'shop_create' && myShop) {
+                      handleOpenShop(myShop);
+                    } else {
+                      navigateTo(page, 'home');
+                    }
+                  }}
+                />
+
                 <CategorySlider
                   variant="grid"
                   listings={publicListings}

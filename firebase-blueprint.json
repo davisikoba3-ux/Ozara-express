@@ -217,6 +217,67 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["listingId", "listingTitle", "listingPrice", "buyerId", "buyerName", "buyerPhone", "sellerName", "sellerPhone", "deliveryOption", "pickupArea", "pickupLat", "pickupLng", "dropoffArea", "dropoffLat", "dropoffLng", "deliveryFee", "distanceKm", "totalAmount", "deliveryStatus", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Public seller storefront with custom DP, theme color, followers, likes, and review ratings",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "handle": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "bio": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 500000 },
+        "bannerUrl": { "type": "string", "maxLength": 500000 },
+        "themeColor": { "type": "string", "enum": ["emerald", "blue", "violet", "amber", "coral", "slate"] },
+        "isVerified": { "type": "boolean" },
+        "followersCount": { "type": "number" },
+        "likesCount": { "type": "number" },
+        "ratingSum": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "name", "handle", "bio", "category", "city", "country", "themeColor", "isVerified", "followersCount", "likesCount", "ratingSum", "ratingCount", "createdAt", "updatedAt"]
+    },
+    "ShopFollower": {
+      "title": "ShopFollower",
+      "description": "User follow record for a shop",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ShopLike": {
+      "title": "ShopLike",
+      "description": "User like record for a shop",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ShopReview": {
+      "title": "ShopReview",
+      "description": "Customer star rating and review comment for a shop (one per user)",
+      "type": "object",
+      "properties": {
+        "reviewerId": { "type": "string", "maxLength": 128 },
+        "reviewerName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["reviewerId", "reviewerName", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -267,6 +328,22 @@
     "/orders/{orderId}": {
       "schema": "Order",
       "description": "Orders requesting Ozara Express delivery rider dispatch and live GPS tracking"
+    },
+    "/shops/{shopId}": {
+      "schema": "Shop",
+      "description": "Public seller shops keyed by owner UID"
+    },
+    "/shops/{shopId}/followers/{userId}": {
+      "schema": "ShopFollower",
+      "description": "Users following a shop"
+    },
+    "/shops/{shopId}/likes/{userId}": {
+      "schema": "ShopLike",
+      "description": "Users who liked a shop"
+    },
+    "/shops/{shopId}/reviews/{reviewerId}": {
+      "schema": "ShopReview",
+      "description": "Customer reviews for a shop keyed by reviewer UID"
     }
   }
 }

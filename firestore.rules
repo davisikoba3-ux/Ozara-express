@@ -465,5 +465,168 @@ service cloud.firestore {
                     );
       allow delete: if isAdmin() && isValidId(orderId);
     }
+
+    function isValidShop(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'handle', 'bio', 'category', 'city', 'country', 'themeColor', 'isVerified', 'followersCount', 'likesCount', 'ratingSum', 'ratingCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'handle', 'bio', 'category', 'city', 'country', 'phone', 'whatsapp', 'avatarUrl', 'bannerUrl', 'themeColor', 'isVerified', 'followersCount', 'likesCount', 'ratingSum', 'ratingCount', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 && data.handle.matches('^[a-z0-9_\\-]+$')
+        && data.bio is string && data.bio.size() <= 400
+        && data.category is string && data.category.size() > 0 && data.category.size() <= 40
+        && data.city is string && data.city.size() > 0 && data.city.size() <= 60
+        && data.country is string && data.country.size() > 0 && data.country.size() <= 60
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500000))
+        && (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 500000))
+        && data.themeColor in ['emerald', 'blue', 'violet', 'amber', 'coral', 'slate']
+        && data.isVerified is bool
+        && data.followersCount is number && data.followersCount >= 0
+        && data.likesCount is number && data.likesCount >= 0
+        && data.ratingSum is number && data.ratingSum >= 0
+        && data.ratingCount is number && data.ratingCount >= 0
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    function isValidShopReaction(data, uid) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId is string && data.userId == uid
+        && data.createdAt is number;
+    }
+
+    function isValidShopReview(data, uid) {
+      return data.keys().hasAll(['reviewerId', 'reviewerName', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reviewerId', 'reviewerName', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.reviewerId is string && data.reviewerId == uid
+        && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 100
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 500
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    match /shops/{shopId} {
+      allow list: if true;
+      allow get: if isValidId(shopId);
+      allow create: if request.auth != null
+                    && isValidId(shopId)
+                    && request.auth.uid == shopId
+                    && isValidShop(request.resource.data)
+                    && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.followersCount == 0
+                    && request.resource.data.likesCount == 0
+                    && request.resource.data.ratingSum == 0
+                    && request.resource.data.ratingCount == 0
+                    && (request.resource.data.isVerified == false || isAdmin());
+      allow update: if request.auth != null
+                    && isValidId(shopId)
+                    && isValidShop(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        request.auth.uid == shopId
+                        && request.resource.data.ownerId == resource.data.ownerId
+                        && request.resource.data.createdAt == resource.data.createdAt
+                        && request.resource.data.isVerified == resource.data.isVerified
+                        && request.resource.data.followersCount == resource.data.followersCount
+                        && request.resource.data.likesCount == resource.data.likesCount
+                        && request.resource.data.ratingSum == resource.data.ratingSum
+                        && request.resource.data.ratingCount == resource.data.ratingCount
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'handle', 'bio', 'category', 'city', 'country', 'phone', 'whatsapp', 'avatarUrl', 'bannerUrl', 'themeColor', 'updatedAt'])
+                      )
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'updatedAt'])
+                        && (
+                          (
+                            !exists(/databases/$(database)/documents/shops/$(shopId)/followers/$(request.auth.uid))
+                            && existsAfter(/databases/$(database)/documents/shops/$(shopId)/followers/$(request.auth.uid))
+                            && request.resource.data.followersCount == resource.data.followersCount + 1
+                          )
+                          || (
+                            exists(/databases/$(database)/documents/shops/$(shopId)/followers/$(request.auth.uid))
+                            && !existsAfter(/databases/$(database)/documents/shops/$(shopId)/followers/$(request.auth.uid))
+                            && request.resource.data.followersCount == resource.data.followersCount - 1
+                            && request.resource.data.followersCount >= 0
+                          )
+                        )
+                      )
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+                        && (
+                          (
+                            !exists(/databases/$(database)/documents/shops/$(shopId)/likes/$(request.auth.uid))
+                            && existsAfter(/databases/$(database)/documents/shops/$(shopId)/likes/$(request.auth.uid))
+                            && request.resource.data.likesCount == resource.data.likesCount + 1
+                          )
+                          || (
+                            exists(/databases/$(database)/documents/shops/$(shopId)/likes/$(request.auth.uid))
+                            && !existsAfter(/databases/$(database)/documents/shops/$(shopId)/likes/$(request.auth.uid))
+                            && request.resource.data.likesCount == resource.data.likesCount - 1
+                            && request.resource.data.likesCount >= 0
+                          )
+                        )
+                      )
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingSum', 'ratingCount', 'updatedAt'])
+                        && (
+                          (
+                            !exists(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && existsAfter(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && request.resource.data.ratingCount == resource.data.ratingCount + 1
+                            && request.resource.data.ratingSum == resource.data.ratingSum + getAfter(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid)).data.rating
+                          )
+                          || (
+                            exists(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && existsAfter(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && request.resource.data.ratingCount == resource.data.ratingCount
+                            && request.resource.data.ratingSum == resource.data.ratingSum - get(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid)).data.rating + getAfter(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid)).data.rating
+                          )
+                          || (
+                            exists(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && !existsAfter(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid))
+                            && request.resource.data.ratingCount == resource.data.ratingCount - 1
+                            && request.resource.data.ratingCount >= 0
+                            && request.resource.data.ratingSum == resource.data.ratingSum - get(/databases/$(database)/documents/shops/$(shopId)/reviews/$(request.auth.uid)).data.rating
+                            && request.resource.data.ratingSum >= 0
+                          )
+                        )
+                      )
+                    );
+      allow delete: if isValidId(shopId) && (isAdmin() || (request.auth != null && request.auth.uid == shopId));
+
+      match /followers/{userId} {
+        allow get: if request.auth != null && request.auth.uid == userId && isValidId(shopId) && isValidId(userId);
+        allow create: if request.auth != null
+                      && isValidId(shopId)
+                      && isValidId(userId)
+                      && request.auth.uid == userId
+                      && isValidShopReaction(request.resource.data, userId);
+        allow delete: if request.auth != null && isValidId(shopId) && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      }
+
+      match /likes/{userId} {
+        allow get: if request.auth != null && request.auth.uid == userId && isValidId(shopId) && isValidId(userId);
+        allow create: if request.auth != null
+                      && isValidId(shopId)
+                      && isValidId(userId)
+                      && request.auth.uid == userId
+                      && isValidShopReaction(request.resource.data, userId);
+        allow delete: if request.auth != null && isValidId(shopId) && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      }
+
+      match /reviews/{reviewerId} {
+        allow list: if isValidId(shopId);
+        allow get: if isValidId(shopId) && isValidId(reviewerId);
+        allow create, update: if request.auth != null
+                              && isValidId(shopId)
+                              && isValidId(reviewerId)
+                              && request.auth.uid == reviewerId
+                              && isValidShopReview(request.resource.data, reviewerId);
+        allow delete: if request.auth != null && isValidId(shopId) && isValidId(reviewerId) && (request.auth.uid == reviewerId || isAdmin());
+      }
+    }
   }
 }
