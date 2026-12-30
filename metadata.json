@@ -1,0 +1,5 @@
+{
+  "name": "Ozara Express Uganda Marketplace",
+  "description": "Online classifieds marketplace for phones, vehicles, property, electronics, and fashion.",
+  "requestFramePermissions": ["microphone", "camera", "geolocation"]
+}

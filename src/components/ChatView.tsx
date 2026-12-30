@@ -1,0 +1,658 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones } from 'lucide-react';
+import { Listing } from '../types';
+import { db, auth } from '../firebase';
+import {
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  onSnapshot,
+  query,
+  where,
+  orderBy,
+  limit,
+} from 'firebase/firestore';
+
+interface ChatViewProps {
+  activeListing: Listing | null;
+  allListings: Listing[];
+  userUid: string | null;
+  userEmail?: string | null;
+  onStartCall: (listing: Listing) => void;
+  onOpenAuth: () => void;
+  onChatsCountChange?: (count: number) => void;
+  onBack: () => void;
+}
+
+interface ChatThread {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingPrice: number;
+  listingImage: string;
+  sellerName: string;
+  sellerOwnerId?: string | null;
+  buyerName: string;
+  buyerId: string;
+  participantIds: string[];
+  lastMessage: string;
+  updatedAt: string;
+}
+
+interface FirestoreMsg {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: number;
+}
+
+const QUICK_BUYER_CHIPS = [
+  'Is this still available?',
+  'What is your best price?',
+  'Where can we meet to inspect?',
+];
+
+const QUICK_SELLER_CHIPS = [
+  'Yes, it is still available!',
+  'Call my number so we arrange pickup.',
+  'The price is slightly negotiable.',
+];
+
+export const ChatView: React.FC<ChatViewProps> = ({
+  activeListing,
+  allListings,
+  userUid,
+  userEmail,
+  onStartCall,
+  onOpenAuth,
+  onChatsCountChange,
+  onBack,
+}) => {
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [createdChatIds, setCreatedChatIds] = useState<Set<string>>(() => new Set());
+  const [threadMessages, setThreadMessages] = useState<FirestoreMsg[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const currentUserName = userEmail ? userEmail.split('@')[0] : 'Customer';
+
+  // Reset state immediately when account changes or signs out
+  useEffect(() => {
+    setThreads([]);
+    setThreadMessages([]);
+    setCreatedChatIds(new Set());
+    setChatInput('');
+    setChatError(null);
+    if (!userUid) {
+      setSelectedChatId(null);
+      return;
+    }
+    if (activeListing && activeListing.ownerId !== userUid) {
+      const chatId = `chat_${activeListing.id}_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+      setSelectedChatId(chatId);
+    } else {
+      setSelectedChatId(null);
+    }
+  }, [activeListing, userUid]);
+
+  // Listen ONLY to chat threads belonging to the currently signed-in account
+  useEffect(() => {
+    if (!userUid) {
+      setThreads([]);
+      return;
+    }
+
+    const q = query(
+      collection(db, 'chats'),
+      where('participantIds', 'array-contains', userUid),
+      limit(30)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: ChatThread[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          list.push({
+            id: d.id,
+            listingId: data.listingId,
+            listingTitle: data.listingTitle,
+            listingPrice: data.listingPrice || 0,
+            listingImage: data.listingImage || '',
+            sellerName: data.sellerName || 'Seller',
+            sellerOwnerId: data.sellerOwnerId || null,
+            buyerName: data.buyerName || 'Customer',
+            buyerId: data.buyerId || '',
+            participantIds: Array.isArray(data.participantIds) ? data.participantIds : [],
+            lastMessage: data.lastMessage || '',
+            updatedAt: data.updatedAt || '',
+          });
+        });
+        setThreads(list);
+        onChatsCountChange?.(list.length);
+      },
+      () => {
+        setChatError('Unable to load your conversations right now.');
+      }
+    );
+    return () => unsub();
+  }, [userUid, onChatsCountChange]);
+
+  const activeThread = threads.find((t) => t.id === selectedChatId) || null;
+  const threadDocReady = Boolean(
+    selectedChatId && (activeThread || createdChatIds.has(selectedChatId))
+  );
+
+  // Attach messages listener ONLY once the parent /chats/{selectedChatId} doc exists
+  // (avoids permission-denied listener crash before the first message creates the thread)
+  useEffect(() => {
+    if (!userUid || !selectedChatId || !threadDocReady) {
+      setThreadMessages([]);
+      return;
+    }
+
+    const msgsQuery = query(
+      collection(db, 'chats', selectedChatId, 'messages'),
+      orderBy('createdAt', 'asc'),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      msgsQuery,
+      (snap) => {
+        const msgs: FirestoreMsg[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          msgs.push({
+            id: d.id,
+            senderId: data.senderId,
+            senderName: data.senderName,
+            text: data.text,
+            createdAt: data.createdAt,
+          });
+        });
+        setThreadMessages(msgs);
+        setChatError(null);
+      },
+      () => {
+        setChatError('Could not refresh messages. Please try again.');
+      }
+    );
+    return () => unsub();
+  }, [selectedChatId, userUid, threadDocReady]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [threadMessages]);
+
+  if (!userUid) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-10 animate-fade-in">
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Marketplace</span>
+          </button>
+        </div>
+
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center shadow-2xs">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-7 h-7" />
+          </div>
+          <h1 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
+            Sign In to View Your Messages
+          </h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-6">
+            Customer and seller chats are private to your account. Sign in to message sellers or view your conversations.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs"
+          >
+            Sign In / Create Account
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isSupportChat = Boolean(selectedChatId && selectedChatId.startsWith('chat_support_'));
+  const targetListing: Listing | null = isSupportChat
+    ? null
+    : (activeThread ? allListings.find((l) => l.id === activeThread.listingId) || null : null) ||
+      activeListing;
+
+  const isSellerInThread = Boolean(
+    !isSupportChat &&
+      userUid &&
+      ((targetListing?.ownerId && targetListing.ownerId === userUid) ||
+        (activeThread?.sellerOwnerId && activeThread.sellerOwnerId === userUid))
+  );
+
+  const handleOpenSupportChat = () => {
+    if (!userUid) return;
+    setChatError(null);
+    setSelectedChatId(`chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_'));
+  };
+
+  const sendCustomerText = async (textToSend: string) => {
+    const trimmed = textToSend.trim();
+    if (!trimmed || !selectedChatId || !auth.currentUser || isSending) return;
+
+    const uid = auth.currentUser.uid;
+    const chatTitle = isSupportChat
+      ? 'Ozara Express Customer Support'
+      : targetListing?.title || activeThread?.listingTitle || 'Product Inquiry';
+    const chatPrice = isSupportChat
+      ? 0
+      : targetListing?.price || activeThread?.listingPrice || 0;
+    const chatImage = isSupportChat
+      ? ''
+      : targetListing?.imageUrl || activeThread?.listingImage || '';
+    const sellerName = isSupportChat
+      ? 'Ozara Support'
+      : targetListing?.seller.name || activeThread?.sellerName || 'Seller';
+    const listingId = isSupportChat
+      ? 'support'
+      : targetListing?.id || activeThread?.listingId || 'general';
+    const sellerOwnerId = isSupportChat
+      ? null
+      : activeThread?.sellerOwnerId ??
+        (targetListing?.ownerId && targetListing.ownerId !== uid ? targetListing.ownerId : null);
+
+    const participantIds =
+      activeThread?.participantIds && activeThread.participantIds.length > 0
+        ? activeThread.participantIds
+        : Array.from(new Set([uid, ...(sellerOwnerId ? [sellerOwnerId] : [])]));
+
+    const buyerId = activeThread?.buyerId || uid;
+    const buyerName = activeThread?.buyerName || currentUserName;
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    setIsSending(true);
+    setChatError(null);
+
+    try {
+      const threadPayload: Omit<ChatThread, 'id'> = {
+        listingId: listingId.slice(0, 128),
+        listingTitle: chatTitle.slice(0, 150),
+        listingPrice: chatPrice,
+        listingImage: chatImage,
+        sellerName: sellerName.slice(0, 100),
+        sellerOwnerId,
+        buyerName: buyerName.slice(0, 100),
+        buyerId,
+        participantIds,
+        lastMessage: trimmed.slice(0, 500),
+        updatedAt: nowTime,
+      };
+
+      await setDoc(doc(db, 'chats', selectedChatId), threadPayload, { merge: true });
+
+      setCreatedChatIds((prev) => {
+        if (prev.has(selectedChatId)) return prev;
+        const next = new Set(prev);
+        next.add(selectedChatId);
+        return next;
+      });
+
+      const msgTime = Date.now();
+      const msgRef = await addDoc(collection(db, 'chats', selectedChatId, 'messages'), {
+        senderId: uid,
+        senderName: currentUserName.slice(0, 100),
+        text: trimmed.slice(0, 1000),
+        createdAt: msgTime,
+      });
+
+      // Immediately reflect the message & updated thread locally while live listener syncs
+      setThreadMessages((prev) =>
+        prev.some((m) => m.id === msgRef.id)
+          ? prev
+          : [
+              ...prev,
+              {
+                id: msgRef.id,
+                senderId: uid,
+                senderName: currentUserName.slice(0, 100),
+                text: trimmed.slice(0, 1000),
+                createdAt: msgTime,
+              },
+            ]
+      );
+      setThreads((prev) => {
+        const updated: ChatThread = { id: selectedChatId, ...threadPayload };
+        const next = [updated, ...prev.filter((t) => t.id !== selectedChatId)];
+        onChatsCountChange?.(next.length);
+        return next;
+      });
+      setChatInput('');
+    } catch {
+      setChatError('Message could not be sent. Please check your connection and try again.');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleSendCustomerMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    sendCustomerText(chatInput);
+  };
+
+  const activeChips = isSellerInThread ? QUICK_SELLER_CHIPS : QUICK_BUYER_CHIPS;
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 animate-fade-in">
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenSupportChat}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-bold transition"
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>Support Chat</span>
+          </button>
+          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
+            <MessageSquare className="w-4 h-4 text-[#00B53F]" />
+            <span>My Chats</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Container */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-2xs border border-gray-200 dark:border-gray-800 flex flex-col h-[calc(100vh-220px)] min-h-[480px] max-h-[680px]">
+        <div className="flex-1 flex overflow-hidden">
+          {/* Left Inbox List */}
+          <div
+            className={`w-full md:w-80 border-r border-gray-200 dark:border-gray-800 flex-col overflow-hidden bg-gray-50/50 dark:bg-gray-950/30 ${
+              selectedChatId ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                Conversations ({threads.length})
+              </h2>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {threads.length === 0 ? (
+                <div className="text-center py-10 px-4">
+                  <MessageSquare className="w-10 h-10 text-gray-300 dark:text-gray-700 mx-auto mb-3" />
+                  <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-1">
+                    No customer chats yet
+                  </h4>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                    Open any product and tap "Message Seller", or start a direct Support Chat.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenSupportChat}
+                    className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5"
+                  >
+                    <Headphones className="w-3.5 h-3.5" />
+                    <span>Message Ozara Support</span>
+                  </button>
+                </div>
+              ) : (
+                threads.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setChatError(null);
+                      setSelectedChatId(t.id);
+                    }}
+                    className={`w-full text-left rounded-xl p-3 flex items-center gap-3 transition border ${
+                      selectedChatId === t.id
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-[#00B53F]'
+                        : 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 border-gray-200 dark:border-gray-800'
+                    }`}
+                  >
+                    {t.listingImage ? (
+                      <img
+                        src={t.listingImage}
+                        alt={t.listingTitle}
+                        className="w-11 h-11 rounded-lg object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center font-bold shrink-0">
+                        {t.sellerName.charAt(0)}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                          {t.listingTitle}
+                        </span>
+                        <span className="text-[10px] text-gray-400 shrink-0">{t.updatedAt}</span>
+                      </div>
+                      <p className="text-[11px] text-[#00B53F] font-semibold truncate">
+                        {t.sellerName} • {t.buyerName}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                        {t.lastMessage}
+                      </p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Right Active Conversation */}
+          <div
+            className={`flex-1 flex-col overflow-hidden ${
+              selectedChatId ? 'flex' : 'hidden md:flex'
+            }`}
+          >
+            {selectedChatId ? (
+              <>
+                {/* Subheader */}
+                <div className="px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedChatId(null)}
+                      className="md:hidden p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
+                      title="Back to Inbox"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    {targetListing ? (
+                      <img
+                        src={targetListing.imageUrl}
+                        alt={targetListing.title}
+                        className="w-10 h-10 rounded-lg object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center shrink-0">
+                        <Headphones className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white truncate">
+                        {isSupportChat
+                          ? 'Ozara Express Customer Support'
+                          : targetListing?.title || activeThread?.listingTitle || 'Customer Chat'}
+                      </h4>
+                      <p className="text-[11px] text-[#00B53F] font-semibold truncate">
+                        {isSupportChat
+                          ? 'Help & Safety Desk (+256 747 943247)'
+                          : isSellerInThread
+                          ? `Buyer: ${activeThread?.buyerName || 'Customer'}`
+                          : targetListing?.seller.name || activeThread?.sellerName || 'Verified Seller'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isSupportChat ? (
+                      <a
+                        href="tel:+256747943247"
+                        className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 transition"
+                        title="Call Ozara Support"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
+                        <span className="hidden sm:inline">+256 747 943247</span>
+                      </a>
+                    ) : (
+                      targetListing &&
+                      targetListing.ownerId !== userUid && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onStartCall(targetListing)}
+                            className="bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+                            title="Start Voice or Video Call"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Call</span>
+                          </button>
+                          <a
+                            href={`tel:${targetListing.seller.phone.replace(/\s+/g, '')}`}
+                            className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 transition"
+                            title={`Call ${targetListing.seller.phone}`}
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
+                            <span className="hidden sm:inline">{targetListing.seller.phone}</span>
+                          </a>
+                        </>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                {chatError && (
+                  <div className="px-4 py-2 bg-red-50 dark:bg-red-950/60 border-b border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs">
+                    {chatError}
+                  </div>
+                )}
+
+                {/* Messages */}
+                <div
+                  ref={scrollRef}
+                  className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50/50 dark:bg-gray-950/50"
+                >
+                  {threadMessages.length === 0 ? (
+                    <div className="text-center py-10 px-4">
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Start the conversation below. Messages sync directly with this thread.
+                      </p>
+                    </div>
+                  ) : (
+                    threadMessages.map((m) => {
+                      const isMe = m.senderId === userUid;
+                      const timeLabel = m.createdAt
+                        ? new Date(m.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '';
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                        >
+                          <span className="text-[10px] text-gray-400 mb-0.5 px-1">
+                            {isMe ? 'You' : m.senderName}
+                            {timeLabel ? ` • ${timeLabel}` : ''}
+                          </span>
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-4 py-2 text-xs shadow-2xs leading-relaxed ${
+                              isMe
+                                ? 'bg-[#00B53F] text-white rounded-br-xs'
+                                : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-bl-xs'
+                            }`}
+                          >
+                            {m.text}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Context-aware Quick Chips */}
+                <div className="px-3 py-2 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex items-center gap-1.5 overflow-x-auto">
+                  {activeChips.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={isSending}
+                      onClick={() => sendCustomerText(chip)}
+                      className="text-[11px] bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 hover:text-[#00B53F] text-gray-700 dark:text-gray-200 px-2.5 py-1 rounded-full whitespace-nowrap transition border border-gray-200 dark:border-gray-700 disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Input */}
+                <form
+                  onSubmit={handleSendCustomerMessage}
+                  className="p-3 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    placeholder="Write a message..."
+                    value={chatInput}
+                    disabled={isSending}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    className="flex-1 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F] disabled:opacity-60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!chatInput.trim() || isSending}
+                    className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white p-2.5 rounded-xl transition shadow-2xs"
+                    aria-label="Send message"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+                <MessageSquare className="w-12 h-12 text-gray-300 dark:text-gray-700 mb-3" />
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                  Select a conversation
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs mb-4">
+                  Choose a chat from the left, open any listing to message a seller, or contact support.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenSupportChat}
+                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5"
+                >
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>Start Support Chat</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

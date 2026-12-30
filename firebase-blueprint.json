@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "Listing": {
+      "title": "Listing",
+      "description": "Marketplace classified ad listing on Ozara Express",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "district": { "type": "string", "maxLength": 50 },
+        "country": { "type": "string", "maxLength": 60 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "condition": { "type": "string", "enum": ["New", "Used"] },
+        "imageUrl": { "type": "string", "maxLength": 900000 },
+        "additionalImages": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "isTopAd": { "type": "boolean" },
+        "isNegotiable": { "type": "boolean" },
+        "productAge": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "autoApproveAt": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerPhone": { "type": "string", "maxLength": 40 },
+        "sellerWhatsapp": { "type": "string", "maxLength": 40 },
+        "sellerIsVerified": { "type": "boolean" },
+        "sellerRating": { "type": "number" },
+        "sellerExperience": { "type": "string", "maxLength": 50 },
+        "views": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "category", "price", "district", "condition", "imageUrl", "description", "sellerName", "sellerPhone"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Customer-to-seller product conversation",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 150 },
+        "listingPrice": { "type": "number" },
+        "listingImage": { "type": "string", "maxLength": 900000 },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "sellerOwnerId": { "type": "string", "maxLength": 128 },
+        "participantIds": { "type": "array" },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["listingId", "listingTitle", "sellerName", "buyerName", "buyerId", "participantIds", "lastMessage", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private per-account saved ads and profile preferences",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 60 },
+        "district": { "type": "string", "maxLength": 50 },
+        "experience": { "type": "string", "maxLength": 50 },
+        "savedIds": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["displayName", "phone", "country", "district", "experience", "savedIds", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message in a customer chat",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "text": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["senderId", "senderName", "text", "createdAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Direct voice and video call signaling session",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 150 },
+        "callerName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["ringing", "connected", "ended"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["listingId", "listingTitle", "callerName", "status", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Ad safety or fraud report",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 150 },
+        "reason": { "type": "string", "maxLength": 100 },
+        "details": { "type": "string", "maxLength": 500 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["listingId", "listingTitle", "reason", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Ozara Express administrator",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["super_admin", "moderator"] },
+        "addedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["email", "role", "addedBy", "createdAt"]
+    },
+    "SuspendedSeller": {
+      "title": "SuspendedSeller",
+      "description": "Suspended marketplace seller record",
+      "type": "object",
+      "properties": {
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerPhone": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "suspendedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["sellerName", "reason", "suspendedBy", "createdAt"]
+    },
+    "MarketplaceSettings": {
+      "title": "MarketplaceSettings",
+      "description": "Global admin moderation and auto-pass listing controls",
+      "type": "object",
+      "properties": {
+        "autoApproveListings": { "type": "boolean" },
+        "reviewWindowMinutes": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 150 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["autoApproveListings", "reviewWindowMinutes", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private per-account profile preferences and saved ad IDs"
+    },
+    "/listings/{listingId}": {
+      "schema": "Listing",
+      "description": "Classified listings on Ozara Express"
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Private participant-scoped customer-seller chat threads"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Real-time messages inside a customer chat thread"
+    },
+    "/calls/{callId}": {
+      "schema": "CallSession",
+      "description": "Signaling sessions for product voice/video calls"
+    },
+    "/reports/{reportId}": {
+      "schema": "Report",
+      "description": "User-submitted ad reports"
+    },
+    "/admins/{adminId}": {
+      "schema": "AdminUser",
+      "description": "Authorized admin accounts"
+    },
+    "/suspendedSellers/{sellerId}": {
+      "schema": "SuspendedSeller",
+      "description": "Suspended sellers managed by admins"
+    },
+    "/settings/{settingId}": {
+      "schema": "MarketplaceSettings",
+      "description": "Global marketplace configuration such as auto-pass for newly posted ads"
+    }
+  }
+}
