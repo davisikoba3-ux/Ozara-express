@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones } from 'lucide-react';
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
+import { playNotificationSound } from '../utils/sound';
 import {
   collection,
   doc,
@@ -165,16 +166,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
       msgsQuery,
       (snap) => {
         const msgs: FirestoreMsg[] = [];
+        let hasNewIncoming = false;
         snap.forEach((d) => {
           const data = d.data();
+          const senderId = data.senderId;
+          if (senderId && userUid && senderId !== userUid) {
+            hasNewIncoming = true;
+          }
           msgs.push({
             id: d.id,
-            senderId: data.senderId,
+            senderId,
             senderName: data.senderName,
             text: data.text,
             createdAt: data.createdAt,
           });
         });
+        if (hasNewIncoming && threadMessages.length > 0 && msgs.length > threadMessages.length) {
+          playNotificationSound();
+        }
         setThreadMessages(msgs);
         setChatError(null);
       },

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { INITIAL_LISTINGS } from './data/mockListings';
-import { CATEGORY_LIST } from './data/categories';
+import { CATEGORY_LIST, getCategoryIcon } from './data/categories';
 import {
   Listing,
   CategoryId,
@@ -24,6 +24,7 @@ import { AuthView } from './components/AuthView';
 import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/AdminView';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
+import { JijiCategoryGrid } from './components/JijiCategoryGrid';
 import storefrontHeroImg from './assets/images/ozara_storefront_hero_1798624346308.jpg';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
@@ -1238,48 +1239,26 @@ export default function App() {
         ) : activePage === 'categories' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
             <div className="mb-6 pb-4 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-baseline justify-between gap-2">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
-                Shop by Department
-              </h1>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                {CATEGORY_LIST.length} curated categories · {detectedCountry}
+              <div>
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight">
+                  All Categories (Jiji Classifieds Style)
+                </h1>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                  Browse classified ads by department with vibrant Jiji category tiles
+                </p>
+              </div>
+              <span className="text-xs font-mono font-semibold text-[#00B53F]">
+                {CATEGORY_LIST.length} categories · {detectedCountry}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-              {CATEGORY_LIST.map((c) => {
-                const count = publicListings.filter((l) => l.category === c.id).length;
-                return (
-                  <div
-                    key={c.id}
-                    onClick={() => {
-                      handleFilterChange({ category: c.id });
-                      navigateTo('home');
-                    }}
-                    className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/90 dark:border-zinc-800 overflow-hidden hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 cursor-pointer group flex flex-col"
-                  >
-                    <div className="aspect-[4/3] bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                      <img
-                        src={c.img}
-                        alt={c.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="p-3.5 sm:p-4">
-                      <h3 className="font-display text-sm font-semibold text-zinc-950 dark:text-white group-hover:text-[#00B53F] transition-colors">
-                        {c.name}
-                      </h3>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-1">
-                        {c.description}
-                      </p>
-                      <span className="font-mono tabular-nums inline-block mt-2 text-[11px] font-medium text-[#00B53F]">
-                        {count} active {count === 1 ? 'listing' : 'listings'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <JijiCategoryGrid
+              listings={publicListings}
+              selectedCategory={filters.category}
+              onSelectCategory={(cat) => {
+                handleFilterChange({ category: cat });
+                navigateTo('home');
+              }}
+            />
           </div>
         ) : (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
@@ -1290,13 +1269,13 @@ export default function App() {
                   <div className="lg:col-span-6 p-6 sm:p-9 lg:p-10 flex flex-col justify-between gap-6">
                     <div className="space-y-3">
                       <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                        Ozara Express Storefront · {detectedCity}, {detectedCountry}
+                        Ozara Classifieds · {detectedCity}, {detectedCountry}
                       </p>
                       <h1 className="font-display text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight leading-[1.12] [text-wrap:balance]">
-                        Modern local commerce, built for direct discovery.
+                        The marketplace for direct buyer-seller discovery.
                       </h1>
                       <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 max-w-lg leading-relaxed">
-                        Browse verified electronics, vehicles, homeware, and everyday essentials near you—call or message sellers directly with zero middlemen.
+                        Explore verified phones, cars, property, jobs, and services near you with instant direct phone calls and secure chat.
                       </p>
                     </div>
 
@@ -1305,20 +1284,20 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => navigateTo('sell')}
-                          className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer"
+                          className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer shadow-sm"
                         >
-                          Sell an Item
+                          Post Free Ad
                         </button>
                         <button
                           type="button"
                           onClick={() => navigateTo('categories')}
                           className="bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer"
                         >
-                          All Departments
+                          All Categories
                         </button>
                       </div>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        Verified Sellers · Direct Phone & Live Chat · Nearby Matching
+                        Verified Sellers · Direct Phone & Live Chat · Jiji Classifieds Style
                       </p>
                     </div>
                   </div>
@@ -1326,12 +1305,18 @@ export default function App() {
                   <div className="lg:col-span-6 relative min-h-[210px] lg:min-h-full bg-zinc-100 dark:bg-zinc-800">
                     <img
                       src={storefrontHeroImg}
-                      alt="Curated phones, laptops, headphones, and home essentials on Ozara Express"
+                      alt="Curated marketplace items on Ozara Express"
                       className="w-full h-full object-cover lg:absolute lg:inset-0"
                     />
                   </div>
                 </section>
               )}
+
+            <JijiCategoryGrid
+              listings={filteredListings}
+              selectedCategory={filters.category}
+              onSelectCategory={(cat) => handleFilterChange({ category: cat })}
+            />
 
             <FilterBar
               filters={filters}
