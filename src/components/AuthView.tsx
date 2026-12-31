@@ -82,35 +82,33 @@ export const AuthView: React.FC<AuthViewProps> = ({
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
 
-      // Check once if this Google account already has a valid phone number on file
       const userSnap = await getDoc(doc(db, 'users', user.uid));
       const existingData = userSnap.exists() ? userSnap.data() : null;
       const existingPhone = typeof existingData?.phone === 'string' ? existingData.phone : '';
+      const existingWhatsapp = typeof existingData?.whatsapp === 'string' ? existingData.whatsapp : '';
+      const resolvedName =
+        (typeof existingData?.displayName === 'string' && existingData.displayName) ||
+        user.displayName ||
+        (user.email ? user.email.split('@')[0] : 'Ozara Member');
 
-      if (existingPhone && validatePhoneNumber(existingPhone, true) === null) {
+      const contact: SignupContactPayload = {
+        displayName: resolvedName,
+        phone: existingPhone,
+        whatsapp: existingWhatsapp,
+      };
+
+      if (!userSnap.exists()) {
+        await saveSignupContactToProfile(user, contact);
+      } else {
         try {
           sessionStorage.setItem(`ozara_profile_synced_${user.uid}`, 'true');
         } catch {
           // ignore
         }
-        onSuccess(user.email || user.displayName || 'Google User', {
-          displayName:
-            typeof existingData?.displayName === 'string' && existingData.displayName
-              ? existingData.displayName
-              : user.displayName || '',
-          phone: existingPhone,
-          whatsapp: typeof existingData?.whatsapp === 'string' ? existingData.whatsapp : '',
-        });
-        return;
       }
 
-      // New or phone-less Google user: require uploading a valid phone number to finish signup
-      setDisplayName(
-        (typeof existingData?.displayName === 'string' && existingData.displayName) ||
-          user.displayName ||
-          ''
-      );
-      setPendingGoogleUser(user);
+      onSuccess(user.email || user.displayName || 'Google User', contact);
+      return;
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-blocked') {
@@ -173,8 +171,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
     e.preventDefault();
     setError('');
 
-    if (isSignUp) {
-      const phoneErr = validatePhoneNumber(phone, true);
+    if (isSignUp && phone.trim()) {
+      const phoneErr = validatePhoneNumber(phone, false);
       if (phoneErr) {
         setError(phoneErr);
         return;
@@ -350,7 +348,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             {isSignUp
-              ? 'Upload a valid phone number so buyers & sellers can reach you'
+              ? 'Create your account instantly — phone is optional'
               : 'Buy & sell safely across Uganda'}
           </p>
         </div>
@@ -439,7 +437,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <>
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                  Valid Phone Number *
+                  Phone Number (Optional)
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#00B53F]">
@@ -447,7 +445,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </div>
                   <input
                     type="tel"
-                    required
                     maxLength={40}
                     placeholder="+256 747 943247"
                     value={phone}
@@ -456,7 +453,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   />
                 </div>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  Required during signup (9–15 digits, e.g. +256 747 943247).
+                  Optional — you can also add or edit your phone later in Profile.
                 </p>
               </div>
 
@@ -506,7 +503,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             disabled={loading}
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl font-bold text-sm shadow-sm transition disabled:opacity-50"
           >
-            {loading ? 'Processing...' : isSignUp ? 'Sign Up with Phone & Email' : 'Sign In with Email'}
+            {loading ? 'Processing...' : isSignUp ? 'Create Account' : 'Sign In with Email'}
           </button>
         </form>
 

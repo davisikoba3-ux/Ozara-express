@@ -263,7 +263,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     const qBeacons = query(
       collection(db, 'rider_beacons'),
       where('isOnline', '==', true),
-      limit(50)
+      limit(100)
     );
     const unsubBeacons = onSnapshot(
       qBeacons,
@@ -879,10 +879,10 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-zinc-950 dark:text-white leading-tight">
-                {userUid ? 'Verify Account to Take Jobs' : 'Ozara Live Rider Map'}
+                {userUid ? 'Quick Rider Signup' : 'Ozara Live Rider Map'}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                ID Front/Back, Passport &amp; 2 phones required for rider approval
+                Register in 10 seconds to start riding — no ID uploads needed
               </p>
             </div>
           </div>
@@ -892,12 +892,12 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             onClick={userUid ? onOpenSignup : onOpenAuth}
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
-            {userUid ? 'Complete Rider Verification' : 'Sign in to Start Riding'}
+            {userUid ? 'Activate Rider Account' : 'Sign in to Start Riding'}
           </button>
         </div>
       )}
 
-      {/* PENDING OR REJECTED RIDER KYC LOCK CALLOUT */}
+      {/* INACTIVE / SUSPENDED RIDER CALLOUT */}
       {rider && !isApprovedRider && (
         <div className="fixed bottom-4 left-3 right-3 md:left-4 md:right-auto md:w-[385px] z-[500] bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 space-y-3.5">
           <div className="flex items-start gap-3">
@@ -905,7 +905,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 rider.verificationStatus === 'rejected'
                   ? 'bg-red-100 dark:bg-red-950/70 text-red-600 dark:text-red-400'
-                  : 'bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400'
+                  : 'bg-emerald-100 dark:bg-emerald-950/70 text-[#00B53F]'
               }`}
             >
               {rider.verificationStatus === 'rejected' ? (
@@ -917,14 +917,14 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             <div className="min-w-0">
               <h1 className="font-display text-sm font-bold text-zinc-950 dark:text-white leading-tight">
                 {rider.verificationStatus === 'rejected'
-                  ? 'Rider Verification Rejected'
-                  : 'Admin Photo Verification Pending'}
+                  ? 'Rider Account Paused'
+                  : 'Activate Your Rider Account'}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                 {rider.verificationStatus === 'rejected'
                   ? rider.rejectionReason ||
-                    'Please retake clear, unblurred Front ID, Back ID, and Passport photos.'
-                  : 'Ozara Admin is reviewing your Front ID, Back ID, Passport photo, and phone contacts. Live dispatch unlocks once approved.'}
+                    'Your rider account is currently paused. Contact Admin in Support Chat for help.'
+                  : 'Tap below to activate instantly and start accepting trips.'}
               </p>
             </div>
           </div>
@@ -935,8 +935,8 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
             {rider.verificationStatus === 'rejected'
-              ? 'Update Photos & Resubmit'
-              : 'View Verification Status'}
+              ? 'View Rider Profile'
+              : 'Activate Instantly'}
           </button>
         </div>
       )}

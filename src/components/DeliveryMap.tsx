@@ -134,20 +134,36 @@ function createMotorcycleRiderIcon(headingDeg = 0): L.DivIcon {
   });
 }
 
-function createLiveBeaconIcon(vehicleType: RiderBeacon['vehicleType']): L.DivIcon {
+function escapeMarkerText(raw: string): string {
+  return String(raw || 'Rider')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function createLiveBeaconIcon(
+  vehicleType: RiderBeacon['vehicleType'],
+  riderName?: string
+): L.DivIcon {
   const isCarOrVan = vehicleType === 'Car' || vehicleType === 'Van';
   const bgColor = isCarOrVan ? '#0F6FFF' : '#00B53F';
   const iconSvg = isCarOrVan
-    ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>`
-    : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3"/><circle cx="18.5" cy="17.5" r="3"/><path d="M15 6h2l2.5 6"/><path d="M12 17.5l2.5-5.5-3.5-2.5H7.5"/><path d="M5.5 17.5L8 12h4.5"/></svg>`;
+    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>`
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3"/><circle cx="18.5" cy="17.5" r="3"/><path d="M15 6h2l2.5 6"/><path d="M12 17.5l2.5-5.5-3.5-2.5H7.5"/><path d="M5.5 17.5L8 12h4.5"/></svg>`;
+  const cleanName = escapeMarkerText((riderName || 'Rider').trim().slice(0, 22));
   return L.divIcon({
     className: 'ozara-map-pin ozara-rider-marker',
-    html: `<div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;">
-      <span style="position:absolute;inset:2px;border-radius:9999px;background:rgba(0,181,63,0.24);animation:sellPulseRing 2.1s ease-out infinite;"></span>
-      <div style="position:relative;width:28px;height:28px;border-radius:9999px;background:${bgColor};color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">${iconSvg}</div>
+    html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-18px);pointer-events:auto;">
+      <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+        <span style="position:absolute;inset:0;border-radius:9999px;background:${isCarOrVan ? 'rgba(15,111,255,0.24)' : 'rgba(0,181,63,0.26)'};animation:sellPulseRing 2.1s ease-out infinite;"></span>
+        <div style="position:relative;width:30px;height:30px;border-radius:9999px;background:${bgColor};color:#fff;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.38);display:flex;align-items:center;justify-content:center;">${iconSvg}</div>
+      </div>
+      <div style="margin-top:2px;white-space:nowrap;padding:1.5px 7px;border-radius:9999px;background:rgba(15,23,42,0.92);color:#fff;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 6px rgba(0,0,0,0.28);font-size:10px;font-weight:700;letter-spacing:-0.01em;line-height:1.25;">${cleanName}</div>
     </div>`,
-    iconSize: [38, 38],
-    iconAnchor: [19, 19],
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
   });
 }
 
@@ -801,7 +817,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
     return list;
   }, [jobMarkers]);
 
-  // Exclude live rider ticks so user's zoom & pan stay untouched during tracking
+  // Exclude live rider ticks when tracking a route so user's zoom & pan stay untouched
   const routeFocusPoints = useMemo<[number, number][]>(() => {
     if (hasPickup && hasDropoff) {
       return [
@@ -811,8 +827,12 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
     }
     if (allJobPoints.length > 0) return allJobPoints;
     if (hasPin) return [[pinLat!, pinLng!]];
+    const onlinePts = liveBeacons
+      .filter((b) => b.isOnline && typeof b.lat === 'number' && typeof b.lng === 'number')
+      .map((b): [number, number] => [b.lat, b.lng]);
+    if (onlinePts.length > 0) return onlinePts;
     return [DEFAULT_KAMPALA];
-  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng, allJobPoints, hasPin, pinLat, pinLng]);
+  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng, allJobPoints, hasPin, pinLat, pinLng, liveBeacons]);
 
   const initialCenter = useMemo<[number, number]>(
     () =>
@@ -974,7 +994,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
             <Marker
               key={`beacon-${beacon.id}`}
               position={[beacon.lat, beacon.lng]}
-              icon={createLiveBeaconIcon(beacon.vehicleType)}
+              icon={createLiveBeaconIcon(beacon.vehicleType, beacon.name)}
             >
               <Popup>
                 <div className="text-xs space-y-0.5 min-w-[130px]">

@@ -46,9 +46,12 @@ import {
   RiderProfile,
   RiderVehicleType,
   RiderVerificationStatus,
+  RiderBeacon,
 } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AdminHomeBannersPanel } from './AdminHomeBannersPanel';
+import { AdminLiveChatPanel } from './AdminLiveChatPanel';
+import { DeliveryMap } from './DeliveryMap';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { CATEGORY_LIST } from '../data/categories';
 import { formatUGX } from '../utils/format';
@@ -75,6 +78,7 @@ import {
 
 interface AdminViewProps {
   isAdmin: boolean;
+  userUid?: string | null;
   userEmail: string | null;
   allListings: Listing[];
   suspendedSellers: SuspendedSeller[];
@@ -91,7 +95,7 @@ interface AdminViewProps {
   onShowToast: (msg: string) => void;
 }
 
-type AdminTab = 'monitor' | 'banners' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'riders' | 'admins';
+type AdminTab = 'monitor' | 'live_chat' | 'banners' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'riders' | 'admins';
 
 interface MonitorChat {
   id: string;
@@ -121,6 +125,7 @@ const INPUT_CLASS =
 
 export const AdminView: React.FC<AdminViewProps> = ({
   isAdmin,
+  userUid = null,
   userEmail,
   allListings,
   suspendedSellers,
@@ -144,6 +149,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [dropshipApps, setDropshipApps] = useState<DropshippingApplication[]>([]);
   const [riders, setRiders] = useState<RiderProfile[]>([]);
+  const [liveBeacons, setLiveBeacons] = useState<RiderBeacon[]>([]);
   const [chats, setChats] = useState<MonitorChat[]>([]);
   const [calls, setCalls] = useState<MonitorCall[]>([]);
   const [serverCounts, setServerCounts] = useState<{
@@ -529,6 +535,28 @@ export const AdminView: React.FC<AdminViewProps> = ({
       () => {}
     );
 
+    const unsubBeacons = onSnapshot(
+      query(collection(db, 'rider_beacons'), where('isOnline', '==', true), limit(100)),
+      (snap) => {
+        const list: RiderBeacon[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            riderId: String(data.riderId || d.id),
+            name: String(data.name || 'Rider'),
+            vehicleType: (data.vehicleType as RiderVehicleType) || 'Boda Boda',
+            plateNumber: typeof data.plateNumber === 'string' ? data.plateNumber : undefined,
+            lat: Number(data.lat) || 0.3136,
+            lng: Number(data.lng) || 32.5811,
+            isOnline: Boolean(data.isOnline),
+            updatedAt: Number(data.updatedAt) || Date.now(),
+          };
+        });
+        setLiveBeacons(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubListings();
       unsubChats();
@@ -539,6 +567,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       unsubSettings();
       unsubDropship();
       unsubRiders();
+      unsubBeacons();
     };
   }, [isAdmin, refreshServerCounts]);
 
@@ -944,17 +973,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
     status: 'approved' | 'rejected',
     reason = ''
   ) => {
-    if (status === 'approved') {
-      if (!rider.idFrontUrl || !rider.idBackUrl || !rider.passportPhotoUrl || !rider.ninNumber || !rider.secondaryPhone) {
-        onShowToast('Rider must submit Front ID, Back ID, Passport, NIN & 2nd phone first');
-        return;
-      }
-    }
     setBusyId(rider.id);
     const now = Date.now();
     const cleanReason =
       status === 'rejected'
-        ? (reason.trim() || 'KYC verification rejected by administrator').slice(0, 300)
+        ? (reason.trim() || 'Paused by administrator').slice(0, 300)
         : '';
     try {
       if (status === 'approved') {
@@ -966,19 +989,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
           updatedAt: now,
         });
       } else {
-        // Ensure legacy incomplete rider docs can also be cleanly rejected or flagged
-        if (rider.idFrontUrl && rider.idBackUrl && rider.passportPhotoUrl && rider.ninNumber && rider.secondaryPhone) {
-          await updateDoc(doc(db, 'riders', rider.id), {
-            verificationStatus: 'rejected',
-            rejectionReason: cleanReason,
-            reviewedBy: userEmail || PRIMARY_ADMIN_EMAIL,
-            reviewedAt: now,
-            isAvailable: false,
-            updatedAt: now,
-          });
-        } else {
-          await deleteDoc(doc(db, 'riders', rider.id));
-        }
+        await updateDoc(doc(db, 'riders', rider.id), {
+          verificationStatus: 'rejected',
+          rejectionReason: cleanReason,
+          reviewedBy: userEmail || PRIMARY_ADMIN_EMAIL,
+          reviewedAt: now,
+          isAvailable: false,
+          updatedAt: now,
+        });
         await deleteDoc(doc(db, 'rider_beacons', rider.id)).catch(() => {});
       }
 
@@ -1226,6 +1244,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     alert?: boolean;
   }[] = [
     { id: 'monitor', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
+    { id: 'live_chat', label: 'Live Chat', icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'banners', label: 'Home Banner', icon: <ImageIcon className="w-4 h-4" /> },
     {
       id: 'listings',
@@ -1256,10 +1275,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
     },
     {
       id: 'riders',
-      label: 'Riders KYC',
+      label: 'Riders',
       icon: <Bike className="w-4 h-4" />,
-      count: pendingRidersCount > 0 ? pendingRidersCount : (serverCounts.riders ?? riders.length),
-      alert: pendingRidersCount > 0,
+      count: liveBeacons.length > 0 ? liveBeacons.length : (serverCounts.riders ?? riders.length),
     },
     {
       id: 'admins',
@@ -2559,19 +2577,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
           )}
 
-          {/* RIDERS KYC VERIFICATION TAB */}
+          {/* RIDERS & LIVE FLEET MAP TAB */}
           {tab === 'riders' && (
-            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-              <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                <div>
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                   <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
-                    <Bike className="w-4 h-4 text-[#00B53F]" />
-                    <span>Rider Identity &amp; Photo Verification</span>
+                    <MapPin className="w-4 h-4 text-[#00B53F]" />
+                    <span>All Online Riders (Live Map)</span>
                   </h2>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Inspect Front ID, Back ID, Passport photo, dual phone numbers, and live GPS before approving.
-                  </p>
+                  <span className="text-xs font-mono font-bold text-[#00B53F]">
+                    {liveBeacons.length} online
+                  </span>
                 </div>
+                <div className="p-3">
+                  <DeliveryMap
+                    liveBeacons={liveBeacons}
+                    enable3DToggle={false}
+                    heightClassName="h-72"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                      <Bike className="w-4 h-4 text-[#00B53F]" />
+                      <span>Registered Riders</span>
+                    </h2>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Riders activate automatically upon signup. Pause or remove any rider anytime.
+                    </p>
+                  </div>
 
                 <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl overflow-x-auto">
                   {(['all', 'pending', 'approved', 'rejected'] as const).map((statusKey) => (
@@ -2717,27 +2755,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setInspectRider(rider)}
-                              className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#00B53F] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 transition cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Inspect Photos</span>
-                            </button>
+                            {(rider.idFrontUrl || rider.idBackUrl || rider.passportPhotoUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => setInspectRider(rider)}
+                                className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#00B53F] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 transition cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>View Photos</span>
+                              </button>
+                            )}
                             {rider.verificationStatus !== 'approved' && (
                               <button
                                 type="button"
-                                disabled={busyId === rider.id || !hasAllPhotos}
+                                disabled={busyId === rider.id}
                                 onClick={() => handleVerifyRider(rider, 'approved')}
-                                title={
-                                  hasAllPhotos
-                                    ? 'Approve rider'
-                                    : 'Rider must upload all 3 KYC photos first'
-                                }
                                 className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-45 text-white px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
                               >
-                                Approve
+                                Activate
                               </button>
                             )}
                             {rider.verificationStatus !== 'rejected' && (
@@ -2747,12 +2782,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 onClick={() => {
                                   setRiderRejectTarget(rider);
                                   setRiderRejectReason(
-                                    'ID or passport photo is blurry or unreadable. Please retake clear photos.'
+                                    'Account paused by administrator. Contact support for details.'
                                   );
                                 }}
                                 className="border border-zinc-200 dark:border-zinc-700 hover:border-red-300 hover:text-red-600 dark:hover:border-red-800 dark:hover:text-red-400 text-zinc-700 dark:text-zinc-300 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
                               >
-                                Reject
+                                Pause
                               </button>
                             )}
                             <button
@@ -2767,44 +2802,48 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </div>
                         </div>
 
-                        {/* 3-Photo KYC Thumbnails Strip */}
-                        <div className="grid grid-cols-3 gap-2.5 max-w-md">
-                          {[
-                            { label: 'ID Front', url: rider.idFrontUrl },
-                            { label: 'ID Back', url: rider.idBackUrl },
-                            { label: 'Passport', url: rider.passportPhotoUrl },
-                          ].map((docImg) => (
-                            <button
-                              key={docImg.label}
-                              type="button"
-                              onClick={() => setInspectRider(rider)}
-                              className="group text-left rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
-                            >
-                              <div className="aspect-[16/10] relative overflow-hidden">
-                                {docImg.url ? (
+                        {hasAllPhotos && (
+                          <div className="grid grid-cols-3 gap-2.5 max-w-md">
+                            {[
+                              { label: 'ID Front', url: rider.idFrontUrl },
+                              { label: 'ID Back', url: rider.idBackUrl },
+                              { label: 'Passport', url: rider.passportPhotoUrl },
+                            ].map((docImg) => (
+                              <button
+                                key={docImg.label}
+                                type="button"
+                                onClick={() => setInspectRider(rider)}
+                                className="group text-left rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
+                              >
+                                <div className="aspect-[16/10] relative overflow-hidden">
                                   <img
                                     src={docImg.url}
                                     alt={`${rider.fullName} ${docImg.label}`}
                                     className="w-full h-full object-cover group-hover:scale-105 transition"
                                   />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-400">
-                                    Missing
-                                  </div>
-                                )}
-                              </div>
-                              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 truncate">
-                                {docImg.label}
-                              </div>
-                            </button>
-                          ))}
-                        </div>
+                                </div>
+                                <div className="px-2 py-1 text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 truncate">
+                                  {docImg.label}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
+              </div>
             </div>
+          )}
+
+          {tab === 'live_chat' && (
+            <AdminLiveChatPanel
+              adminUid={userUid}
+              adminEmail={userEmail}
+              onShowToast={onShowToast}
+            />
           )}
 
           {/* ADMINS TAB */}

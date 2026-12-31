@@ -4,6 +4,7 @@ import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
+import { isPresenceOnline, UserPresenceRecord } from '../hooks/useUserPresence';
 import {
   collection,
   doc,
@@ -81,8 +82,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [chatError, setChatError] = useState<string | null>(null);
   const [searchChatQuery, setSearchChatQuery] = useState('');
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [adminOnlineCount, setAdminOnlineCount] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Real-time check if any Admin is online right now
+  useEffect(() => {
+    const q = query(
+      collection(db, 'presence'),
+      where('isAdmin', '==', true),
+      limit(20)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        let count = 0;
+        snap.forEach((d) => {
+          const data = d.data() as Partial<UserPresenceRecord>;
+          if (isPresenceOnline(data)) count += 1;
+        });
+        setAdminOnlineCount(count);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, []);
+
+  const isAdminOnline = adminOnlineCount > 0;
   const currentUserName = userEmail ? userEmail.split('@')[0] : 'Customer';
 
   const filteredThreads = useMemo(() => {
@@ -403,8 +428,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onClick={handleOpenSupportChat}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-bold transition shrink-0 cursor-pointer"
         >
+          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+            {isAdminOnline && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00B53F] opacity-75" />
+            )}
+            <span
+              className={`relative inline-flex rounded-full h-2 w-2 ${
+                isAdminOnline ? 'bg-[#00B53F]' : 'bg-zinc-400'
+              }`}
+            />
+          </span>
           <Headphones className="w-3.5 h-3.5" />
-          <span>Support</span>
+          <span>{isAdminOnline ? 'Admin Online' : 'Support'}</span>
         </button>
       </div>
 
@@ -557,7 +592,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       </h4>
                       <p className="text-[11px] text-[#00B53F] font-semibold truncate flex items-center gap-1.5">
                         {isSupportChat ? (
-                          <span>Help & Safety Desk (+256 747 943247)</span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                isAdminOnline ? 'bg-[#00B53F] animate-pulse' : 'bg-zinc-400'
+                              }`}
+                            />
+                            <span
+                              className={
+                                isAdminOnline
+                                  ? 'text-[#00B53F]'
+                                  : 'text-zinc-500 dark:text-zinc-400 font-normal'
+                              }
+                            >
+                              {isAdminOnline
+                                ? 'Admin Online · Live replies'
+                                : 'Admin Away · Leave a message'}
+                            </span>
+                          </span>
                         ) : isSellerInThread ? (
                           <span>Buyer: {activeThread?.buyerName || 'Customer'}</span>
                         ) : (

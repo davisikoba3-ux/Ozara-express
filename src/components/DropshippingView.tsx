@@ -2,13 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   ShieldCheck,
-  Upload,
   CheckCircle2,
   TrendingUp,
   Package,
   Lock,
-  FileText,
-  Clock,
   X,
   Search,
   Copy,
@@ -36,7 +33,6 @@ import {
 } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
 import { formatUGX } from '../utils/format';
-import { analyzeAndCompressKycPhoto, KycPhotoResult } from '../utils/imageQuality';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatDeliveryStatusLabel } from '../utils/kampalaDelivery';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -85,10 +81,6 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
 }) => {
   const [application, setApplication] = useState<DropshippingApplication | null>(null);
   const [appLoading, setAppLoading] = useState<boolean>(true);
-  const [ninNumber, setNinNumber] = useState<string>('');
-  const [idImage, setIdImage] = useState<string | null>(null);
-  const [idQuality, setIdQuality] = useState<KycPhotoResult | null>(null);
-  const [checkingPhoto, setCheckingPhoto] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string>('');
 
@@ -133,12 +125,9 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             userName: data.userName || profilePrefs.displayName || 'Agent',
             ninNumber: data.ninNumber || '',
             idImageUrl: data.idImageUrl || '',
-            status: data.status || 'pending',
+            status: data.status || 'approved',
             createdAt: data.createdAt || Date.now(),
           });
-          if (data.ninNumber && !ninNumber) {
-            setNinNumber(String(data.ninNumber));
-          }
         } else {
           setApplication(null);
         }
@@ -208,63 +197,27 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
     };
   }, [userUid, isApproved]);
 
-  const handleIdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSubmitError('');
-    setCheckingPhoto(true);
-    try {
-      const result = await analyzeAndCompressKycPhoto(file, 'id');
-      if (result.ok) {
-        setIdQuality(result);
-        setIdImage(result.dataUrl);
-        onShowToast('ID photo passed sharpness check.');
-      } else {
-        setIdQuality(null);
-        setIdImage(null);
-        setSubmitError(result.error || 'Photo is blurry or dark. Retake in bright light.');
-      }
-    } catch {
-      setIdImage(null);
-      setSubmitError('Could not process that image. Please try another photo.');
-    } finally {
-      setCheckingPhoto(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleVerifySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!userUid) return;
-    setSubmitError('');
-
-    const cleanNin = ninNumber.trim().toUpperCase();
-    if (cleanNin.length < 6) {
-      setSubmitError('Enter a valid National ID Number (NIN).');
+  const handleActivateInstant = async () => {
+    if (!userUid) {
+      onOpenAuth();
       return;
     }
-    if (!idImage) {
-      setSubmitError('Upload a clear, unblurred photo of your National ID.');
-      return;
-    }
-
+    setSubmitError('');
     setIsSubmitting(true);
     const payload = {
       userEmail: (userEmail || 'user@ozara.express').slice(0, 150),
       userName: (profilePrefs.displayName || userEmail?.split('@')[0] || 'Agent').slice(0, 100),
-      ninNumber: cleanNin.slice(0, 40),
-      idImageUrl: idImage,
-      status: 'pending' as const,
-      createdAt: Date.now(),
+      status: 'approved' as const,
+      createdAt: application?.createdAt || Date.now(),
     };
 
     try {
-      await setDoc(doc(db, 'dropshippingApplications', userUid), payload);
-      setApplication({ id: userUid, ...payload });
-      onShowToast('Application submitted for admin verification.');
+      await setDoc(doc(db, 'dropshippingApplications', userUid), payload, { merge: true });
+      setApplication({ id: userUid, ...payload, ninNumber: '', idImageUrl: '' });
+      onShowToast('Reseller account activated! Start sharing links right away.');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `dropshippingApplications/${userUid}`);
-      setSubmitError('Submission failed. Check your connection and try again.');
+      setSubmitError('Could not activate right now. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -530,8 +483,8 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
                 {
                   icon: <ShieldCheck className="w-4 h-4 text-[#00B53F] ozara-icon-breathe" />,
                   step: '01',
-                  title: 'Verify Your ID',
-                  desc: 'Submit your NIN and a crisp, unblurred ID photo for fast admin review.',
+                  title: 'Activate in 1 Click',
+                  desc: 'No ID uploads or waiting — unlock your reseller dashboard immediately.',
                 },
                 {
                   icon: <SlidersHorizontal className="w-4 h-4 text-amber-500 ozara-icon-tilt" />,
@@ -579,140 +532,47 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             <div key={i} className="h-24 rounded-2xl ozara-shimmer" />
           ))}
         </div>
-      ) : status === 'none' || status === 'rejected' ? (
-        /* State 2: KYC Application / Re-apply */
-        <div className="max-w-2xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center mx-auto">
-              <ShieldCheck className="w-6 h-6 ozara-icon-breathe" />
-            </div>
+      ) : status !== 'approved' ? (
+        /* Instant 1-Click Activation — Zero ID Verification */
+        <div className="max-w-xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center mx-auto">
+            <Sparkles className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
             <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white">
-              {status === 'rejected'
-                ? 'Application Declined — Resubmit Clear ID'
-                : 'Agent Identity Verification'}
+              Start Reselling in One Click
             </h2>
             <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Upload a sharp, readable National ID photo and enter your NIN. Blurry or dark photos are automatically blocked before upload.
+              No ID photo or waiting required. Activate your free reseller account instantly to pick products, set your profit margin, and share links.
             </p>
           </div>
 
-          {status === 'rejected' && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>Your previous application was declined. Please upload a brighter, sharper photo of your National ID and double-check your NIN.</span>
-            </div>
-          )}
-
           {submitError && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 text-left">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{submitError}</span>
             </div>
           )}
 
-          <form onSubmit={handleVerifySubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                National ID Number (NIN) *
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={40}
-                placeholder="e.g. CM90123456ABCD"
-                value={ninNumber}
-                onChange={(e) => setNinNumber(e.target.value.toUpperCase())}
-                className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-mono text-zinc-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                National ID Front Photo (Sharp &amp; Well-Lit) *
-              </label>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                {idImage ? (
-                  <div className="w-full sm:w-32 h-24 rounded-xl overflow-hidden border border-[#00B53F]/60 shrink-0 bg-zinc-100 dark:bg-zinc-800">
-                    <img src={idImage} alt="National ID preview" className="w-full h-full object-cover" />
-                  </div>
-                ) : (
-                  <div className="w-full sm:w-32 h-24 rounded-xl bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center text-zinc-400 shrink-0 border border-dashed border-zinc-300 dark:border-zinc-700 gap-1">
-                    <FileText className="w-5 h-5" />
-                    <span className="text-[10px]">No photo</span>
-                  </div>
-                )}
-
-                <label className="flex-1 min-h-[96px] border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 py-3 flex flex-col items-center justify-center cursor-pointer bg-zinc-50/70 dark:bg-zinc-950/60 transition text-center gap-1">
-                  <Upload className={`w-4 h-4 text-[#00B53F] ${checkingPhoto ? 'animate-bounce' : 'ozara-icon-lift'}`} />
-                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                    {checkingPhoto
-                      ? 'Checking sharpness & lighting...'
-                      : idImage
-                      ? 'Replace ID Photo'
-                      : 'Upload National ID Photo'}
-                  </span>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Auto-checked for blur &amp; compressed for fast review
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleIdUpload}
-                    disabled={checkingPhoto}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              {idQuality && (
-                <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#00B53F]">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>
-                    Verified sharp ({Math.round(idQuality.sharpnessScore)} score · {idQuality.sizeKb} KB)
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting || checkingPhoto || !idImage}
-              className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl font-bold text-sm transition disabled:opacity-50 cursor-pointer"
-            >
-              {isSubmitting ? 'Submitting to Admin...' : 'Submit for Admin Approval'}
-            </button>
-          </form>
-        </div>
-      ) : status === 'pending' ? (
-        /* State 3: Pending Review */
-        <div className="max-w-xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-            <Clock className="w-7 h-7 ozara-icon-tilt" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-              Verification Under Review
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Your NIN (<span className="font-mono font-semibold text-zinc-800 dark:text-zinc-200">{application?.ninNumber}</span>) and ID photo are queued for admin approval. This dashboard unlocks automatically once approved.
-            </p>
-          </div>
-          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-            Status: Pending Review · Submitted {application?.createdAt ? new Date(application.createdAt).toLocaleDateString() : 'Today'}
-          </p>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={handleActivateInstant}
+            className="w-full sm:w-auto px-8 bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl font-bold text-sm transition disabled:opacity-50 cursor-pointer"
+          >
+            {isSubmitting ? 'Activating...' : 'Activate Reseller Account — Free'}
+          </button>
         </div>
       ) : (
-        /* State 4: Approved Real-Logic Dropshipping Studio */
+        /* Approved Real-Logic Dropshipping Studio */
         <div className="space-y-6">
-          {/* Verified Identity Strip (clean, unboxed metadata) */}
+          {/* Active Agent Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
             <div className="inline-flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#00B53F] shrink-0" />
-              <span className="font-semibold text-zinc-900 dark:text-white">Verified Agent</span>
+              <span className="font-semibold text-zinc-900 dark:text-white">Active Reseller</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono">{application?.ninNumber}</span>
-              <span aria-hidden="true">·</span>
-              <span>Live Firestore tracking</span>
+              <span>Live link &amp; order tracking</span>
             </div>
             <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
               Avg. margin: <strong className="text-[#00B53F]">{formatUGX(stats.avgMargin)}</strong>

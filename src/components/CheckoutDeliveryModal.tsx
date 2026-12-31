@@ -11,7 +11,7 @@ import {
   Plane,
   Zap,
 } from 'lucide-react';
-import { DeliveryOrder, DropshipCampaign, Listing, UserProfilePrefs } from '../types';
+import { DeliveryOrder, DropshipCampaign, Listing, RiderBeacon, RiderVehicleType, UserProfilePrefs } from '../types';
 import { CurrencyCode, formatPrice, getShippingInfo } from '../utils/shipping';
 import {
   BASE_DELIVERY_FEE_UGX,
@@ -21,7 +21,7 @@ import {
   resolveKampalaAreaCoords,
 } from '../utils/kampalaDelivery';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { doc, increment, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, increment, limit, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { DeliveryMap } from './DeliveryMap';
 
 interface CheckoutDeliveryModalProps {
@@ -60,7 +60,39 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [liveOrder, setLiveOrder] = useState<DeliveryOrder | null>(null);
+  const [liveBeacons, setLiveBeacons] = useState<RiderBeacon[]>([]);
   const [expandMap, setExpandMap] = useState(false);
+
+  // Live online riders displayed on checkout map
+  useEffect(() => {
+    const q = query(
+      collection(db, 'rider_beacons'),
+      where('isOnline', '==', true),
+      limit(100)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: RiderBeacon[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            riderId: String(data.riderId || d.id),
+            name: String(data.name || 'Rider'),
+            vehicleType: (data.vehicleType as RiderVehicleType) || 'Boda Boda',
+            plateNumber: typeof data.plateNumber === 'string' ? data.plateNumber : undefined,
+            lat: Number(data.lat) || 0.3136,
+            lng: Number(data.lng) || 32.5811,
+            isOnline: Boolean(data.isOnline),
+            updatedAt: Number(data.updatedAt) || Date.now(),
+          };
+        });
+        setLiveBeacons(list);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, []);
 
   // For local items pickup is the seller's neighborhood; for international items last-mile starts at Kampala Cargo Hub.
   const pickupArea = shipping.isLocal
@@ -308,6 +340,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
                 riderLabel={liveOrder.riderName}
                 trackingCollection="orders"
                 trackingDocId={createdOrderId || liveOrder.id}
+                liveBeacons={liveBeacons}
                 enable3DToggle={true}
                 heightClassName={expandMap ? 'h-dvh w-screen' : 'h-64'}
                 rounded={!expandMap}
@@ -503,6 +536,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
                     onDragDropoffLocation={(coords) => {
                       setPinnedCoords(coords);
                     }}
+                    liveBeacons={liveBeacons}
                     heightClassName="h-44"
                   />
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">

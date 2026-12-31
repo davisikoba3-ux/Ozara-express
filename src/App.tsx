@@ -53,6 +53,7 @@ import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { ShelfSproutView } from './components/ShelfSproutView';
 import { CountryCurrencyBar } from './components/CountryCurrencyBar';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
+import { useUserPresence } from './hooks/useUserPresence';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -281,6 +282,16 @@ export default function App() {
   const [profilePrefs, setProfilePrefs] = useState<UserProfilePrefs>(() =>
     createCleanProfilePrefs()
   );
+
+  // Real-time online presence for Live Admin Chat & "Admin Online" indicator
+  useUserPresence({
+    userUid,
+    displayName:
+      profilePrefs.displayName ||
+      (userEmail ? userEmail.split('@')[0] : 'Ozara Member'),
+    isAdmin,
+    isRider: Boolean(globalRiderTracking.rider),
+  });
 
   // Account-scoped Saved / Bookmarked IDs
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -2266,6 +2277,7 @@ export default function App() {
         {activePage === 'admin' ? (
           <AdminView
             isAdmin={isAdmin}
+            userUid={userUid}
             userEmail={userEmail}
             allListings={listings}
             suspendedSellers={suspendedSellers}

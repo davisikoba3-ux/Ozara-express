@@ -160,7 +160,7 @@
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
         "createdAt": { "type": "number" }
       },
-      "required": ["userEmail", "userName", "ninNumber", "status", "createdAt"]
+      "required": ["userEmail", "userName", "status", "createdAt"]
     },
     "DropshipCampaign": {
       "title": "DropshipCampaign",
@@ -215,7 +215,7 @@
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["userId", "fullName", "phoneNumber", "secondaryPhone", "ninNumber", "vehicleType", "plateNumber", "idFrontUrl", "idBackUrl", "passportPhotoUrl", "verificationStatus", "isAvailable", "completedDeliveries", "totalEarned", "createdAt", "updatedAt"]
+      "required": ["userId", "fullName", "phoneNumber", "vehicleType", "plateNumber", "verificationStatus", "isAvailable", "completedDeliveries", "totalEarned", "createdAt", "updatedAt"]
     },
     "Order": {
       "title": "Order",
@@ -473,6 +473,21 @@
         "createdAt": { "type": "number" }
       },
       "required": ["userId", "title", "body", "type", "read", "createdAt"]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Public online presence status for live admin chat and support availability (no email PII stored)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "isAdmin": { "type": "boolean" },
+        "isRider": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "displayName", "isAdmin", "isRider", "isOnline", "lastSeenAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -575,6 +590,10 @@
     "/notifications/{notifId}": {
       "schema": "AppNotification",
       "description": "User notification inbox synced with FCM push events"
+    },
+    "/presence/{userId}": {
+      "schema": "UserPresence",
+      "description": "Live online status for users, riders, and admins"
     }
   }
 }

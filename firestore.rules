@@ -209,8 +209,16 @@ service cloud.firestore {
       allow create: if request.auth != null
                     && isValidId(chatId)
                     && isValidChat(request.resource.data)
-                    && request.resource.data.buyerId == request.auth.uid
-                    && request.auth.uid in request.resource.data.participantIds;
+                    && (
+                      (
+                        request.resource.data.buyerId == request.auth.uid
+                        && request.auth.uid in request.resource.data.participantIds
+                      )
+                      || (
+                        isAdmin()
+                        && request.resource.data.listingId == 'support'
+                      )
+                    );
       allow update: if request.auth != null
                     && isValidId(chatId)
                     && (request.auth.uid in resource.data.participantIds || isAdmin())
@@ -288,29 +296,29 @@ service cloud.firestore {
     }
 
     function isValidDropshipApp(data) {
-      return data.keys().hasAll(['userEmail', 'userName', 'ninNumber', 'status', 'createdAt'])
+      return data.keys().hasAll(['userEmail', 'userName', 'status', 'createdAt'])
         && data.keys().hasOnly(['userEmail', 'userName', 'ninNumber', 'idImageUrl', 'status', 'createdAt'])
         && data.userEmail is string && data.userEmail.size() <= 150
         && data.userName is string && data.userName.size() <= 100
-        && data.ninNumber is string && data.ninNumber.size() >= 4 && data.ninNumber.size() <= 40
+        && (!('ninNumber' in data) || (data.ninNumber is string && data.ninNumber.size() <= 40))
         && (!('idImageUrl' in data) || (data.idImageUrl is string && data.idImageUrl.size() <= 900000))
         && data.status in ['pending', 'approved', 'rejected']
         && data.createdAt is number;
     }
 
     function isValidRider(data) {
-      return data.keys().hasAll(['userId', 'fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'isAvailable', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['userId', 'fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'verificationStatus', 'isAvailable', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'rejectionReason', 'reviewedBy', 'reviewedAt', 'isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
         && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
         && data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 40
-        && data.secondaryPhone is string && data.secondaryPhone.size() >= 6 && data.secondaryPhone.size() <= 40
-        && data.ninNumber is string && data.ninNumber.size() >= 4 && data.ninNumber.size() <= 40
+        && (!('secondaryPhone' in data) || (data.secondaryPhone is string && data.secondaryPhone.size() <= 40))
+        && (!('ninNumber' in data) || (data.ninNumber is string && data.ninNumber.size() <= 40))
         && data.vehicleType in ['Boda Boda', 'Car', 'Bicycle', 'Van']
         && data.plateNumber is string && data.plateNumber.size() <= 30
-        && data.idFrontUrl is string && data.idFrontUrl.size() >= 50 && data.idFrontUrl.size() <= 250000
-        && data.idBackUrl is string && data.idBackUrl.size() >= 50 && data.idBackUrl.size() <= 250000
-        && data.passportPhotoUrl is string && data.passportPhotoUrl.size() >= 50 && data.passportPhotoUrl.size() <= 250000
+        && (!('idFrontUrl' in data) || (data.idFrontUrl is string && data.idFrontUrl.size() <= 250000))
+        && (!('idBackUrl' in data) || (data.idBackUrl is string && data.idBackUrl.size() <= 250000))
+        && (!('passportPhotoUrl' in data) || (data.passportPhotoUrl is string && data.passportPhotoUrl.size() <= 250000))
         && data.verificationStatus in ['pending', 'approved', 'rejected']
         && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 150))
@@ -397,7 +405,7 @@ service cloud.firestore {
                     && isValidId(userId)
                     && request.auth.uid == userId
                     && isValidDropshipApp(request.resource.data)
-                    && request.resource.data.status == 'pending';
+                    && request.resource.data.status in ['pending', 'approved'];
       allow update: if isValidId(userId)
                     && isValidDropshipApp(request.resource.data)
                     && (
@@ -405,8 +413,8 @@ service cloud.firestore {
                       || (
                         request.auth != null
                         && request.auth.uid == userId
-                        && resource.data.status == 'rejected'
-                        && request.resource.data.status == 'pending'
+                        && resource.data.status != 'rejected'
+                        && request.resource.data.status == 'approved'
                       )
                     );
       allow delete: if isAdmin() && isValidId(userId);
@@ -467,8 +475,8 @@ service cloud.firestore {
                     && request.auth.uid == riderId
                     && isValidRider(request.resource.data)
                     && request.resource.data.userId == request.auth.uid
-                    && request.resource.data.verificationStatus == 'pending'
-                    && request.resource.data.isAvailable == false
+                    && request.resource.data.verificationStatus in ['pending', 'approved']
+                    && request.resource.data.isAvailable is bool
                     && request.resource.data.completedDeliveries == 0
                     && request.resource.data.totalEarned == 0;
       allow update: if request.auth != null
@@ -482,15 +490,10 @@ service cloud.firestore {
                         && request.resource.data.createdAt == resource.data.createdAt
                         && (
                           (
-                            request.resource.data.verificationStatus == 'pending'
-                            && request.resource.data.isAvailable == false
+                            resource.data.verificationStatus != 'rejected'
+                            && request.resource.data.verificationStatus == 'approved'
                             && (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == '')
                             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'rejectionReason', 'isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'updatedAt'])
-                          )
-                          || (
-                            resource.data.verificationStatus == 'approved'
-                            && request.resource.data.verificationStatus == 'approved'
-                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'updatedAt'])
                           )
                           || (
                             resource.data.verificationStatus == 'approved'
@@ -1236,6 +1239,30 @@ service cloud.firestore {
                     && request.resource.data.buyerId == request.auth.uid
                     && request.resource.data.status == 'pending';
       allow update, delete: if isAdmin() && isValidId(orderId);
+    }
+
+    function isValidPresence(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'isAdmin', 'isRider', 'isOnline', 'lastSeenAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'isAdmin', 'isRider', 'isOnline', 'lastSeenAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.isAdmin is bool
+        && data.isRider is bool
+        && data.isOnline is bool
+        && data.lastSeenAt is number
+        && data.updatedAt is number;
+    }
+
+    match /presence/{userId} {
+      allow list, get: if true;
+      allow create, update: if request.auth != null
+                            && isValidId(userId)
+                            && request.auth.uid == userId
+                            && isValidPresence(request.resource.data, userId)
+                            && (!request.resource.data.isAdmin || isAdmin());
+      allow delete: if request.auth != null
+                    && isValidId(userId)
+                    && (request.auth.uid == userId || isAdmin());
     }
   }
 }

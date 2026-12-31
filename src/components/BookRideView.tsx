@@ -119,7 +119,7 @@ export const BookRideView: React.FC<BookRideViewProps> = ({
     const q = query(
       collection(db, 'rider_beacons'),
       where('isOnline', '==', true),
-      limit(50)
+      limit(100)
     );
     const unsub = onSnapshot(
       q,
