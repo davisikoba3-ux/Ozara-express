@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { OzaraLogo } from './OzaraLogo';
 
 interface OzaraLoaderProps {
   /** 'splash' = full-screen launch overlay; 'section' = centered orbital wordmark; 'inline' = compact spinner ring */
@@ -209,9 +210,9 @@ export const OzaraLoader: React.FC<OzaraLoaderProps> = ({
       >
         <OzaraOrbitalSpinner size="lg" />
 
-        <div className="flex flex-col items-center gap-3">
-          <OzaraWordmark className="text-2xl sm:text-3xl" animated={true} />
-          <div className="w-32 h-[3px] rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden relative">
+        <div className="flex flex-col items-center gap-3.5">
+          <OzaraLogo className="h-9 sm:h-11" />
+          <div className="w-36 h-[3px] rounded-full bg-zinc-200/80 dark:bg-zinc-800 overflow-hidden relative">
             <div className="h-full w-1/2 rounded-full bg-[#00B53F] ozara-bar-sweep" />
           </div>
         </div>
@@ -226,7 +227,7 @@ export const OzaraLoader: React.FC<OzaraLoaderProps> = ({
       className={`py-12 px-4 flex flex-col items-center justify-center gap-3 ${className}`}
     >
       <OzaraOrbitalSpinner size={size === 'sm' ? 'sm' : size === 'lg' ? 'lg' : 'md'} />
-      {showWordmark && <OzaraWordmark className="text-sm sm:text-base" animated={true} />}
+      {showWordmark && <OzaraLogo className="h-5 sm:h-6" />}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { OzaraLogo } from './OzaraLogo';
 import { ArrowLeft, Mail, Lock, Phone, User, ShieldCheck } from 'lucide-react';
 import { auth, db, googleProvider } from '../firebase';
 import {
@@ -341,6 +342,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
       <div className="bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-2xs border border-gray-200 dark:border-gray-800 p-6">
         <div className="mb-5">
+          <div className="mb-3">
+            <OzaraLogo className="h-7 sm:h-8" />
+          </div>
           <h1 className="text-lg font-bold text-gray-900 dark:text-white">
             {isSignUp ? 'Create Ozara Express Account' : 'Sign In to Ozara Express'}
           </h1>

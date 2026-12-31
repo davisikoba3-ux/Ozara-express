@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
+import { OzaraLogo } from './OzaraLogo';
 
 interface HeaderProps {
   searchQuery: string;
@@ -55,13 +56,14 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
-        {/* Zone 1: Clean Single-Line Wordmark */}
+        {/* Zone 1: Official Ozara Express Logo */}
         <button
           type="button"
           onClick={() => onNavigatePage('home')}
-          className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B53F] rounded-md"
+          aria-label="Ozara Express home"
+          className="inline-flex items-center shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B53F] rounded-lg"
         >
-          Ozara <span className="text-[#00B53F]">Express</span>
+          <OzaraLogo className="h-6 sm:h-7" />
         </button>
 
         {/* Unified 2027 Command Search + Location Omnibar (Desktop & Tablet) */}
