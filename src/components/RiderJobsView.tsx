@@ -879,7 +879,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-zinc-950 dark:text-white leading-tight">
-                {userUid ? 'Verify KYC to Take Jobs' : 'Ozara Live Rider Map'}
+                {userUid ? 'Verify Account to Take Jobs' : 'Ozara Live Rider Map'}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 ID Front/Back, Passport &amp; 2 phones required for rider approval
@@ -892,7 +892,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             onClick={userUid ? onOpenSignup : onOpenAuth}
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
-            {userUid ? 'Complete Rider KYC Registration' : 'Sign in to Start Riding'}
+            {userUid ? 'Complete Rider Verification' : 'Sign in to Start Riding'}
           </button>
         </div>
       )}
@@ -935,8 +935,8 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
             {rider.verificationStatus === 'rejected'
-              ? 'Update Photos & Resubmit KYC'
-              : 'View My KYC Status'}
+              ? 'Update Photos & Resubmit'
+              : 'View Verification Status'}
           </button>
         </div>
       )}

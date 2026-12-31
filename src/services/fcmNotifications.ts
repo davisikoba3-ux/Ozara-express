@@ -31,7 +31,7 @@ function makeTokenDocId(userId: string, token: string): string {
 
 function getDeviceLabel(): string {
   if (Capacitor.isNativePlatform()) {
-    return `Ozara Android APK (${Capacitor.getPlatform()})`;
+    return 'Ozara Android App';
   }
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   if (/Android/i.test(ua)) return 'Android Browser';
@@ -87,7 +87,7 @@ export async function enableFcmPushNotifications(
           ok: false,
           platform: 'android',
           reason: 'denied',
-          message: 'Notification permission denied. Enable it in Android Settings → Apps → Ozara Express.',
+          message: 'Please allow notifications in your phone Settings for Ozara Express.',
         };
       }
 
@@ -143,7 +143,7 @@ export async function enableFcmPushNotifications(
           ok: false,
           platform: 'android',
           reason: 'error',
-          message: 'Could not get Android FCM token. Make sure google-services.json is placed in android/app/.',
+          message: 'Could not turn on phone alerts right now. Please try again shortly.',
         };
       }
 
@@ -151,14 +151,14 @@ export async function enableFcmPushNotifications(
         ok: true,
         platform: 'android',
         token,
-        message: 'Outside Android push notifications (FCM) enabled!',
+        message: 'Phone alerts are now turned on!',
       };
     } catch {
       return {
         ok: false,
         platform: 'android',
         reason: 'error',
-        message: 'Failed to register Android FCM push notifications.',
+        message: 'Could not turn on phone alerts right now. Please try again.',
       };
     }
   }
@@ -169,7 +169,7 @@ export async function enableFcmPushNotifications(
       ok: false,
       platform: 'web',
       reason: 'unsupported',
-      message: 'This browser does not support push notifications. Install the Android APK for native FCM alerts.',
+      message: 'Alerts are not supported on this browser. Try opening Ozara Express in Chrome.',
     };
   }
 
@@ -179,7 +179,7 @@ export async function enableFcmPushNotifications(
       ok: false,
       platform: 'web',
       reason: 'denied',
-      message: 'Notifications blocked by browser. Allow notifications in site settings.',
+      message: 'Please allow notifications in your browser settings to get alerts.',
     };
   }
 
@@ -189,7 +189,7 @@ export async function enableFcmPushNotifications(
       ok: false,
       platform: 'web',
       reason: 'unsupported',
-      message: 'Background FCM is not supported in this browser view. Use Chrome or the Android APK.',
+      message: 'Phone alerts are not available in this view. Try opening in Chrome.',
     };
   }
 
@@ -199,8 +199,7 @@ export async function enableFcmPushNotifications(
       ok: false,
       platform: 'web',
       reason: 'missing_vapid',
-      message:
-        'Browser notification permission granted. Add VITE_FIREBASE_VAPID_KEY from Firebase Console for background Web FCM, or build the Android APK with google-services.json.',
+      message: 'Notifications are allowed! You will see new updates inside Ozara Express right away.',
     };
   }
 
@@ -217,7 +216,7 @@ export async function enableFcmPushNotifications(
         ok: false,
         platform: 'web',
         reason: 'error',
-        message: 'No FCM token returned. Verify your VITE_FIREBASE_VAPID_KEY in Firebase Console.',
+        message: 'Could not turn on alerts right now. Please try again in a moment.',
       };
     }
 
@@ -234,14 +233,14 @@ export async function enableFcmPushNotifications(
       ok: true,
       platform: 'web',
       token,
-      message: 'Real outside FCM notifications enabled on this device!',
+      message: 'Phone alerts are now turned on for this device!',
     };
   } catch {
     return {
       ok: false,
       platform: 'web',
       reason: 'error',
-      message: 'Could not complete FCM setup. Check your VAPID key and HTTPS connection.',
+      message: 'Could not turn on alerts right now. Please try again.',
     };
   }
 }

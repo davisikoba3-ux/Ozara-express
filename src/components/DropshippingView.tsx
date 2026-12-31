@@ -37,6 +37,7 @@ import {
 import { CATEGORY_LIST } from '../data/categories';
 import { formatUGX } from '../utils/format';
 import { analyzeAndCompressKycPhoto, KycPhotoResult } from '../utils/imageQuality';
+import { ConfirmDialog } from './ConfirmDialog';
 import { formatDeliveryStatusLabel } from '../utils/kampalaDelivery';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
@@ -109,6 +110,7 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
   const [resellPrice, setResellPrice] = useState<string>('');
   const [savingCampaign, setSavingCampaign] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteCamp, setConfirmDeleteCamp] = useState<DropshipCampaign | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Live subscription to user's dropshipping application
@@ -381,10 +383,17 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
     }
   };
 
-  const handleDeleteCampaign = async (camp: DropshipCampaign) => {
+  const handleDeleteCampaign = (camp: DropshipCampaign) => {
+    setConfirmDeleteCamp(camp);
+  };
+
+  const handleConfirmDeleteCampaign = async () => {
+    const camp = confirmDeleteCamp;
+    if (!camp) return;
     setDeletingId(camp.id);
     try {
       await deleteDoc(doc(db, 'dropship_campaigns', camp.id));
+      setConfirmDeleteCamp(null);
       onShowToast('Campaign removed.');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `dropship_campaigns/${camp.id}`);
@@ -1274,6 +1283,22 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCamp)}
+        title="Remove this resell link?"
+        description="Customers will no longer be able to order through this link. Past order records stay safe."
+        itemLabel={confirmDeleteCamp?.listingTitle}
+        confirmText="Remove Link"
+        cancelText="Keep Link"
+        variant="danger"
+        icon="trash"
+        loading={Boolean(confirmDeleteCamp && deletingId === confirmDeleteCamp.id)}
+        onCancel={() => {
+          if (!deletingId) setConfirmDeleteCamp(null);
+        }}
+        onConfirm={handleConfirmDeleteCampaign}
+      />
     </div>
   );
 };

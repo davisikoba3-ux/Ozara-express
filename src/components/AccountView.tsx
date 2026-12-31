@@ -66,6 +66,9 @@ import {
   enableFcmPushNotifications,
   isNativeAndroidApk,
 } from '../services/fcmNotifications';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { ConfirmDialog } from './ConfirmDialog';
+import { PopupTone } from './NotificationPopup';
 import { SmartImage } from './SmartImage';
 import { OzaraLoader } from './OzaraLoader';
 
@@ -97,6 +100,7 @@ interface AccountViewProps {
   hasMyShop?: boolean;
   coinsBalance?: number;
   onOpenCoins?: () => void;
+  onShowToast?: (msg: string, opts?: { title?: string; tone?: PopupTone }) => void;
 }
 
 type ListingFilter = 'all' | 'live' | 'pending' | 'suspended';
@@ -164,6 +168,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   hasMyShop = false,
   coinsBalance = 0,
   onOpenCoins,
+  onShowToast,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [showAdsSection, setShowAdsSection] = useState(false);
@@ -177,7 +182,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [fcmStatus, setFcmStatus] = useState<'idle' | 'loading' | 'active' | 'notice' | 'error'>('idle');
   const [fcmMessage, setFcmMessage] = useState<string>('');
-  const [fcmTokenPreview, setFcmTokenPreview] = useState<string | null>(null);
+  const { isInstallable, isIOS, install: triggerInstall } = usePWAInstall();
 
   // DP (Display Picture) changer modal state
   const [showDpModal, setShowDpModal] = useState(false);
@@ -191,20 +196,31 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showPerformanceModal, setShowPerformanceModal] = useState(false);
   const [showPayInvoiceModal, setShowPayInvoiceModal] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [confirmInvoicePaid, setConfirmInvoicePaid] = useState(false);
 
-  // Invoice form state
-  const [invClientName, setInvClientName] = useState('');
-  const [invItem, setInvItem] = useState('');
-  const [invAmount, setInvAmount] = useState('');
-  const [invDueDate, setInvDueDate] = useState('');
-  const [createdInvoice, setCreatedInvoice] = useState<{
+  // Invoice form & real local saved ledger
+  interface SavedInvoice {
     id: string;
     client: string;
     item: string;
     amount: number;
     due: string;
-  } | null>(null);
+    paid?: boolean;
+    createdAt: number;
+  }
+  const [savedInvoices, setSavedInvoices] = useState<SavedInvoice[]>(() => {
+    try {
+      const raw = localStorage.getItem('ozara_invoices_v1');
+      return raw ? (JSON.parse(raw) as SavedInvoice[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [invClientName, setInvClientName] = useState('');
+  const [invItem, setInvItem] = useState('');
+  const [invAmount, setInvAmount] = useState('');
+  const [invDueDate, setInvDueDate] = useState('');
+  const [createdInvoice, setCreatedInvoice] = useState<SavedInvoice | null>(null);
 
   // Receipt form state
   const [recClientName, setRecClientName] = useState('');
@@ -220,9 +236,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
     date: string;
   } | null>(null);
 
-  // Pay invoice lookup state
+  // Pay invoice real lookup state
   const [payInvQuery, setPayInvQuery] = useState('');
-  const [payStatus, setPayStatus] = useState<string | null>(null);
+  const [payStatus, setPayStatus] = useState<'idle' | 'found' | 'not_found'>('idle');
+  const [foundInvoice, setFoundInvoice] = useState<SavedInvoice | null>(null);
 
   // Profile Edit fields
   const [draftName, setDraftName] = useState(profilePrefs.displayName);
@@ -270,11 +287,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
     return () => unsub();
   }, [userUid]);
 
-  // Check if user already has a saved FCM token
+  // Check if user already has phone alerts enabled
   React.useEffect(() => {
     if (!userUid) {
       setFcmStatus('idle');
-      setFcmTokenPreview(null);
       return;
     }
     const q = query(
@@ -287,9 +303,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
       (snap) => {
         if (!snap.empty) {
           const first = snap.docs[0].data();
-          if (first.enabled && typeof first.token === 'string') {
+          if (first.enabled) {
             setFcmStatus('active');
-            setFcmTokenPreview(`${first.token.slice(0, 12)}...${first.token.slice(-6)}`);
           }
         }
       },
@@ -316,9 +331,6 @@ export const AccountView: React.FC<AccountViewProps> = ({
     if (res.ok) {
       setFcmStatus('active');
       setFcmMessage(res.message);
-      if (res.token) {
-        setFcmTokenPreview(`${res.token.slice(0, 12)}...${res.token.slice(-6)}`);
-      }
       showToast(res.message);
     } else if (res.reason === 'missing_vapid' || res.reason === 'unsupported') {
       setFcmStatus('notice');
@@ -392,9 +404,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
   const cities = getCitiesForCountry(draftCountry);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+  const showToast = (msg: string, opts?: { title?: string; tone?: PopupTone }) => {
+    onShowToast?.(msg, opts);
   };
 
   const resetEditDraft = () => {
@@ -456,28 +467,40 @@ export const AccountView: React.FC<AccountViewProps> = ({
     showToast(selectedDp ? 'Display picture updated!' : 'Display picture removed');
   };
 
+  const persistInvoices = (next: SavedInvoice[]) => {
+    setSavedInvoices(next);
+    try {
+      localStorage.setItem('ozara_invoices_v1', JSON.stringify(next));
+    } catch {}
+  };
+
   const handleGenerateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(invAmount.replace(/[^0-9]/g, '')) || 0;
     if (!invClientName.trim() || !invItem.trim() || amt <= 0) {
-      showToast('Please enter client, item, and valid amount');
+      showToast('Please enter client, item, and a valid amount.', { title: 'Missing Details', tone: 'error' });
       return;
     }
     const invId = `INV-${userCode}-${Math.floor(100 + Math.random() * 900)}`;
-    setCreatedInvoice({
+    const record: SavedInvoice = {
       id: invId,
       client: invClientName.trim(),
       item: invItem.trim(),
       amount: amt,
       due: invDueDate || 'Due on Receipt',
-    });
+      paid: false,
+      createdAt: Date.now(),
+    };
+    setCreatedInvoice(record);
+    persistInvoices([record, ...savedInvoices].slice(0, 50));
+    showToast(`Invoice ${invId} saved and ready to share.`, { title: 'Invoice Created', tone: 'success' });
   };
 
   const handleGenerateReceipt = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(recAmount.replace(/[^0-9]/g, '')) || 0;
     if (!recClientName.trim() || !recItem.trim() || amt <= 0) {
-      showToast('Please enter customer, item, and amount');
+      showToast('Please enter customer, item, and a valid amount.', { title: 'Missing Details', tone: 'error' });
       return;
     }
     const recId = `REC-${userCode}-${Math.floor(100 + Math.random() * 900)}`;
@@ -489,23 +512,36 @@ export const AccountView: React.FC<AccountViewProps> = ({
       method: recMethod,
       date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
     });
+    showToast(`Receipt ${recId} created.`, { title: 'Receipt Ready', tone: 'success' });
   };
 
   const handleLookupInvoice = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payInvQuery.trim()) return;
-    setPayStatus('found');
+    const code = payInvQuery.trim().toUpperCase();
+    if (!code) return;
+    const match = savedInvoices.find((inv) => inv.id.toUpperCase() === code);
+    if (match) {
+      setFoundInvoice(match);
+      setPayStatus('found');
+    } else {
+      setFoundInvoice(null);
+      setPayStatus('not_found');
+    }
+  };
+
+  const handleMarkInvoicePaid = () => {
+    if (!foundInvoice) return;
+    const next = savedInvoices.map((inv) =>
+      inv.id === foundInvoice.id ? { ...inv, paid: true } : inv
+    );
+    persistInvoices(next);
+    setFoundInvoice({ ...foundInvoice, paid: true });
+    setConfirmInvoicePaid(false);
+    showToast(`Invoice ${foundInvoice.id} marked as paid.`, { title: 'Payment Recorded', tone: 'success' });
   };
 
   return (
     <div className="max-w-lg mx-auto pb-16 animate-fade-in px-3.5 sm:px-4 pt-3 space-y-3.5">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-zinc-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg border border-zinc-700/80 backdrop-blur-md flex items-center gap-2 animate-fade-in">
-          <CheckCheck className="w-4 h-4 text-[#00B53F]" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* 1. CLEAN TOP HEADER (My Airtel style: Identity left, Action + Bell right) */}
       <header className="flex items-center justify-between gap-3 pt-1">
@@ -552,8 +588,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
           <button
             type="button"
             onClick={() => setShowApkModal(true)}
-            aria-label="Android APK & Push Setup"
-            title="Android APK"
+            aria-label="Get Ozara Express App"
+            title="Get the App"
             className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:border-[#00B53F]/60 transition cursor-pointer"
           >
             <Smartphone className="w-[18px] h-[18px] stroke-[1.9]" />
@@ -562,7 +598,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
           <button
             type="button"
             onClick={() => setShowNotificationsModal(true)}
-            aria-label="Notifications & FCM Push"
+            aria-label="Notifications"
             className="relative w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:border-[#00B53F]/60 transition cursor-pointer"
           >
             <Bell className="w-[18px] h-[18px] stroke-[1.9] ozara-icon-wave" />
@@ -642,7 +678,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
               onClick: onOpenRiderJobs,
             },
             {
-              label: 'Rider KYC',
+              label: 'Become Rider',
               icon: <ShieldCheckIcon className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100" />,
               onClick: onOpenRiderSignup,
             },
@@ -920,9 +956,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
           className="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 p-3.5 flex items-center justify-between gap-2 text-left shadow-xs transition cursor-pointer"
         >
           <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
-            FCM Push &amp; APK
+            Phone Alerts
             <span className="block text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
-              {fcmStatus === 'active' ? 'Alerts active' : 'Tap to enable'}
+              {fcmStatus === 'active' ? 'Alerts are on' : 'Tap to turn on'}
             </span>
           </span>
           <span className="w-9 h-9 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center shrink-0">
@@ -1167,7 +1203,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             >
               <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
                 <LinkIcon className="w-4 h-4 text-zinc-500" />
-                <span>Pay Invoice</span>
+                <span>Check Invoice</span>
               </span>
               <ChevronRight className="w-4 h-4 text-zinc-400" />
             </button>
@@ -1193,7 +1229,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             >
               <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
                 <Smartphone className="w-4 h-4 text-[#00B53F]" />
-                <span>Get Native Android APK</span>
+                <span>Get Ozara App</span>
               </span>
               <ChevronRight className="w-4 h-4 text-zinc-400" />
             </button>
@@ -1484,13 +1520,13 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 <p className="text-2xl font-mono font-black text-[#0F6FFF] mt-1">{chatCount}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60">
-                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Seller Rating</span>
-                <p className="text-2xl font-mono font-black text-[#F59E0B] mt-1">5.0 ★</p>
+                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Under Review</span>
+                <p className="text-2xl font-mono font-black text-[#F59E0B] mt-1">{pendingCount}</p>
               </div>
             </div>
 
             <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 text-xs">
-              💡 Tip: Post high-quality photos and offer slight price negotiation to boost inquiries by over 40%!
+              Clear photos and accurate prices help your ads sell faster.
             </div>
 
             <button
@@ -1774,7 +1810,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       )}
 
-      {/* MODAL 4: Pay Invoice */}
+      {/* MODAL 4: Find & Track Invoice (real saved invoices only) */}
       {showPayInvoiceModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up">
@@ -1784,57 +1820,93 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   <LinkIcon className="w-5 h-5 stroke-[2]" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-base text-zinc-950 dark:text-white">Pay Invoice</h3>
-                  <p className="text-xs text-zinc-500">Fast & verified checkout</p>
+                  <h3 className="font-extrabold text-base text-zinc-950 dark:text-white">Check Invoice</h3>
+                  <p className="text-xs text-zinc-500">Look up and update your saved invoices</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setShowPayInvoiceModal(false);
-                  setPayStatus(null);
+                  setPayStatus('idle');
+                  setFoundInvoice(null);
                   setPayInvQuery('');
                 }}
-                className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {payStatus === 'found' ? (
+            {payStatus === 'found' && foundInvoice ? (
               <div className="space-y-4">
                 <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2 text-xs">
-                  <span className="font-mono font-bold text-zinc-900 dark:text-white">Invoice #{payInvQuery.toUpperCase()}</span>
-                  <p className="text-zinc-600 dark:text-zinc-300">Verified Seller Invoice ready for settlement.</p>
-                  <p className="text-sm font-black text-[#00B53F]">UGX 150,000</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-zinc-900 dark:text-white">{foundInvoice.id}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        foundInvoice.paid
+                          ? 'bg-[#00B53F] text-white'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                      }`}
+                    >
+                      {foundInvoice.paid ? 'Paid' : 'Unpaid'}
+                    </span>
+                  </div>
+                  <p className="text-zinc-700 dark:text-zinc-300">
+                    Client: <strong>{foundInvoice.client}</strong>
+                  </p>
+                  <p className="text-zinc-600 dark:text-zinc-300">{foundInvoice.item}</p>
+                  <p className="text-base font-mono font-black text-[#00B53F]">
+                    {formatUGX(foundInvoice.amount)}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">Due: {foundInvoice.due}</p>
                 </div>
-                <div className="space-y-2">
+
+                {!foundInvoice.paid ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmInvoicePaid(true)}
+                    className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
+                  >
+                    Mark as Paid
+                  </button>
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      showToast('Payment initiated via MTN MoMo / Airtel Money!');
                       setShowPayInvoiceModal(false);
-                      setPayStatus(null);
+                      setPayStatus('idle');
+                      setFoundInvoice(null);
+                      setPayInvQuery('');
                     }}
-                    className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
+                    className="w-full bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
                   >
-                    Pay with Mobile Money (MTN / Airtel)
+                    Done
                   </button>
-                </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleLookupInvoice} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-500 mb-1">Invoice Number or Link</label>
+                  <label className="block text-xs font-medium text-zinc-500 mb-1">Invoice Number</label>
                   <input
                     type="text"
                     required
                     value={payInvQuery}
-                    onChange={(e) => setPayInvQuery(e.target.value)}
+                    onChange={(e) => {
+                      setPayInvQuery(e.target.value);
+                      if (payStatus !== 'idle') setPayStatus('idle');
+                    }}
                     placeholder="e.g. INV-8376-101"
                     className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono font-bold text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
                   />
                 </div>
+                {payStatus === 'not_found' && (
+                  <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl px-3 py-2">
+                    No saved invoice matches that number on this device.
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
@@ -1847,7 +1919,20 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: Notifications & Real FCM Push Setup */}
+      <ConfirmDialog
+        open={confirmInvoicePaid}
+        title="Mark invoice as paid?"
+        description="Confirm only after you have actually received payment from the customer."
+        itemLabel={foundInvoice ? `${foundInvoice.id} · ${formatUGX(foundInvoice.amount)}` : undefined}
+        confirmText="Yes, Mark Paid"
+        cancelText="Cancel"
+        variant="primary"
+        icon="check"
+        onCancel={() => setConfirmInvoicePaid(false)}
+        onConfirm={handleMarkInvoicePaid}
+      />
+
+      {/* MODAL: Notifications & Phone Alerts */}
       {showNotificationsModal && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
@@ -1864,10 +1949,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 </span>
                 <div>
                   <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
-                    Notifications &amp; Real FCM Push
+                    Notifications
                   </h3>
                   <p className="text-[11px] text-zinc-500">
-                    Outside-the-app alerts for orders, rides &amp; chats
+                    Get updates for your orders, rides &amp; messages
                   </p>
                 </div>
               </div>
@@ -1881,11 +1966,11 @@ export const AccountView: React.FC<AccountViewProps> = ({
               </button>
             </div>
 
-            {/* Real FCM Registration Card */}
+            {/* Phone Alerts Card */}
             <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-zinc-900 dark:text-white">
-                  {isNativeAndroidApk() ? 'Android APK FCM' : 'Device Push (FCM)'}
+                  {isNativeAndroidApk() ? 'Phone Alerts' : 'Instant Alerts'}
                 </span>
                 <span
                   className={`font-semibold text-[11px] ${
@@ -1896,15 +1981,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
                       : 'text-zinc-500'
                   }`}
                 >
-                  {fcmStatus === 'active' ? 'Connected' : fcmStatus === 'loading' ? 'Connecting...' : 'Off'}
+                  {fcmStatus === 'active' ? 'On' : fcmStatus === 'loading' ? 'Turning on...' : 'Off'}
                 </span>
               </div>
-
-              {fcmTokenPreview && (
-                <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                  Token: {fcmTokenPreview}
-                </p>
-              )}
 
               {fcmMessage && (
                 <div
@@ -1934,12 +2013,12 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 {fcmStatus === 'loading' ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Registering FCM...</span>
+                    <span>Turning on alerts...</span>
                   </>
                 ) : fcmStatus === 'active' ? (
-                  <span>Refresh Device FCM Token</span>
+                  <span>Keep Alerts Active</span>
                 ) : (
-                  <span>Enable Outside Notifications (FCM)</span>
+                  <span>Turn On Phone Alerts</span>
                 )}
               </button>
             </div>
@@ -1947,11 +2026,11 @@ export const AccountView: React.FC<AccountViewProps> = ({
             {/* Live Notification Inbox */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                Recent Alerts ({notifications.length})
+                Recent Updates ({notifications.length})
               </div>
               {notifications.length === 0 ? (
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
-                  No alerts yet. Order updates, rides, and rider KYC approvals will appear here.
+                  No updates yet. Your orders, rides, messages, and rider approvals will show up here.
                 </p>
               ) : (
                 <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
@@ -1986,7 +2065,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: Native Android APK Build Info */}
+      {/* MODAL: Get the Ozara Express App */}
       {showApkModal && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
@@ -2003,10 +2082,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 </span>
                 <div>
                   <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
-                    Native Android APK (Capacitor)
+                    Get the Ozara Express App
                   </h3>
-                  <p className="text-[11px] font-mono text-zinc-500">
-                    com.ozaraexpress.app
+                  <p className="text-[11px] text-zinc-500">
+                    Fast access right from your home screen
                   </p>
                 </div>
               </div>
@@ -2014,7 +2093,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 type="button"
                 onClick={() => setShowApkModal(false)}
                 className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                aria-label="Close APK modal"
+                aria-label="Close app install modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2022,29 +2101,47 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
             <div className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
               <p>
-                This app is configured for a real native Android <strong>.apk</strong> with <strong>Capacitor + native FCM</strong> — not a PWA shortcut. Because Android SDK/Gradle cannot run inside the web sandbox, build the binary automatically with the included GitHub Actions workflow:
+                Install <strong>Ozara Express</strong> on your phone to open it in one tap, order rides faster, and get instant alerts.
               </p>
-              <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
-                <li>In Firebase Console, add an Android app using package <code className="font-mono font-semibold">com.ozaraexpress.app</code> and download <code className="font-mono font-semibold">google-services.json</code>.</li>
-                <li>Sync this project to GitHub and save that file as secret <code className="font-mono font-semibold">GOOGLE_SERVICES_JSON</code>.</li>
-                <li>Run <strong>Actions → Build Ozara Express Android APK</strong> to download <code className="font-mono font-semibold">app-debug.apk</code>.</li>
-              </ol>
-              <p className="text-[11px] text-zinc-500">
-                Full instructions are saved in <code className="font-mono">BUILD_APK.md</code> and <code className="font-mono">.github/workflows/build-apk.yml</code>.
-              </p>
+              {isIOS ? (
+                <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+                  <li>Open this page in <strong>Safari</strong>.</li>
+                  <li>Tap the <strong>Share</strong> button at the bottom of your screen.</li>
+                  <li>Tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+                </ol>
+              ) : (
+                <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+                  <li>Open this page in <strong>Chrome</strong> on your phone.</li>
+                  <li>Tap the menu icon (three dots) in the top corner.</li>
+                  <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                </ol>
+              )}
             </div>
 
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowApkModal(false);
-                  setShowNotificationsModal(true);
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold cursor-pointer"
-              >
-                Configure FCM Alerts
-              </button>
+              {isInstallable ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await triggerInstall();
+                    setShowApkModal(false);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold cursor-pointer"
+                >
+                  Install App Now
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowApkModal(false);
+                    setShowNotificationsModal(true);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold cursor-pointer"
+                >
+                  Turn On Alerts
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowApkModal(false)}

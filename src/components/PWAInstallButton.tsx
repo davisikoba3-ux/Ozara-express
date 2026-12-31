@@ -128,29 +128,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
               <div className="space-y-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 p-4 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300">
                 <p className="font-bold text-zinc-950 dark:text-white flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-[#00B53F]" />
-                  {isAndroid ? 'Install on Android (WebAPK)' : 'Install on Android or Desktop'}
+                  {isAndroid ? 'Install on Android' : 'Install on Your Device'}
                 </p>
                 <ol className="space-y-2 pl-1">
                   <li className="flex items-start gap-2">
                     <span className="font-mono font-bold text-[#00B53F]">1.</span>
                     <span>
-                      Open this link directly in <strong>Google Chrome</strong> or{' '}
-                      <strong>Edge</strong> (outside in-app browsers).
+                      Open Ozara Express in <strong>Google Chrome</strong> or{' '}
+                      <strong>Edge</strong>.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="font-mono font-bold text-[#00B53F]">2.</span>
                     <span>
-                      Tap the browser menu{' '}
-                      <MoreVertical className="w-3.5 h-3.5 inline text-zinc-500" /> and select{' '}
+                      Tap the menu{' '}
+                      <MoreVertical className="w-3.5 h-3.5 inline text-zinc-500" /> and choose{' '}
                       <strong>Install app</strong> or <strong>Add to Home screen</strong>.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="font-mono font-bold text-[#00B53F]">3.</span>
                     <span>
-                      Android installs Ozara Express as a standalone app icon (WebAPK) with offline
-                      support.
+                      Ozara Express will appear right on your home screen for fast one-tap access.
                     </span>
                   </li>
                 </ol>
@@ -160,9 +159,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
             <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60 px-3.5 py-2.5 text-[11px] sm:text-xs text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#00B53F] shrink-0 mt-0.5" />
               <span>
-                Need a Play Store <strong>.apk</strong> file? Package this live URL using{' '}
-                <strong>PWABuilder</strong> (Trusted Web Activity) or Capacitor on a machine with
-                Android Studio.
+                Once added, open Ozara Express from your home screen for faster browsing and quick order updates.
               </span>
             </div>
 

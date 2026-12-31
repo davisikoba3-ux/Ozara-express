@@ -46,6 +46,7 @@ import {
   RiderVehicleType,
   RiderVerificationStatus,
 } from '../types';
+import { ConfirmDialog } from './ConfirmDialog';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { CATEGORY_LIST } from '../data/categories';
 import { formatUGX } from '../utils/format';
@@ -167,6 +168,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdatingAutoPass, setIsUpdatingAutoPass] = useState(false);
+  const [adminConfirm, setAdminConfirm] = useState<{
+    title: string;
+    description: string;
+    itemLabel?: string;
+    confirmText: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [adminConfirmBusy, setAdminConfirmBusy] = useState(false);
 
   // Filters & forms
   const [listingSearch, setListingSearch] = useState('');
@@ -877,17 +886,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handleDeleteListing = async (id: string) => {
-    setBusyId(id);
-    try {
-      await deleteDoc(doc(db, 'listings', id));
-      onAdminDeleteListing(id);
-      onShowToast('Listing permanently deleted');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `listings/${id}`);
-    } finally {
-      setBusyId(null);
-    }
+  const handleDeleteListing = (id: string) => {
+    const item = allListings.find((l) => l.id === id);
+    setAdminConfirm({
+      title: 'Delete this listing?',
+      description: 'This ad will be permanently removed from the marketplace. This cannot be undone.',
+      itemLabel: item?.title,
+      confirmText: 'Delete Listing',
+      onConfirm: async () => {
+        setBusyId(id);
+        try {
+          await deleteDoc(doc(db, 'listings', id));
+          onAdminDeleteListing(id);
+          onShowToast('Listing permanently deleted');
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `listings/${id}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
   const handleUpdateReportStatus = async (
@@ -987,18 +1005,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handleRemoveRider = async (rider: RiderProfile) => {
-    setBusyId(rider.id);
-    try {
-      await deleteDoc(doc(db, 'riders', rider.id));
-      await deleteDoc(doc(db, 'rider_beacons', rider.id)).catch(() => {});
-      setInspectRider((curr) => (curr?.id === rider.id ? null : curr));
-      onShowToast(`Removed rider record: ${rider.fullName}`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `riders/${rider.id}`);
-    } finally {
-      setBusyId(null);
-    }
+  const handleRemoveRider = (rider: RiderProfile) => {
+    setAdminConfirm({
+      title: 'Remove rider record?',
+      description: 'This permanently deletes the rider profile and live tracking beacon.',
+      itemLabel: rider.fullName,
+      confirmText: 'Remove Rider',
+      onConfirm: async () => {
+        setBusyId(rider.id);
+        try {
+          await deleteDoc(doc(db, 'riders', rider.id));
+          await deleteDoc(doc(db, 'rider_beacons', rider.id)).catch(() => {});
+          setInspectRider((curr) => (curr?.id === rider.id ? null : curr));
+          onShowToast(`Removed rider record: ${rider.fullName}`);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `riders/${rider.id}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
   const handleSuspendFromReport = async (report: AdReport) => {
@@ -1017,17 +1043,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handleDeleteReport = async (id: string) => {
-    setBusyId(id);
-    try {
-      await deleteDoc(doc(db, 'reports', id));
-      setReports((prev) => prev.filter((r) => r.id !== id));
-      onShowToast('Report deleted');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `reports/${id}`);
-    } finally {
-      setBusyId(null);
-    }
+  const handleDeleteReport = (id: string) => {
+    setAdminConfirm({
+      title: 'Delete this report?',
+      description: 'This report will be permanently removed from your queue.',
+      confirmText: 'Delete Report',
+      onConfirm: async () => {
+        setBusyId(id);
+        try {
+          await deleteDoc(doc(db, 'reports', id));
+          setReports((prev) => prev.filter((r) => r.id !== id));
+          onShowToast('Report deleted');
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `reports/${id}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
   const handleSuspendSeller = async (
@@ -1120,45 +1153,67 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
-  const handleRemoveAdmin = async (admin: AdminUser) => {
+  const handleRemoveAdmin = (admin: AdminUser) => {
     if (admin.email.toLowerCase() === PRIMARY_ADMIN_EMAIL) return;
-    setBusyId(admin.id);
-    try {
-      await deleteDoc(doc(db, 'admins', admin.id));
-      setAdmins((prev) => prev.filter((a) => a.id !== admin.id));
-      onShowToast(`Removed admin: ${admin.email}`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `admins/${admin.id}`);
-    } finally {
-      setBusyId(null);
-    }
+    setAdminConfirm({
+      title: 'Remove administrator?',
+      description: 'This user will immediately lose access to the Admin Console.',
+      itemLabel: admin.email,
+      confirmText: 'Remove Admin',
+      onConfirm: async () => {
+        setBusyId(admin.id);
+        try {
+          await deleteDoc(doc(db, 'admins', admin.id));
+          setAdmins((prev) => prev.filter((a) => a.id !== admin.id));
+          onShowToast(`Removed admin: ${admin.email}`);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `admins/${admin.id}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
-  const handleDeleteChat = async (chatId: string) => {
-    setBusyId(chatId);
-    try {
-      await deleteDoc(doc(db, 'chats', chatId));
-      setChats((prev) => prev.filter((c) => c.id !== chatId));
-      if (inspectedChatId === chatId) setInspectedChatId(null);
-      onShowToast('Chat thread removed');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `chats/${chatId}`);
-    } finally {
-      setBusyId(null);
-    }
+  const handleDeleteChat = (chatId: string) => {
+    setAdminConfirm({
+      title: 'Remove chat thread?',
+      description: 'This conversation will be permanently deleted.',
+      confirmText: 'Delete Chat',
+      onConfirm: async () => {
+        setBusyId(chatId);
+        try {
+          await deleteDoc(doc(db, 'chats', chatId));
+          setChats((prev) => prev.filter((c) => c.id !== chatId));
+          if (inspectedChatId === chatId) setInspectedChatId(null);
+          onShowToast('Chat thread removed');
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `chats/${chatId}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
-  const handleEndOrDeleteCall = async (callId: string) => {
-    setBusyId(callId);
-    try {
-      await deleteDoc(doc(db, 'calls', callId));
-      setCalls((prev) => prev.filter((c) => c.id !== callId));
-      onShowToast('Call log removed');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `calls/${callId}`);
-    } finally {
-      setBusyId(null);
-    }
+  const handleEndOrDeleteCall = (callId: string) => {
+    setAdminConfirm({
+      title: 'Remove call record?',
+      description: 'This call log will be permanently removed.',
+      confirmText: 'Remove Log',
+      onConfirm: async () => {
+        setBusyId(callId);
+        try {
+          await deleteDoc(doc(db, 'calls', callId));
+          setCalls((prev) => prev.filter((c) => c.id !== callId));
+          onShowToast('Call log removed');
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `calls/${callId}`);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   };
 
   const navItems: {
@@ -3327,6 +3382,31 @@ export const AdminView: React.FC<AdminViewProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(adminConfirm)}
+        title={adminConfirm?.title || ''}
+        description={adminConfirm?.description || ''}
+        itemLabel={adminConfirm?.itemLabel}
+        confirmText={adminConfirm?.confirmText}
+        cancelText="Cancel"
+        variant="danger"
+        icon="trash"
+        loading={adminConfirmBusy}
+        onCancel={() => {
+          if (!adminConfirmBusy) setAdminConfirm(null);
+        }}
+        onConfirm={async () => {
+          if (!adminConfirm) return;
+          setAdminConfirmBusy(true);
+          try {
+            await adminConfirm.onConfirm();
+            setAdminConfirm(null);
+          } finally {
+            setAdminConfirmBusy(false);
+          }
+        }}
+      />
     </div>
   );
 };

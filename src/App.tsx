@@ -15,6 +15,7 @@ import {
   BuyerRequest,
   BuyerRequestStatus,
   DropshipCampaign,
+  AppNotification,
 } from './types';
 import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
@@ -46,6 +47,8 @@ import { BuyerRequestsFeed } from './components/BuyerRequestsFeed';
 import { MakeOfferModal } from './components/MakeOfferModal';
 import { BookRideView } from './components/BookRideView';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { ConfirmDialog, ConfirmVariant } from './components/ConfirmDialog';
+import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './components/NotificationPopup';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
@@ -118,7 +121,21 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
   const [chatCount, setChatCount] = useState<number>(0);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [popups, setPopups] = useState<NotificationPopupItem[]>([]);
+  const seenNotifIdsRef = React.useRef<Set<string> | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    itemLabel?: string;
+    confirmText?: string;
+    cancelText?: string;
+    variant?: ConfirmVariant;
+    icon?: 'trash' | 'logout' | 'warning' | 'check' | 'info';
+    loading?: boolean;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   // Real Ozara Coins wallet & ledger state
   const [coinWallet, setCoinWallet] = useState<CoinWallet>({
@@ -144,11 +161,67 @@ export default function App() {
   const isAdminRef = React.useRef<boolean>(false);
   const firestoreListingIdsRef = React.useRef<Set<string>>(new Set());
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg((curr) => (curr === msg ? null : curr));
-    }, 3000);
+  const dismissPopup = React.useCallback((id: string) => {
+    setPopups((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const showToast = React.useCallback(
+    (
+      msg: string,
+      opts?: {
+        title?: string;
+        tone?: PopupTone;
+        durationMs?: number;
+        actionLabel?: string;
+        onAction?: () => void;
+      }
+    ) => {
+      const id = `pop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const durationMs = opts?.durationMs ?? (opts?.tone === 'alert' ? 6000 : 3800);
+      setPopups((prev) => [
+        ...prev.slice(-2),
+        {
+          id,
+          title: opts?.title,
+          message: msg,
+          tone: opts?.tone,
+          durationMs,
+          actionLabel: opts?.actionLabel,
+          onAction: opts?.onAction,
+        },
+      ]);
+      window.setTimeout(() => {
+        setPopups((prev) => prev.filter((p) => p.id !== id));
+      }, durationMs + 60);
+    },
+    []
+  );
+
+  const openConfirm = React.useCallback(
+    (cfg: {
+      title: string;
+      description: string;
+      itemLabel?: string;
+      confirmText?: string;
+      cancelText?: string;
+      variant?: ConfirmVariant;
+      icon?: 'trash' | 'logout' | 'warning' | 'check' | 'info';
+      onConfirm: () => void | Promise<void>;
+    }) => {
+      setConfirmState({ open: true, ...cfg });
+    },
+    []
+  );
+
+  const handleRunConfirm = async () => {
+    if (!confirmState) return;
+    setConfirmLoading(true);
+    try {
+      await confirmState.onConfirm();
+      setConfirmState(null);
+    } finally {
+      setConfirmLoading(false);
+    }
   };
 
   // Light mode by default (users can toggle Dark mode anytime)
@@ -516,8 +589,59 @@ export default function App() {
     new URLSearchParams(window.location.search).get('call')
   );
 
+  // Live incoming notifications listener -> pops up a sleek banner when a new alert arrives
+  useEffect(() => {
+    if (!userUid) {
+      seenNotifIdsRef.current = null;
+      return;
+    }
+    const q = query(
+      collection(db, 'notifications'),
+      where('userId', 'in', [userUid, 'all']),
+      limit(15)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }));
+        if (seenNotifIdsRef.current === null) {
+          seenNotifIdsRef.current = new Set(docs.map((d) => d.id));
+          return;
+        }
+        const seen = seenNotifIdsRef.current;
+        for (const notif of docs) {
+          if (!seen.has(notif.id)) {
+            seen.add(notif.id);
+            if (!notif.read) {
+              showToast(notif.body || 'You have a new update.', {
+                title: notif.title || 'Ozara Express',
+                tone: 'alert',
+                durationMs: 6000,
+                actionLabel: 'View',
+                onAction: () => setActivePage('account'),
+              });
+            }
+          }
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [userUid, showToast]);
+
+  // Confirm-to-exit guard when pressing back button from the Home screen
+  const activePageRef = React.useRef<PageView>('home');
+  const exitConfirmedRef = React.useRef<boolean>(false);
+  useEffect(() => {
+    activePageRef.current = activePage;
+    if (activePage === 'home' && !window.history.state?.ozaraHomeGuard) {
+      window.history.pushState({ ozaraHomeGuard: true }, '', window.location.href);
+    }
+  }, [activePage]);
+
   useEffect(() => {
     const syncRoute = () => {
+      if (exitConfirmedRef.current) return;
       const path = window.location.pathname;
       const hash = window.location.hash;
       if (hash === '#admin') {
@@ -537,6 +661,21 @@ export default function App() {
           setSelectedShop(match);
           setActivePage('shop_profile');
         }
+      } else if (activePageRef.current === 'home') {
+        // Re-arm sentinel and prompt user to confirm before exiting Ozara Express
+        window.history.pushState({ ozaraHomeGuard: true }, '', window.location.href);
+        openConfirm({
+          title: 'Exit Ozara Express?',
+          description: 'Are you sure you want to leave the app right now?',
+          confirmText: 'Exit App',
+          cancelText: 'Stay',
+          variant: 'warning',
+          icon: 'logout',
+          onConfirm: () => {
+            exitConfirmedRef.current = true;
+            window.history.go(-2);
+          },
+        });
       }
     };
     window.addEventListener('hashchange', syncRoute);
@@ -545,7 +684,7 @@ export default function App() {
       window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('popstate', syncRoute);
     };
-  }, [shops]);
+  }, [shops, openConfirm]);
 
   const PROTECTED_PAGES = useMemo(
     () =>
@@ -1444,15 +1583,28 @@ export default function App() {
     }
   };
 
-  const handleDeleteListing = async (id: string) => {
-    try {
-      await deleteDoc(doc(db, 'listings', id));
-      firestoreListingIdsRef.current.delete(id);
-      setListings((prev) => prev.filter((l) => l.id !== id));
-      showToast('Ad removed');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `listings/${id}`);
-    }
+  const handleDeleteListing = (id: string) => {
+    const target = listings.find((l) => l.id === id);
+    openConfirm({
+      title: 'Delete this ad?',
+      description: 'This listing will be permanently removed from Ozara Express. This cannot be undone.',
+      itemLabel: target?.title,
+      confirmText: 'Delete Ad',
+      cancelText: 'Keep Ad',
+      variant: 'danger',
+      icon: 'trash',
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, 'listings', id));
+          firestoreListingIdsRef.current.delete(id);
+          setListings((prev) => prev.filter((l) => l.id !== id));
+          showToast('Ad permanently deleted.', { title: 'Deleted', tone: 'info' });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.DELETE, `listings/${id}`);
+          showToast('Could not delete this ad. Please try again.', { title: 'Error', tone: 'error' });
+        }
+      },
+    });
   };
 
   const handleStartChat = (listing: Listing) => {
@@ -2368,13 +2520,24 @@ export default function App() {
             userEmail={userEmail}
             isAdmin={isAdmin}
             onSignOut={() => {
-              setSavedIds([]);
-              setProfilePrefs(createCleanProfilePrefs(detectedCountry, detectedCity));
-              setChatCount(0);
-              setChatListing(null);
-              signOut(auth);
-              showToast('Signed out');
+              openConfirm({
+                title: 'Sign out of Ozara Express?',
+                description: 'You will need to sign in again to manage your ads, orders, chats, and rider account.',
+                confirmText: 'Sign Out',
+                cancelText: 'Stay Signed In',
+                variant: 'danger',
+                icon: 'logout',
+                onConfirm: async () => {
+                  setSavedIds([]);
+                  setProfilePrefs(createCleanProfilePrefs(detectedCountry, detectedCity));
+                  setChatCount(0);
+                  setChatListing(null);
+                  await signOut(auth);
+                  showToast('You have signed out safely.', { title: 'Signed Out', tone: 'info' });
+                },
+              });
             }}
+            onShowToast={showToast}
             onOpenAuth={() => navigateTo('auth', 'account')}
             isDark={isDark}
             onToggleDark={() => setIsDark((prev) => !prev)}
@@ -2714,16 +2877,25 @@ export default function App() {
         </button>
       )}
 
-      {/* Non-blocking Toast Feedback */}
-      {toastMsg && (
-        <div
-          className={`fixed left-1/2 -translate-x-1/2 z-[600] bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-4 py-2.5 rounded-xl text-xs font-bold shadow-lg animate-fade-in ${
-            isFullPageMap ? 'top-20' : 'bottom-20 md:bottom-6'
-          }`}
-        >
-          {toastMsg}
-        </div>
-      )}
+      {/* Store-grade Floating Notification Popups */}
+      <NotificationPopupStack items={popups} onDismiss={dismissPopup} />
+
+      {/* Reusable Confirmation Dialog (Exit, Sign Out, Delete Ad) */}
+      <ConfirmDialog
+        open={Boolean(confirmState?.open)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        itemLabel={confirmState?.itemLabel}
+        confirmText={confirmState?.confirmText}
+        cancelText={confirmState?.cancelText}
+        variant={confirmState?.variant}
+        icon={confirmState?.icon}
+        loading={confirmLoading}
+        onCancel={() => {
+          if (!confirmLoading) setConfirmState(null);
+        }}
+        onConfirm={handleRunConfirm}
+      />
     </div>
   );
 }
