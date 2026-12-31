@@ -15,69 +15,69 @@ export const QuickLinksBar: React.FC<QuickLinksBarProps> = ({
     id: PageView;
     label: string;
     icon: React.ReactNode;
-    gradient: string;
-    shadow: string;
+    iconBg: string;
   }> = [
     {
       id: 'shops',
       label: 'Shops',
-      icon: <Store className="w-4 h-4" />,
-      gradient: 'from-[#0F6FFF] to-[#2563EB]',
-      shadow: 'shadow-blue-500/20',
+      icon: <Store className="w-4 h-4 text-white" />,
+      iconBg: 'bg-[#0F6FFF]',
     },
     {
       id: 'shop_create',
       label: hasMyShop ? 'My Shop' : 'Open Shop',
-      icon: <PlusCircle className="w-4 h-4" />,
-      gradient: 'from-[#00B53F] to-[#059669]',
-      shadow: 'shadow-emerald-500/20',
+      icon: <PlusCircle className="w-4 h-4 text-white" />,
+      iconBg: 'bg-[#00B53F]',
     },
     {
       id: 'rider_jobs',
       label: 'Rider Map',
-      icon: <Map className="w-4 h-4" />,
-      gradient: 'from-[#10B981] to-[#0D9488]',
-      shadow: 'shadow-teal-500/20',
+      icon: <Map className="w-4 h-4 text-white" />,
+      iconBg: 'bg-teal-600',
     },
     {
       id: 'dropship',
       label: 'Earn',
-      icon: <DollarSign className="w-4 h-4" />,
-      gradient: 'from-[#F59E0B] to-[#D97706]',
-      shadow: 'shadow-amber-500/20',
+      icon: <DollarSign className="w-4 h-4 text-white" />,
+      iconBg: 'bg-amber-500',
     },
     {
       id: 'referrals',
       label: 'Rewards',
-      icon: <Gift className="w-4 h-4" />,
-      gradient: 'from-[#7C3AED] to-[#6D28D9]',
-      shadow: 'shadow-violet-500/20',
+      icon: <Gift className="w-4 h-4 text-white" />,
+      iconBg: 'bg-violet-600',
     },
     {
       id: 'saved',
       label: 'Saved',
-      icon: <Bookmark className="w-4 h-4" />,
-      gradient: 'from-[#F43F5E] to-[#E11D48]',
-      shadow: 'shadow-rose-500/20',
+      icon: <Bookmark className="w-4 h-4 text-white" />,
+      iconBg: 'bg-rose-500',
     },
   ];
 
   return (
     <div
       aria-label="Quick shortcuts"
-      className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1 scrollbar-none"
+      className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-2.5"
     >
       {items.map((item) => (
         <button
           key={item.id}
           type="button"
           onClick={() => onNavigate(item.id)}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-gradient-to-r ${item.gradient} text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-sm ${item.shadow} hover:opacity-95 active:scale-[0.97] transition cursor-pointer`}
+          className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 hover:shadow-xs active:scale-[0.98] transition cursor-pointer"
         >
-          {item.icon}
-          <span>{item.label}</span>
+          <span
+            className={`w-9 h-9 rounded-xl ${item.iconBg} flex items-center justify-center shadow-xs`}
+          >
+            {item.icon}
+          </span>
+          <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
+            {item.label}
+          </span>
         </button>
       ))}
     </div>
   );
 };
+

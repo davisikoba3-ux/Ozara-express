@@ -17,32 +17,32 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-15 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-2 flex items-center justify-around transition-colors"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-1 flex items-center justify-between transition-colors"
     >
       <button
         type="button"
         onClick={() => onNavigateTab('home')}
-        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 transition cursor-pointer ${
+        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
           activeTab === 'home'
             ? 'text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
-        <Home className="w-4 h-4" />
-        <span className="text-[10px]">Home</span>
+        <Home className="w-5 h-5" />
+        <span className="text-[10px] leading-tight">Home</span>
       </button>
 
       <button
         type="button"
         onClick={() => onNavigateTab('categories')}
-        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 transition cursor-pointer ${
+        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
           activeTab === 'categories'
             ? 'text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
-        <LayoutGrid className="w-4 h-4" />
-        <span className="text-[10px]">Browse</span>
+        <LayoutGrid className="w-5 h-5" />
+        <span className="text-[10px] leading-tight">Browse</span>
       </button>
 
       {/* Elevated Live-Animated Center Sell Button */}
@@ -50,7 +50,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={onOpenSell}
         aria-label="Sell"
-        className="relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none"
+        className="flex-1 relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none"
       >
         <span className="relative flex items-center justify-center w-12 h-12 animate-sell-float">
           <span
@@ -73,30 +73,36 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <button
         type="button"
         onClick={() => onNavigateTab('saved')}
-        className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1 transition cursor-pointer ${
+        className={`flex-1 relative flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
           activeTab === 'saved'
             ? 'text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
-        <Bookmark className="w-4 h-4" />
-        <span className="text-[10px]">
-          Saved{savedCount > 0 ? ` (${savedCount})` : ''}
+        <span className="relative">
+          <Bookmark className="w-5 h-5" />
+          {savedCount > 0 && (
+            <span className="absolute -top-1.5 -right-2 min-w-[15px] h-[15px] px-1 rounded-full bg-[#00B53F] text-white text-[9px] font-bold flex items-center justify-center">
+              {savedCount > 9 ? '9+' : savedCount}
+            </span>
+          )}
         </span>
+        <span className="text-[10px] leading-tight">Saved</span>
       </button>
 
       <button
         type="button"
         onClick={() => onNavigateTab('account')}
-        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 transition cursor-pointer ${
+        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
           activeTab === 'account'
             ? 'text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
-        <User className="w-4 h-4" />
-        <span className="text-[10px]">Profile</span>
+        <User className="w-5 h-5" />
+        <span className="text-[10px] leading-tight">Profile</span>
       </button>
     </nav>
   );
 };
+

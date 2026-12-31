@@ -711,6 +711,23 @@ export const AccountView: React.FC<AccountViewProps> = ({
           <ChevronRight className="w-4 h-4 text-zinc-400" />
         </button>
 
+        <a
+          href="https://www.facebook.com/profile.php?id=61597881557976"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 dark:hover:bg-blue-950/25 transition"
+        >
+          <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
+            <span className="w-5 h-5 rounded-full bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true">
+                <path d="M13.5 22v-8.2h2.75l.41-3.2H13.5V8.56c0-.93.26-1.56 1.59-1.56h1.7V4.14c-.3-.04-1.3-.14-2.47-.14-2.44 0-4.12 1.49-4.12 4.23v2.37H7.43v3.2h2.77V22h3.3z" />
+              </svg>
+            </span>
+            <span>Follow us on Facebook</span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-zinc-400" />
+        </a>
+
         <div className="min-h-[54px] px-5 py-3.5 flex items-center justify-between">
           <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
             {isDark ? (

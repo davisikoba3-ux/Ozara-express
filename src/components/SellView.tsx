@@ -273,283 +273,306 @@ export const SellView: React.FC<SellViewProps> = ({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 animate-fade-in">
-      <div className="mb-4">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 animate-fade-in space-y-4">
+      <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Marketplace</span>
+          <span>Back</span>
         </button>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-2xs border border-gray-200 dark:border-gray-800">
-        <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center gap-2 bg-gray-50 dark:bg-gray-800/70">
-          <PlusCircle className="w-5 h-5 text-[#00B53F]" />
-          <h1 className="text-lg font-bold text-gray-900 dark:text-white">
-            Post an Ad on Ozara Express
-          </h1>
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800">
+        <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2.5 bg-zinc-50/70 dark:bg-zinc-950/60">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center shrink-0">
+            <PlusCircle className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white leading-tight">
+              Post an Ad
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Reach local buyers on Ozara Express
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6">
           {formError && (
             <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs p-3 rounded-xl">
               {formError}
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-              Item Title *
-            </label>
-            <input
-              type="text"
-              required
-              maxLength={150}
-              placeholder="e.g. iPhone 14 Pro Max 256GB - Deep Purple"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Category *
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as CategoryId)}
-                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
-              >
-                {CATEGORY_LIST.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Section 1: Item Details */}
+          <div className="space-y-4">
+            <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+              1. Item details
+            </h2>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Price (UGX) *
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Item title *
               </label>
               <input
-                type="number"
+                type="text"
                 required
-                min={0}
-                placeholder="e.g. 2500000"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
+                maxLength={150}
+                placeholder="e.g. iPhone 14 Pro Max 256GB - Deep Purple"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
               />
             </div>
-          </div>
 
-          {/* Country (Admin Only) + City + Condition + Years Used */}
-          <div
-            className={`grid grid-cols-1 sm:grid-cols-2 ${
-              isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-            } gap-4`}
-          >
-            {isAdmin && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                  Country *
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Category *
                 </label>
                 <select
-                  value={country}
-                  onChange={(e) => handleCountryChange(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as CategoryId)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
                 >
-                  {WORLD_COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.name}>
-                      {c.name}
+                  {CATEGORY_LIST.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
                     </option>
                   ))}
                 </select>
               </div>
-            )}
 
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                City / District *
-              </label>
-              {availableCities.length > 0 ? (
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Price (UGX) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  placeholder="e.g. 2500000"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-mono text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {isAdmin && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    Country *
+                  </label>
+                  <select
+                    value={country}
+                    onChange={(e) => handleCountryChange(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                  >
+                    {WORLD_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  City / district *
+                </label>
+                {availableCities.length > 0 ? (
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                  >
+                    {availableCities.map((city) => (
+                      <option key={city.name} value={city.name}>
+                        {city.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    placeholder="Enter city..."
+                    className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Condition *
+                </label>
                 <select
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
+                  value={condition}
+                  onChange={(e) => handleConditionChange(e.target.value as Condition)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
                 >
-                  {availableCities.map((city) => (
-                    <option key={city.name} value={city.name}>
-                      {city.name}
+                  <option value="New">Brand New</option>
+                  <option value="Used">Used / Second Hand</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Time used
+                </label>
+                <select
+                  value={productAge}
+                  onChange={(e) => setProductAge(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                >
+                  {PRODUCT_AGE_OPTIONS.map((age) => (
+                    <option key={age} value={age}>
+                      {age}
                     </option>
                   ))}
                 </select>
-              ) : (
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-zinc-700 dark:text-zinc-300 pt-0.5">
+              <input
+                type="checkbox"
+                checked={isNegotiable}
+                onChange={(e) => setIsNegotiable(e.target.checked)}
+                className="w-4 h-4 accent-[#00B53F] rounded"
+              />
+              <span>Price is negotiable</span>
+            </label>
+          </div>
+
+          {/* Section 2: Photos & Description */}
+          <div className="space-y-4 pt-5 border-t border-zinc-100 dark:border-zinc-800">
+            <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+              2. Photos &amp; description
+            </h2>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">
+                Photos from gallery (up to 4)
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                {images.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="relative w-20 h-20 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 shrink-0"
+                  >
+                    <img src={img} alt="Preview" className="w-full h-full object-cover" />
+                    {hasCustomUpload && (
+                      <button
+                        type="button"
+                        onClick={() => removeImage(idx)}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
+                        title="Remove photo"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                <label className="flex-1 min-w-[160px] h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center cursor-pointer bg-zinc-50 dark:bg-zinc-950/60 transition text-center">
+                  <Upload className="w-5 h-5 text-[#00B53F] mb-1" />
+                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Add photos
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Description *
+              </label>
+              <textarea
+                required
+                rows={4}
+                maxLength={1000}
+                placeholder="Describe features, condition, pickup location, warranty..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+              />
+            </div>
+          </div>
+
+          {/* Section 3: Seller Contact */}
+          <div className="space-y-4 pt-5 border-t border-zinc-100 dark:border-zinc-800">
+            <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+              3. Seller contact
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Your name or shop
+                </label>
                 <input
                   type="text"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="Enter city..."
-                  className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
+                  value={sellerName}
+                  onChange={(e) => setSellerName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
                 />
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Condition *
-              </label>
-              <select
-                value={condition}
-                onChange={(e) => handleConditionChange(e.target.value as Condition)}
-                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
-              >
-                <option value="New">Brand New</option>
-                <option value="Used">Used / Second Hand</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Time Used / Product Spent
-              </label>
-              <select
-                value={productAge}
-                onChange={(e) => setProductAge(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
-              >
-                {PRODUCT_AGE_OPTIONS.map((age) => (
-                  <option key={age} value={age}>
-                    {age}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-300">
-            <input
-              type="checkbox"
-              checked={isNegotiable}
-              onChange={(e) => setIsNegotiable(e.target.checked)}
-              className="w-4 h-4 accent-[#00B53F] rounded"
-            />
-            <span>Price is negotiable</span>
-          </label>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-2">
-              Photos from Gallery (Up to 4)
-            </label>
-            <div className="flex flex-wrap items-center gap-3">
-              {images.map((img, idx) => (
-                <div
-                  key={idx}
-                  className="relative w-20 h-20 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 shrink-0"
-                >
-                  <img src={img} alt="Preview" className="w-full h-full object-cover" />
-                  {hasCustomUpload && (
-                    <button
-                      type="button"
-                      onClick={() => removeImage(idx)}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600 transition"
-                      title="Remove photo"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              ))}
-
-              <label className="flex-1 min-w-[180px] h-20 border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center cursor-pointer bg-gray-50 dark:bg-gray-800/60 transition">
-                <Upload className="w-5 h-5 text-[#00B53F] mb-1" />
-                <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Add photos from gallery
-                </span>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Primary phone *
+                </label>
                 <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleImageUpload}
-                  className="hidden"
+                  type="tel"
+                  required
+                  placeholder="+256 747 943247"
+                  value={sellerPhone}
+                  onChange={(e) => setSellerPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-mono text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
                 />
-              </label>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-              Detailed Description *
-            </label>
-            <textarea
-              required
-              rows={4}
-              maxLength={1000}
-              placeholder="Describe features, condition, pickup location, warranty, and contact instructions..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-gray-100 dark:border-gray-800">
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Your Name / Shop
-              </label>
-              <input
-                type="text"
-                value={sellerName}
-                onChange={(e) => setSellerName(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Primary Phone *
-              </label>
-              <input
-                type="tel"
-                required
-                placeholder="+256 747 943247"
-                value={sellerPhone}
-                onChange={(e) => setSellerPhone(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Alt / WhatsApp Phone
-              </label>
-              <input
-                type="tel"
-                placeholder="Optional 2nd number"
-                value={sellerWhatsapp}
-                onChange={(e) => setSellerWhatsapp(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">
-                Seller Experience
-              </label>
-              <select
-                value={sellerExperience}
-                onChange={(e) => setSellerExperience(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F]"
-              >
-                {EXPERIENCE_OPTIONS.map((exp) => (
-                  <option key={exp} value={exp}>
-                    {exp}
-                  </option>
-                ))}
-              </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  WhatsApp / alternate phone
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Optional 2nd number"
+                  value={sellerWhatsapp}
+                  onChange={(e) => setSellerWhatsapp(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm font-mono text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Seller experience
+                </label>
+                <select
+                  value={sellerExperience}
+                  onChange={(e) => setSellerExperience(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00B53F]/25 focus:border-[#00B53F] transition"
+                >
+                  {EXPERIENCE_OPTIONS.map((exp) => (
+                    <option key={exp} value={exp}>
+                      {exp}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -558,27 +581,27 @@ export const SellView: React.FC<SellViewProps> = ({
               <div className="flex items-start gap-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-xs text-emerald-800 dark:text-emerald-200">
                 <CheckCircle2 className="w-4 h-4 text-[#00B53F] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold">Instant Publishing Active:</span> Your product will go live on the marketplace immediately after you submit.
+                  <span className="font-bold">Instant Publishing Active:</span> Your product will go live immediately after you submit.
                 </div>
               </div>
             ) : (
               <div className="flex items-start gap-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-200">
                 <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold">Admin Quality Confirmation:</span> To keep Ozara Express safe, new listings are sent to an admin for confirmation and go live automatically within <strong>2 hours</strong> (or immediately once approved).
+                  <span className="font-bold">Quick review:</span> New listings are reviewed and go live automatically within <strong>2 hours</strong> (or sooner once approved).
                 </div>
               </div>
             )}
 
             {onOpenTerms && (
-              <p className="text-[11px] text-center text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">
                 By submitting this listing, you agree to the{' '}
                 <button
                   type="button"
                   onClick={onOpenTerms}
                   className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
                 >
-                  Ozara Express Terms & Conditions
+                  Ozara Express Terms &amp; Conditions
                 </button>
                 .
               </p>
@@ -596,3 +619,4 @@ export const SellView: React.FC<SellViewProps> = ({
     </div>
   );
 };
+

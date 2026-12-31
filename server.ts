@@ -25,6 +25,17 @@ interface CatalogItem {
   sellerPhone?: string;
 }
 
+interface ShopSummary {
+  id: string;
+  name: string;
+  handle: string;
+  bio: string;
+  city: string;
+  country: string;
+}
+
+const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61597881557976';
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -85,6 +96,10 @@ function parseInitialCatalogFromSource(): CatalogItem[] {
 const FALLBACK_CATALOG = parseInitialCatalogFromSource();
 let catalogCache: { items: CatalogItem[]; fetchedAt: number } = {
   items: FALLBACK_CATALOG,
+  fetchedAt: 0,
+};
+let shopsCache: { items: ShopSummary[]; fetchedAt: number } = {
+  items: [],
   fetchedAt: 0,
 };
 
@@ -203,25 +218,83 @@ async function getPublicCatalog(): Promise<CatalogItem[]> {
   }
 }
 
+async function getPublicShops(): Promise<ShopSummary[]> {
+  const now = Date.now();
+  if (now - shopsCache.fetchedAt < 5 * 60 * 1000 && shopsCache.items.length > 0) {
+    return shopsCache.items;
+  }
+  const fb = readFirebaseConfig();
+  if (!fb) return shopsCache.items;
+
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      fb.projectId
+    )}/databases/${encodeURIComponent(fb.firestoreDatabaseId)}/documents:runQuery`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'shops' }],
+          limit: 100,
+        },
+      }),
+    });
+    if (!resp.ok) return shopsCache.items;
+    const rows = (await resp.json()) as Array<{
+      document?: {
+        name: string;
+        fields?: Record<string, { stringValue?: string }>;
+      };
+    }>;
+    const items: ShopSummary[] = [];
+    for (const row of rows || []) {
+      const doc = row.document;
+      if (!doc) continue;
+      const f = doc.fields || {};
+      const id = doc.name.split('/').pop() || '';
+      const name = f.name?.stringValue || '';
+      if (!id || !name) continue;
+      items.push({
+        id,
+        name,
+        handle: f.handle?.stringValue || id,
+        bio: f.bio?.stringValue || '',
+        city: f.city?.stringValue || 'Kampala',
+        country: f.country?.stringValue || 'Uganda',
+      });
+    }
+    shopsCache = { items, fetchedAt: now };
+    return items;
+  } catch {
+    return shopsCache.items;
+  }
+}
+
 function injectSeoIntoHtml(
   html: string,
   req: Request,
   baseUrl: string,
-  catalog: CatalogItem[]
+  catalog: CatalogItem[],
+  shops: ShopSummary[]
 ): string {
   const adId = typeof req.query.ad === 'string' ? req.query.ad : '';
   const catParam = typeof req.query.category === 'string' ? req.query.category : '';
+  const reqPath = req.path || '/';
 
   let title = 'Ozara Express – Buy & Sell Online Marketplace';
   let description =
     'Buy and sell phones, cars, property, electronics, fashion, and home items safely near you on Ozara Express Marketplace.';
-  let image =
-    'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=1200&q=80';
+  let image = `${baseUrl}/assets/aistudio/image_5b9bd8c_45366812.jpg`;
   let canonical = `${baseUrl}/`;
   let jsonLd: Record<string, unknown>;
   let noscriptHtml = '';
 
   const matchedProduct = adId ? catalog.find((item) => item.id === adId) : undefined;
+  const shopIdFromPath = reqPath.startsWith('/shop/')
+    ? decodeURIComponent(reqPath.replace('/shop/', '').split('/')[0])
+    : '';
+  const matchedShop = shopIdFromPath ? shops.find((s) => s.id === shopIdFromPath) : undefined;
 
   if (matchedProduct) {
     title = `${matchedProduct.title.slice(0, 48)} – Ozara Express`;
@@ -261,6 +334,49 @@ function injectSeoIntoHtml(
     )}, ${escapeHtml(matchedProduct.country)}</p><p>${escapeHtml(
       matchedProduct.description
     )}</p></main></noscript>`;
+  } else if (matchedShop) {
+    title = `${matchedShop.name.slice(0, 42)} – Ozara Express Shop`;
+    description = `${matchedShop.bio || `Shop from ${matchedShop.name} in ${matchedShop.city}, ${matchedShop.country}.`} Buy safely on Ozara Express.`.slice(0, 158);
+    canonical = `${baseUrl}/shop/${encodeURIComponent(matchedShop.id)}`;
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Store',
+      name: matchedShop.name,
+      url: canonical,
+      description,
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: matchedShop.city,
+        addressCountry: matchedShop.country,
+      },
+    };
+    noscriptHtml = `<noscript><main><h1>${escapeHtml(matchedShop.name)} (@${escapeHtml(
+      matchedShop.handle
+    )})</h1><p>${escapeHtml(description)}</p></main></noscript>`;
+  } else if (reqPath === '/shops') {
+    title = 'Shops & Verified Stores – Ozara Express';
+    description =
+      'Discover trusted local shops and brands on Ozara Express. Follow sellers, read customer reviews, and shop directly.';
+    canonical = `${baseUrl}/shops`;
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: title,
+      url: canonical,
+      description,
+      sameAs: [FACEBOOK_URL],
+    };
+    const shopLinks = shops
+      .map(
+        (s) =>
+          `<li><a href="/shop/${encodeURIComponent(s.id)}">${escapeHtml(s.name)} (@${escapeHtml(
+            s.handle
+          )}) – ${escapeHtml(s.city)}</a></li>`
+      )
+      .join('');
+    noscriptHtml = `<noscript><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(
+      description
+    )}</p><ul>${shopLinks}</ul></main></noscript>`;
   } else {
     const visibleItems = catParam
       ? catalog.filter((c) => c.category === catParam)
@@ -277,6 +393,7 @@ function injectSeoIntoHtml(
       name: title,
       url: canonical,
       description,
+      sameAs: [FACEBOOK_URL],
       mainEntity: {
         '@type': 'ItemList',
         numberOfItems: visibleItems.length,
@@ -409,13 +526,20 @@ async function startServer() {
       'services',
     ];
     const now = new Date().toISOString().split('T')[0];
-    const catalog = await getPublicCatalog();
+    const [catalog, shops] = await Promise.all([getPublicCatalog(), getPublicShops()]);
 
     const urls = [
       `<url><loc>${escapeXml(baseUrl)}/</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+      `<url><loc>${escapeXml(baseUrl)}/shops</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>`,
       ...categories.map(
         (cat) =>
           `<url><loc>${escapeXml(baseUrl)}/?category=${cat}</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`
+      ),
+      ...shops.map(
+        (shop) =>
+          `<url><loc>${escapeXml(baseUrl)}/shop/${encodeURIComponent(
+            shop.id
+          )}</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`
       ),
       ...catalog.map((item) => {
         const imgXml = item.imageUrl
@@ -455,11 +579,18 @@ async function startServer() {
       appType: 'spa',
     });
 
-    // Inject dynamic product & catalog SEO tags on HTML document requests before Vite serves
+    // Inject dynamic product, shop & catalog SEO tags on HTML document requests before Vite serves
     app.use(async (req: Request, res: Response, next: NextFunction) => {
+      const isSpaRoute =
+        req.path === '/' ||
+        req.path === '/index.html' ||
+        req.path === '/shops' ||
+        req.path.startsWith('/shop/') ||
+        req.path === '/rider/signup' ||
+        req.path === '/rider/jobs';
       if (
         req.method !== 'GET' ||
-        (req.path !== '/' && req.path !== '/index.html') ||
+        !isSpaRoute ||
         !req.headers.accept?.includes('text/html')
       ) {
         next();
@@ -468,8 +599,8 @@ async function startServer() {
       try {
         const indexPath = path.resolve(__dirname, 'index.html');
         const template = fs.readFileSync(indexPath, 'utf8');
-        const catalog = await getPublicCatalog();
-        const seoHtml = injectSeoIntoHtml(template, req, resolveBaseUrl(req), catalog);
+        const [catalog, shops] = await Promise.all([getPublicCatalog(), getPublicShops()]);
+        const seoHtml = injectSeoIntoHtml(template, req, resolveBaseUrl(req), catalog, shops);
         const transformed = await vite.transformIndexHtml(req.originalUrl, seoHtml);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
       } catch (err) {
@@ -486,8 +617,8 @@ async function startServer() {
       const indexFile = path.join(distPath, 'index.html');
       if (fs.existsSync(indexFile)) {
         const html = fs.readFileSync(indexFile, 'utf8');
-        const catalog = await getPublicCatalog();
-        const seoHtml = injectSeoIntoHtml(html, req, resolveBaseUrl(req), catalog);
+        const [catalog, shops] = await Promise.all([getPublicCatalog(), getPublicShops()]);
+        const seoHtml = injectSeoIntoHtml(html, req, resolveBaseUrl(req), catalog, shops);
         res.status(200).type('text/html').send(seoHtml);
       } else {
         res.status(404).send('Build output not found.');

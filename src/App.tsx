@@ -1368,6 +1368,29 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'shops') {
+      applySeoMetadata({
+        title: 'Shops & Verified Stores – Ozara Express',
+        description: 'Discover trusted local shops and brands on Ozara Express. Follow sellers, read customer reviews, and shop directly.',
+        canonicalUrl: `${origin}/shops`,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
+    if (activePage === 'shop_profile' && selectedShop) {
+      applySeoMetadata({
+        title: `${selectedShop.name.slice(0, 42)} – Ozara Express Shop`,
+        description: `${selectedShop.bio || `Shop from ${selectedShop.name} in ${selectedShop.city}, ${selectedShop.country}.`} ${selectedShop.followersCount} followers on Ozara Express.`.slice(0, 158),
+        canonicalUrl: `${origin}/shop/${encodeURIComponent(selectedShop.id)}`,
+        structuredData: buildMarketplaceStructuredData(
+          publicListings.filter((l) => l.ownerId === selectedShop.ownerId),
+          origin
+        ),
+      });
+      return;
+    }
+
     const activeCatObj =
       filters.category !== 'all'
         ? CATEGORY_LIST.find((c) => c.id === filters.category)
@@ -1390,7 +1413,7 @@ export default function App() {
       canonicalUrl: activePage === 'home' ? canonical : baseUrl,
       structuredData: buildMarketplaceStructuredData(filteredListings, origin),
     });
-  }, [activePage, selectedListing, filters.category, detectedCity, detectedCountry, publicListings, filteredListings]);
+  }, [activePage, selectedListing, selectedShop, filters.category, detectedCity, detectedCountry, publicListings, filteredListings]);
 
   const bottomNavActive =
     activePage === 'categories' || activePage === 'saved' || activePage === 'account'
@@ -1719,13 +1742,13 @@ export default function App() {
             hasMyShop={Boolean(myShop)}
           />
         ) : activePage === 'categories' ? (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
-            <div className="mb-5 pb-3 border-b border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between gap-2">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">
+            <div className="mb-4 pb-3 border-b border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between gap-2">
               <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
-                Categories
+                All Categories
               </h1>
-              <span className="text-xs font-mono tabular-nums text-zinc-400">
-                {CATEGORY_LIST.length}
+              <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                {CATEGORY_LIST.length} categories
               </span>
             </div>
             <CategorySlider
@@ -1739,7 +1762,7 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
             {filters.category === 'all' && !filters.searchQuery.trim() ? (
               <>
                 <QuickLinksBar
@@ -1754,22 +1777,44 @@ export default function App() {
                 />
 
                 <CategorySlider
-                  variant="grid"
+                  variant="slider"
                   listings={publicListings}
                   selectedCategory={filters.category}
                   onSelectCategory={(cat) => handleFilterChange({ category: cat })}
+                  onSeeAll={() => navigateTo('categories')}
                 />
 
                 {(isLoadingListings || filteredListings.length > 0) && (
-                  <ProductGrid
-                    listings={filteredListings}
-                    isLoading={isLoadingListings}
-                    savedIds={savedIds}
-                    currentUserUid={userUid}
-                    onToggleSave={handleToggleSave}
-                    onSelectListing={handleSelectListing}
-                    onResetFilters={resetFilters}
-                  />
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between px-0.5">
+                      <div className="flex items-baseline gap-2">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                          Latest Listings
+                        </h2>
+                        {!isLoadingListings && (
+                          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                            {filteredListings.length}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('shops')}
+                        className="text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
+                      >
+                        Explore Shops →
+                      </button>
+                    </div>
+                    <ProductGrid
+                      listings={filteredListings}
+                      isLoading={isLoadingListings}
+                      savedIds={savedIds}
+                      currentUserUid={userUid}
+                      onToggleSave={handleToggleSave}
+                      onSelectListing={handleSelectListing}
+                      onResetFilters={resetFilters}
+                    />
+                  </section>
                 )}
               </>
             ) : (

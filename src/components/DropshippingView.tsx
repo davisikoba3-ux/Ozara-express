@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, Upload, CheckCircle, AlertCircle, DollarSign, Package, Lock, Award, FileText, Clock, XCircle } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Upload, CheckCircle, DollarSign, Package, Lock, FileText, Clock, X } from 'lucide-react';
 import { Listing, UserProfilePrefs, DropshippingApplication } from '../types';
 import { formatUGX } from '../utils/format';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { doc, getDoc, setDoc, onSnapshot, collection, query, limit } from 'firebase/firestore';
+import { doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { SmartImage } from './SmartImage';
 
 interface DropshippingViewProps {
   userUid: string | null;
@@ -150,20 +151,29 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
   const status = application?.status || 'none';
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in space-y-6">
-      <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
+    <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 animate-fade-in space-y-5">
+      <div className="space-y-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Marketplace</span>
+          <span>Back</span>
         </button>
 
-        <div className="flex items-center gap-2 text-xs font-mono tabular-nums font-bold text-[#00B53F]">
-          <DollarSign className="w-4 h-4" />
-          <span>Earn Money — Dropshipping Program</span>
+        <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center shrink-0">
+            <DollarSign className="w-4 h-4" />
+          </div>
+          <div>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white leading-tight">
+              Earn Money — Dropshipping
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Resell wholesale items and keep your profit margin
+            </p>
+          </div>
         </div>
       </div>
 
@@ -203,7 +213,7 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
 
           <form onSubmit={handleVerifySubmit} className="space-y-4 pt-2">
             <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase mb-1">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 National ID Number (NIN) *
               </label>
               <input
@@ -218,23 +228,23 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase mb-1">
-                Upload National ID Picture *
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                National ID Photo *
               </label>
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3">
                 {idImage ? (
-                  <div className="w-24 h-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shrink-0">
+                  <div className="w-24 h-20 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shrink-0">
                     <img src={idImage} alt="ID Preview" className="w-full h-full object-cover" />
                   </div>
                 ) : (
-                  <div className="w-24 h-16 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 shrink-0 border border-dashed border-zinc-300 dark:border-zinc-700">
+                  <div className="w-24 h-20 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 shrink-0 border border-dashed border-zinc-300 dark:border-zinc-700">
                     <FileText className="w-6 h-6" />
                   </div>
                 )}
-                <label className="flex-1 h-16 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center cursor-pointer bg-zinc-50 dark:bg-zinc-950/50 transition">
+                <label className="flex-1 h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center cursor-pointer bg-zinc-50 dark:bg-zinc-950/50 transition text-center">
                   <Upload className="w-4 h-4 text-[#00B53F] mb-1" />
                   <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    {idImage ? 'Change ID Photo' : 'Upload ID Picture'}
+                    {idImage ? 'Change ID Photo' : 'Tap to Upload ID Photo'}
                   </span>
                   <input type="file" accept="image/*" onChange={handleIdUpload} className="hidden" />
                 </label>
@@ -340,7 +350,12 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
                 {allListings.map((item) => (
                   <div key={item.id} className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col justify-between">
                     <div className="p-3.5">
-                      <img src={item.imageUrl} alt={item.title} className="w-full h-36 object-cover rounded-xl mb-3 bg-zinc-100 dark:bg-zinc-800" />
+                      <SmartImage
+                        src={item.imageUrl}
+                        alt={item.title}
+                        containerClassName="relative w-full h-36 rounded-xl mb-3 overflow-hidden bg-zinc-100 dark:bg-zinc-800"
+                        className="w-full h-full object-cover"
+                      />
                       <h4 className="text-xs font-bold text-zinc-950 dark:text-white line-clamp-2">
                         {item.title}
                       </h4>
@@ -367,17 +382,35 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
 
       {/* Resell Pricing Modal */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl max-w-md w-full p-6 space-y-4 border border-zinc-200 dark:border-zinc-800 shadow-2xl animate-fade-in">
-            <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-              Set Your Dropship Price
-            </h3>
-            <p className="text-xs text-zinc-500">
-              {selectedProduct.title} (Wholesale: {formatUGX(selectedProduct.price)})
-            </p>
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedProduct(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-2xl max-w-md w-full p-6 space-y-4 border border-zinc-200 dark:border-zinc-800 shadow-2xl animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                  Set Your Dropship Price
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  {selectedProduct.title} (Wholesale: {formatUGX(selectedProduct.price)})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateCampaign} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase mb-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Your Selling Price (UGX) *
                 </label>
                 <input

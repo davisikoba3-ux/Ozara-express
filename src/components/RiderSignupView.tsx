@@ -7,13 +7,13 @@ import {
   Check,
   Phone,
   ShieldCheck,
-  Navigation,
   ChevronRight,
 } from 'lucide-react';
 import { RiderProfile, RiderVehicleType, UserProfilePrefs } from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { formatUGX } from '../utils/format';
+import { OzaraLoader } from './OzaraLoader';
 
 interface RiderSignupViewProps {
   userUid: string | null;
@@ -179,27 +179,16 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in space-y-5">
+    <div className="max-w-3xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 animate-fade-in space-y-5">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back</span>
         </button>
-
-        {existingRider && (
-          <button
-            type="button"
-            onClick={onOpenJobs}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-semibold transition cursor-pointer"
-          >
-            <Navigation className="w-3.5 h-3.5" />
-            <span>Open Job Board</span>
-          </button>
-        )}
       </div>
 
       {!userUid ? (
@@ -224,8 +213,8 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
           </button>
         </div>
       ) : loading ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center text-xs text-zinc-500">
-          Loading rider profile...
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+          <OzaraLoader variant="section" size="sm" />
         </div>
       ) : (
         <>

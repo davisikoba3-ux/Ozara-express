@@ -362,40 +362,41 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const activeChips = isSellerInThread ? QUICK_SELLER_CHIPS : QUICK_BUYER_CHIPS;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 animate-fade-in">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back</span>
-        </button>
-
-        <div className="flex items-center gap-2">
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 animate-fade-in">
+      {/* Clean Single-Row Top Bar */}
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
-            onClick={handleOpenSupportChat}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-bold transition"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer shrink-0"
           >
-            <Headphones className="w-3.5 h-3.5" />
-            <span>Support Chat</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
           </button>
-          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
-            <MessageSquare className="w-4 h-4 text-[#00B53F]" />
-            <span>My Chats</span>
-          </div>
+          <span className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" aria-hidden="true" />
+          <h1 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-1.5 truncate">
+            <MessageSquare className="w-4 h-4 text-[#00B53F] shrink-0" />
+            <span>Messages</span>
+          </h1>
         </div>
+
+        <button
+          type="button"
+          onClick={handleOpenSupportChat}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-bold transition shrink-0 cursor-pointer"
+        >
+          <Headphones className="w-3.5 h-3.5" />
+          <span>Support</span>
+        </button>
       </div>
 
       {/* Main Container */}
-      <div className="bg-white dark:bg-gray-900 rounded-2xl overflow-hidden shadow-2xs border border-gray-200 dark:border-gray-800 flex flex-col h-[calc(100vh-220px)] min-h-[480px] max-h-[680px]">
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800 flex flex-col h-[calc(100dvh-210px)] min-h-[460px] max-h-[680px]">
         <div className="flex-1 flex overflow-hidden">
           {/* Left Inbox List */}
           <div
-            className={`w-full md:w-80 border-r border-gray-200 dark:border-gray-800 flex-col overflow-hidden bg-gray-50/50 dark:bg-gray-950/30 ${
+            className={`w-full md:w-80 border-r border-zinc-200 dark:border-zinc-800 flex-col overflow-hidden bg-zinc-50/50 dark:bg-zinc-950/30 ${
               selectedChatId ? 'hidden md:flex' : 'flex'
             }`}
           >

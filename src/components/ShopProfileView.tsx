@@ -430,12 +430,12 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
             </div>
 
             {/* Follow + Like Action Buttons */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleToggleFollow}
                 disabled={busyFollow}
-                className={`inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
                   isFollowing
                     ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700'
                     : `${theme.buttonClass} ${theme.buttonHoverClass} text-white shadow-sm`

@@ -52,31 +52,30 @@ export const ReferralsView: React.FC<ReferralsViewProps> = ({
     });
   };
 
-  const handleSimulateReferral = () => {
-    if (!userUid) return;
-    const next = referralCount + 1;
-    setReferralCount(next);
-    try {
-      localStorage.setItem(`ozara_ref_count_${userUid}`, String(next));
-    } catch {}
-    onShowToast('Simulated successful friend referral! +1 progress');
-  };
-
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in space-y-6">
-      <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
+    <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 animate-fade-in space-y-5">
+      <div className="space-y-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Marketplace</span>
+          <span>Back</span>
         </button>
 
-        <div className="flex items-center gap-2 text-xs font-mono tabular-nums font-bold text-[#00B53F]">
-          <Gift className="w-4 h-4" />
-          <span>Referral Rewards Program</span>
+        <div className="flex items-center gap-2.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-600 flex items-center justify-center shrink-0">
+            <Gift className="w-4 h-4" />
+          </div>
+          <div>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white leading-tight">
+              Referral Rewards
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Invite friends and unlock cash prizes &amp; boosts
+            </p>
+          </div>
         </div>
       </div>
 
@@ -150,31 +149,25 @@ export const ReferralsView: React.FC<ReferralsViewProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-between pt-2 text-[11px] text-zinc-400 border-t border-zinc-800/80">
-              <span>Account: {userEmail}</span>
-              <button
-                type="button"
-                onClick={handleSimulateReferral}
-                className="text-[#00B53F] font-semibold hover:underline cursor-pointer"
-              >
-                + Test Referral (Simulate Friend Join)
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-zinc-400 border-t border-zinc-800/80">
+              <span className="truncate">Account: {userEmail}</span>
+              <span className="font-mono text-zinc-300">Code: {referralCode}</span>
             </div>
           </div>
 
           {/* Referral Progress Slider & Prizes */}
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between">
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-7 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                   Milestone Rewards Tracker
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Track your progress toward free prizes and cash bonuses
+                  Track your progress toward prizes and cash bonuses
                 </p>
               </div>
               <span className="text-xs font-mono tabular-nums font-bold text-[#00B53F]">
-                {referralCount} / 50 Referrals
+                {referralCount} / 50
               </span>
             </div>
 
@@ -188,9 +181,10 @@ export const ReferralsView: React.FC<ReferralsViewProps> = ({
               </div>
               <div className="flex justify-between text-[10px] font-mono text-zinc-400">
                 <span>0</span>
-                <span>15</span>
+                <span>3</span>
+                <span>10</span>
                 <span>25</span>
-                <span>50 Referrals</span>
+                <span>50</span>
               </div>
             </div>
 

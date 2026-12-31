@@ -10,6 +10,7 @@ import {
   BadgeCheck,
   ArrowLeft,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { Listing, ShopProfile } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
@@ -99,14 +100,11 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
           <span>Back</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onCreateOrEditShop}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#0F6FFF] to-[#00B53F] hover:opacity-95 text-white text-xs sm:text-sm font-bold shadow-sm shadow-[#0F6FFF]/25 transition active:scale-[0.98] cursor-pointer"
-        >
-          {myShop ? <Store className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          <span>{myShop ? 'My Shop' : 'Create Shop'}</span>
-        </button>
+        {!isLoading && (
+          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+            {filteredShops.length} {filteredShops.length === 1 ? 'shop' : 'shops'}
+          </span>
+        )}
       </div>
 
       {/* Vibrant Hero Banner */}
@@ -155,12 +153,22 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search shops by name, @handle, city, or category..."
+              placeholder="Search shops by name, @handle, city..."
               className="w-full px-2.5 py-2.5 bg-transparent text-xs sm:text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-1 rounded-xl shrink-0">
+          <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-1 rounded-xl shrink-0">
             {(
               [
                 { id: 'popular', label: 'Popular' },
@@ -172,7 +180,7 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setSortBy(opt.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   sortBy === opt.id
                     ? 'bg-[#0F6FFF] text-white shadow-xs'
                     : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
@@ -206,12 +214,7 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
         </div>
       </div>
 
-      {/* Results Count */}
-      <div className="flex items-center justify-between px-1">
-        <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-          {isLoading ? 'Loading shops...' : `${filteredShops.length} ${filteredShops.length === 1 ? 'shop' : 'shops'}`}
-        </span>
-      </div>
+      {/* Category Filter Tabs rendered above */}
 
       {/* Shop Grid */}
       {isLoading ? (

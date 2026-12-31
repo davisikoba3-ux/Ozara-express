@@ -9,6 +9,8 @@ import {
   Shield,
   LocateFixed,
   Store,
+  ChevronDown,
+  X,
 } from 'lucide-react';
 import { PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -54,19 +56,19 @@ export const Header: React.FC<HeaderProps> = ({
   const cities = getCitiesForCountry(selectedCountry);
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
-        {/* Zone 1: Official Ozara Express Logo */}
+    <header className="sticky top-0 z-40 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-5">
+        {/* Official Ozara Express Logo */}
         <button
           type="button"
           onClick={() => onNavigatePage('home')}
           aria-label="Ozara Express home"
           className="inline-flex items-center shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B53F] rounded-lg"
         >
-          <OzaraLogo className="h-6 sm:h-7" />
+          <OzaraLogo className="h-[22px] sm:h-7" />
         </button>
 
-        {/* Unified 2027 Command Search + Location Omnibar (Desktop & Tablet) */}
+        {/* Unified Search + Location Omnibar (Desktop & Tablet) */}
         <div className="flex-1 max-w-xl hidden md:flex items-center bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-full overflow-hidden focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:border-[#00B53F] focus-within:ring-2 focus-within:ring-[#00B53F]/15 transition-all">
           {isAdmin && (
             <div className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800">
@@ -77,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
                 value={selectedCountry}
                 onChange={(e) => onCountryChange(e.target.value)}
                 aria-label="Country"
-                className="pl-7 pr-5 py-2 bg-transparent text-xs font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer appearance-none max-w-[132px]"
+                className="pl-7 pr-6 py-2 bg-transparent text-xs font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer appearance-none max-w-[132px]"
               >
                 <option value="All Countries" className="dark:bg-zinc-900">All Countries</option>
                 {selectedCountry &&
@@ -91,6 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </option>
                 ))}
               </select>
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
             </div>
           )}
 
@@ -105,16 +108,17 @@ export const Header: React.FC<HeaderProps> = ({
               onChange={(e) => onDistrictChange(e.target.value)}
               aria-label="Nearby City"
               className={`${
-                isAdmin ? 'pl-3 pr-5 max-w-[120px]' : 'pl-8 pr-5 max-w-[140px]'
+                isAdmin ? 'pl-3 pr-6 max-w-[120px]' : 'pl-8 pr-6 max-w-[140px]'
               } py-2 bg-transparent text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none cursor-pointer appearance-none`}
             >
-              <option value="All Cities" className="dark:bg-zinc-900">All</option>
+              <option value="All Cities" className="dark:bg-zinc-900">All Cities</option>
               {cities.map((city) => (
                 <option key={city.name} value={city.name} className="dark:bg-zinc-900">
                   {city.name}
                 </option>
               ))}
             </select>
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
           </div>
 
           <div className="relative flex-1 flex items-center">
@@ -123,15 +127,25 @@ export const Header: React.FC<HeaderProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search..."
+              placeholder="Search phones, cars, shops..."
               className="w-full px-2.5 py-2 bg-transparent text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear search"
+                className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onDetectGps}
               disabled={isLocating}
               title="Use my current location"
-              className={`px-3 py-2 text-zinc-400 hover:text-[#00B53F] transition shrink-0 ${
+              className={`px-3 py-2 text-zinc-400 hover:text-[#00B53F] transition shrink-0 cursor-pointer ${
                 isLocating ? 'animate-spin text-[#00B53F]' : ''
               }`}
             >
@@ -141,12 +155,12 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Navigation & Primary Storefront CTA */}
-        <nav className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        <nav className="flex items-center gap-1 sm:gap-2 shrink-0">
           {isAdmin && (
             <button
               type="button"
               onClick={() => onNavigatePage('admin')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+              className={`min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 activePage === 'admin'
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-950'
                   : 'text-[#00B53F] hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
@@ -154,7 +168,7 @@ export const Header: React.FC<HeaderProps> = ({
               title="Admin"
             >
               <Shield className="w-4 h-4" />
-              <span className="hidden sm:inline">Admin</span>
+              <span className="hidden lg:inline">Admin</span>
             </button>
           )}
 
@@ -162,14 +176,14 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onNavigatePage('shops')}
             aria-label="Shops"
-            className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
               activePage === 'shops' || activePage === 'shop_profile' || activePage === 'shop_create'
                 ? 'text-[#0F6FFF] bg-blue-50 dark:bg-blue-950/50'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-[#0F6FFF] hover:bg-blue-50/70 dark:hover:bg-blue-950/30'
             }`}
             title="Shops"
           >
-            <Store className="w-4 h-4 text-[#0F6FFF]" />
+            <Store className="w-[18px] h-[18px] text-[#0F6FFF]" />
             <span className="hidden sm:inline">Shops</span>
           </button>
 
@@ -177,35 +191,41 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenChat}
             aria-label="Chats"
-            className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+            className={`relative min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
               activePage === 'chats'
                 ? 'text-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/40 font-semibold'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
             }`}
             title="Chats"
           >
-            <MessageSquare className="w-4 h-4 text-[#00B53F]" />
+            <MessageSquare className="w-[18px] h-[18px] text-[#00B53F]" />
             <span className="hidden sm:inline">Chats</span>
             {chatCount > 0 && (
-              <span className="font-mono tabular-nums text-[11px] font-bold text-[#00B53F]">
+              <span className="sm:hidden absolute top-1 right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-[#00B53F] text-white text-[9px] font-bold flex items-center justify-center">
+                {chatCount > 9 ? '9+' : chatCount}
+              </span>
+            )}
+            {chatCount > 0 && (
+              <span className="hidden sm:inline font-mono tabular-nums text-[11px] font-bold text-[#00B53F]">
                 ({chatCount})
               </span>
             )}
           </button>
 
+          {/* Profile button shown on tablet/desktop (already in BottomNav on mobile) */}
           <button
             type="button"
             onClick={() => onNavigatePage('account')}
             aria-label="Profile"
-            className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+            className={`hidden md:flex min-w-9 h-9 px-2.5 rounded-xl text-xs sm:text-sm font-medium items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
               activePage === 'account'
                 ? 'text-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/40 font-semibold'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
             }`}
             title="Profile"
           >
-            <User className="w-4 h-4 text-[#00B53F]" />
-            <span className="hidden sm:inline truncate max-w-[96px]">
+            <User className="w-[18px] h-[18px] text-[#00B53F]" />
+            <span className="hidden lg:inline truncate max-w-[96px]">
               {userEmail ? userEmail.split('@')[0] : 'Profile'}
             </span>
           </button>
@@ -214,7 +234,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className={`hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+              className={`hidden md:inline-flex h-9 px-2.5 rounded-xl text-xs sm:text-sm font-medium items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 activePage === 'auth'
                   ? 'text-[#00B53F] font-semibold'
                   : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
@@ -228,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenSell}
-            className="hidden md:inline-flex relative overflow-hidden bg-gradient-to-r from-[#00B53F] to-[#009f37] hover:from-[#00c444] hover:to-[#00a83a] text-white px-4 py-2 rounded-full font-semibold text-xs sm:text-sm transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] shadow-sm shadow-[#00B53F]/25 cursor-pointer"
+            className="hidden md:inline-flex relative overflow-hidden bg-gradient-to-r from-[#00B53F] to-[#009f37] hover:from-[#00c444] hover:to-[#00a83a] text-white px-4 h-9 rounded-full font-semibold text-xs sm:text-sm transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] shadow-sm shadow-[#00B53F]/25 cursor-pointer"
           >
             <span
               aria-hidden="true"
@@ -240,9 +260,9 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
       </div>
 
-      {/* Compact Mobile Search Bar */}
-      <div className="md:hidden px-3 pb-2 pt-1 flex gap-2 border-t border-zinc-100 dark:border-zinc-900">
-        <div className="relative shrink-0 w-24">
+      {/* Clean Mobile Search + City Bar */}
+      <div className="md:hidden px-3 pb-2.5 pt-1.5 flex items-center gap-2 border-t border-zinc-100 dark:border-zinc-900">
+        <div className="relative shrink-0 w-[108px]">
           <div className="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none text-[#00B53F]">
             <MapPin className="w-3.5 h-3.5" />
           </div>
@@ -251,7 +271,7 @@ export const Header: React.FC<HeaderProps> = ({
               value={selectedCountry}
               onChange={(e) => onCountryChange(e.target.value)}
               aria-label="Country"
-              className="w-full pl-6 pr-2 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
+              className="w-full h-9 pl-6 pr-5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
             >
               <option value="All Countries">All</option>
               {selectedCountry &&
@@ -268,31 +288,42 @@ export const Header: React.FC<HeaderProps> = ({
               value={selectedDistrict}
               onChange={(e) => onDistrictChange(e.target.value)}
               aria-label="Nearby City"
-              className="w-full pl-6 pr-2 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
+              className="w-full h-9 pl-6 pr-5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-[11px] font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none appearance-none truncate"
             >
-              <option value="All Cities">All</option>
+              <option value="All Cities">All Cities</option>
               {cities.map((city) => (
                 <option key={city.name} value={city.name}>{city.name}</option>
               ))}
             </select>
           )}
+          <ChevronDown className="w-3 h-3 text-zinc-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
         </div>
 
-        <div className="relative flex-1 flex items-center bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-full">
-          <Search className="w-3.5 h-3.5 text-zinc-400 ml-2.5 shrink-0" />
+        <div className="relative flex-1 flex items-center h-9 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-full focus-within:border-[#00B53F] focus-within:bg-white dark:focus-within:bg-zinc-900 transition">
+          <Search className="w-3.5 h-3.5 text-zinc-400 ml-3 shrink-0" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search..."
+            placeholder="Search products, shops..."
             className="w-full px-2 py-1.5 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label="Clear search"
+              className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onDetectGps}
             disabled={isLocating}
             title="Use my current location"
-            className={`px-2 text-zinc-400 hover:text-[#00B53F] shrink-0 ${
+            className={`px-2.5 text-zinc-400 hover:text-[#00B53F] shrink-0 cursor-pointer ${
               isLocating ? 'animate-spin text-[#00B53F]' : ''
             }`}
           >
@@ -303,3 +334,4 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+
