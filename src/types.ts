@@ -48,7 +48,8 @@ export type PageView =
   | 'shop_create'
   | 'post_request'
   | 'buyer_requests'
-  | 'book_ride';
+  | 'book_ride'
+  | 'shelf_sprout';
 
 export interface Listing {
   id: string;
@@ -424,4 +425,62 @@ export interface HomeBanner {
   createdAt: number;
   updatedAt: number;
 }
+
+export type ShelfBookGenre =
+  | 'Novel'
+  | 'Romance'
+  | 'Thriller'
+  | 'Business'
+  | 'Self-Help'
+  | 'Poetry'
+  | 'Education'
+  | 'Sci-Fi';
+
+export interface ShelfBook {
+  id: string;
+  authorId: string;
+  authorName: string;
+  title: string;
+  synopsis: string;
+  genre: ShelfBookGenre;
+  priceUgx: number; // 0 = Free
+  coverUrl: string;
+  pageCount: number; // 1..4 PDF pages
+  readsCount: number;
+  salesCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ShelfBookPage {
+  id: string;
+  authorId: string;
+  pageNumber: number; // 1..4
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  createdAt: number;
+}
+
+export interface ShelfCartItem {
+  bookId: string;
+  title: string;
+  authorId: string;
+  authorName: string;
+  coverUrl: string;
+  priceUgx: number;
+}
+
+export interface ShelfOrder {
+  id: string;
+  buyerId: string;
+  buyerName: string;
+  buyerPhone: string;
+  note?: string;
+  items: ShelfCartItem[];
+  totalUgx: number;
+  status: 'pending' | 'confirmed' | 'delivered';
+  createdAt: number;
+}
+
 

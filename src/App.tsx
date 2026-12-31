@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ShoppingBag, HandCoins, ArrowRight } from 'lucide-react';
+import { ShoppingBag, HandCoins, ArrowRight, BookOpen } from 'lucide-react';
 import { INITIAL_LISTINGS } from './data/mockListings';
 import { CATEGORY_LIST } from './data/categories';
 import {
@@ -50,6 +50,7 @@ import { OfflineIndicator } from './components/PWAInstallButton';
 import { ConfirmDialog, ConfirmVariant } from './components/ConfirmDialog';
 import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './components/NotificationPopup';
 import { HomeBannerSlider } from './components/HomeBannerSlider';
+import { ShelfSproutView } from './components/ShelfSproutView';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
@@ -655,6 +656,8 @@ export default function App() {
         setActivePage('book_ride');
       } else if (path === '/shops' || hash === '#shops') {
         setActivePage('shops');
+      } else if (path === '/shelf-sprout' || hash === '#shelf-sprout') {
+        setActivePage('shelf_sprout');
       } else if (path.startsWith('/shop/')) {
         const sid = decodeURIComponent(path.replace('/shop/', '').split('/')[0]);
         const match = shops.find((s) => s.id === sid);
@@ -2356,6 +2359,17 @@ export default function App() {
             onOpenRiderJobs={() => navigateTo('rider_jobs', 'book_ride')}
             onShowToast={showToast}
           />
+        ) : activePage === 'shelf_sprout' ? (
+          <ShelfSproutView
+            userUid={userUid}
+            userEmail={userEmail}
+            userName={profilePrefs.displayName || userEmail?.split('@')[0] || ''}
+            userPhone={profilePrefs.phone || ''}
+            isAdmin={isAdmin}
+            onBack={() => navigateTo(returnPage === 'shelf_sprout' ? 'home' : returnPage)}
+            onOpenAuth={() => navigateTo('auth', 'shelf_sprout')}
+            onShowToast={showToast}
+          />
         ) : activePage === 'shops' ? (
           <ShopsDirectoryView
             shops={shops}
@@ -2548,6 +2562,7 @@ export default function App() {
             onOpenRiderSignup={() => navigateTo('rider_signup', 'account')}
             onOpenRiderJobs={() => navigateTo('rider_jobs', 'account')}
             onOpenBookRide={() => navigateTo('book_ride', 'account')}
+            onOpenShelfSprout={() => navigateTo('shelf_sprout', 'account')}
             onOpenMyShop={() => {
               if (myShop) {
                 handleOpenShop(myShop);
@@ -2593,6 +2608,7 @@ export default function App() {
                     else if (clean.includes('rider/signup')) navigateTo('rider_signup', 'home');
                     else if (clean.includes('rider')) navigateTo('rider_jobs', 'home');
                     else if (clean.includes('coin')) navigateTo('coins', 'home');
+                    else if (clean.includes('shelf') || clean.includes('book')) navigateTo('shelf_sprout', 'home');
                   }}
                 />
 
@@ -2606,6 +2622,36 @@ export default function App() {
                     }
                   }}
                 />
+
+                {/* SHELF SPROUT — eBooks & Novels featured strip with professional red NEW badge */}
+                <button
+                  type="button"
+                  onClick={() => navigateTo('shelf_sprout', 'home')}
+                  className="group w-full relative overflow-hidden rounded-2xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-rose-950 dark:from-zinc-900 dark:via-zinc-900 dark:to-rose-950/90 text-white border border-zinc-800/80 p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left shadow-sm hover:shadow-md active:scale-[0.995] transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-11 h-11 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                      <BookOpen className="w-5 h-5 ozara-icon-float" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-display text-sm sm:text-base font-extrabold tracking-tight text-white">
+                          SHELF SPROUT
+                        </span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-600 text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
+                          NEW
+                        </span>
+                      </div>
+                      <p className="text-[11px] sm:text-xs text-zinc-300 truncate mt-0.5">
+                        eBooks &amp; Novels · Upload covers, 4 PDF pages, Top Writers &amp; Cart
+                      </p>
+                    </div>
+                  </div>
+                  <span className="h-8 px-3.5 rounded-xl bg-white text-zinc-950 text-xs font-bold inline-flex items-center gap-1 shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
+                    <span>Explore</span>
+                    <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
+                  </span>
+                </button>
 
                 <CategorySlider
                   variant="slider"

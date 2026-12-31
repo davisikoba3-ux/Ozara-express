@@ -1,5 +1,5 @@
 import React from 'react';
-import { Store, Map, DollarSign, Coins, Bike, PlusCircle } from 'lucide-react';
+import { Store, Map, DollarSign, Coins, Bike, PlusCircle, BookOpen } from 'lucide-react';
 import { PageView } from '../types';
 
 interface QuickLinksBarProps {
@@ -19,7 +19,18 @@ export const QuickLinksBar: React.FC<QuickLinksBarProps> = ({
     hoverRing: string;
     animClass: string;
     delay: string;
+    badge?: string;
   }> = [
+    {
+      id: 'shelf_sprout',
+      label: 'Shelf Sprout',
+      badge: 'NEW',
+      icon: <BookOpen className="w-4 h-4 text-white" />,
+      iconBg: 'bg-gradient-to-br from-rose-600 to-red-600',
+      hoverRing: 'group-hover:shadow-red-500/35',
+      animClass: 'ozara-icon-float',
+      delay: '80ms',
+    },
     {
       id: 'shops',
       label: 'Shops',
@@ -79,15 +90,20 @@ export const QuickLinksBar: React.FC<QuickLinksBarProps> = ({
   return (
     <div
       aria-label="Quick shortcuts"
-      className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-2.5"
+      className="grid grid-cols-4 sm:grid-cols-7 gap-2 sm:gap-2.5"
     >
       {items.map((item) => (
         <button
           key={item.id}
           type="button"
           onClick={() => onNavigate(item.id)}
-          className="group relative overflow-hidden flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.97] transition-all duration-200 cursor-pointer"
+          className="group relative overflow-visible flex flex-col items-center justify-center gap-1.5 py-2.5 px-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.97] transition-all duration-200 cursor-pointer"
         >
+          {item.badge && (
+            <span className="absolute -top-1.5 right-1.5 z-20 px-1.5 py-[1px] rounded-md bg-red-600 text-white text-[8px] font-black uppercase tracking-wider shadow-xs ring-2 ring-white dark:ring-zinc-900">
+              {item.badge}
+            </span>
+          )}
           <span
             className={`relative overflow-hidden w-9 h-9 rounded-xl ${item.iconBg} flex items-center justify-center shadow-xs group-hover:scale-110 group-hover:shadow-md ${item.hoverRing} transition-all duration-200`}
           >
@@ -99,7 +115,7 @@ export const QuickLinksBar: React.FC<QuickLinksBarProps> = ({
               {item.icon}
             </span>
           </span>
-          <span className="text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap group-hover:text-[#00B53F] transition-colors">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap group-hover:text-[#00B53F] transition-colors">
             {item.label}
           </span>
         </button>

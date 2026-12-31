@@ -1129,6 +1129,115 @@ service cloud.firestore {
                             && isValidHomeBanner(request.resource.data);
       allow delete: if isAdmin() && isValidId(bannerId);
     }
+
+    function isValidShelfBook(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'title', 'synopsis', 'genre', 'priceUgx', 'coverUrl', 'pageCount', 'readsCount', 'salesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'authorName', 'title', 'synopsis', 'genre', 'priceUgx', 'coverUrl', 'pageCount', 'readsCount', 'salesCount', 'createdAt', 'updatedAt'])
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.synopsis is string && data.synopsis.size() <= 1000
+        && data.genre in ['Novel', 'Romance', 'Thriller', 'Business', 'Self-Help', 'Poetry', 'Education', 'Sci-Fi']
+        && data.priceUgx is number && data.priceUgx >= 0 && data.priceUgx <= 10000000
+        && data.coverUrl is string && data.coverUrl.size() >= 10 && data.coverUrl.size() <= 500000
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 4
+        && data.readsCount is number && data.readsCount >= 0 && data.readsCount <= 100000000
+        && data.salesCount is number && data.salesCount >= 0 && data.salesCount <= 10000000
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    function isValidShelfPage(data) {
+      return data.keys().hasAll(['authorId', 'pageNumber', 'fileName', 'mimeType', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['authorId', 'pageNumber', 'fileName', 'mimeType', 'dataUrl', 'createdAt'])
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.pageNumber is number && data.pageNumber >= 1 && data.pageNumber <= 4
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+        && data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 850000
+        && data.createdAt is number;
+    }
+
+    function isValidShelfOrder(data) {
+      return data.keys().hasAll(['buyerId', 'buyerName', 'buyerPhone', 'items', 'totalUgx', 'status', 'createdAt'])
+        && data.keys().hasOnly(['buyerId', 'buyerName', 'buyerPhone', 'note', 'items', 'totalUgx', 'status', 'createdAt'])
+        && data.buyerId is string && data.buyerId.size() > 0 && data.buyerId.size() <= 128
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100
+        && data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 40
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25
+        && data.totalUgx is number && data.totalUgx >= 0 && data.totalUgx <= 100000000
+        && data.status in ['pending', 'confirmed', 'delivered']
+        && data.createdAt is number;
+    }
+
+    match /shelf_books/{bookId} {
+      allow list, get: if true;
+      allow create: if request.auth != null
+                    && isValidId(bookId)
+                    && isValidShelfBook(request.resource.data)
+                    && request.resource.data.authorId == request.auth.uid
+                    && request.resource.data.readsCount == 0
+                    && request.resource.data.salesCount == 0;
+      allow update: if isValidId(bookId)
+                    && (
+                      (
+                        isValidShelfBook(request.resource.data)
+                        && (
+                          isAdmin()
+                          || (
+                            request.auth != null
+                            && resource.data.authorId == request.auth.uid
+                            && request.resource.data.authorId == resource.data.authorId
+                            && request.resource.data.readsCount == resource.data.readsCount
+                            && request.resource.data.salesCount == resource.data.salesCount
+                          )
+                        )
+                      )
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readsCount'])
+                        && request.resource.data.readsCount is number
+                        && request.resource.data.readsCount == resource.data.readsCount + 1
+                      )
+                      || (
+                        request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['salesCount'])
+                        && request.resource.data.salesCount is number
+                        && request.resource.data.salesCount == resource.data.salesCount + 1
+                      )
+                    );
+      allow delete: if request.auth != null
+                    && isValidId(bookId)
+                    && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /pages/{pageId} {
+        allow list, get: if true;
+        allow create, update: if request.auth != null
+                              && isValidId(bookId)
+                              && isValidId(pageId)
+                              && isValidShelfPage(request.resource.data)
+                              && (request.resource.data.authorId == request.auth.uid || isAdmin());
+        allow delete: if request.auth != null
+                      && isValidId(bookId)
+                      && isValidId(pageId)
+                      && (resource.data.authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    match /shelf_orders/{orderId} {
+      allow list: if request.auth != null
+                  && (resource.data.buyerId == request.auth.uid || isAdmin());
+      allow get: if request.auth != null
+                 && isValidId(orderId)
+                 && (resource.data.buyerId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(orderId)
+                    && isValidShelfOrder(request.resource.data)
+                    && request.resource.data.buyerId == request.auth.uid
+                    && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin() && isValidId(orderId);
+    }
   }
 }
+
 

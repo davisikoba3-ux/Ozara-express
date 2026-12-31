@@ -44,6 +44,7 @@ import {
   Loader2,
   ArrowRight,
   Tag,
+  BookOpen,
 } from 'lucide-react';
 import {
   collection,
@@ -96,6 +97,7 @@ interface AccountViewProps {
   onOpenRiderSignup: () => void;
   onOpenRiderJobs: () => void;
   onOpenBookRide?: () => void;
+  onOpenShelfSprout?: () => void;
   onOpenMyShop: () => void;
   hasMyShop?: boolean;
   coinsBalance?: number;
@@ -164,6 +166,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   onOpenRiderSignup,
   onOpenRiderJobs,
   onOpenBookRide,
+  onOpenShelfSprout,
   onOpenMyShop,
   hasMyShop = false,
   coinsBalance = 0,
@@ -1217,6 +1220,23 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-[#00B53F]">
                   <Shield className="w-4 h-4" />
                   <span>Admin Console</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-zinc-400" />
+              </button>
+            )}
+
+            {onOpenShelfSprout && (
+              <button
+                type="button"
+                onClick={onOpenShelfSprout}
+                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  <BookOpen className="w-4 h-4 text-red-600" />
+                  <span>SHELF SPROUT</span>
+                  <span className="px-1.5 py-[1px] rounded-md bg-red-600 text-white text-[9px] font-black uppercase tracking-wider">
+                    NEW
+                  </span>
                 </span>
                 <ChevronRight className="w-4 h-4 text-zinc-400" />
               </button>
