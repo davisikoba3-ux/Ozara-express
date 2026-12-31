@@ -49,6 +49,7 @@ import { BookRideView } from './components/BookRideView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ConfirmDialog, ConfirmVariant } from './components/ConfirmDialog';
 import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './components/NotificationPopup';
+import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
@@ -2582,6 +2583,19 @@ export default function App() {
           <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
             {filters.category === 'all' && !filters.searchQuery.trim() ? (
               <>
+                <HomeBannerSlider
+                  onInternalAction={(path) => {
+                    const clean = path.toLowerCase();
+                    if (clean.includes('ride')) navigateTo('book_ride', 'home');
+                    else if (clean.includes('dropship')) navigateTo('dropship', 'home');
+                    else if (clean.includes('shop')) navigateTo('shops', 'home');
+                    else if (clean.includes('sell')) navigateTo('sell', 'home');
+                    else if (clean.includes('rider/signup')) navigateTo('rider_signup', 'home');
+                    else if (clean.includes('rider')) navigateTo('rider_jobs', 'home');
+                    else if (clean.includes('coin')) navigateTo('coins', 'home');
+                  }}
+                />
+
                 <QuickLinksBar
                   hasMyShop={Boolean(myShop)}
                   onNavigate={(page) => {

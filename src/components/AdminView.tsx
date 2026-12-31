@@ -33,6 +33,7 @@ import {
   MapPin,
   IdCard,
   UserCheck,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
   AdReport,
@@ -47,6 +48,7 @@ import {
   RiderVerificationStatus,
 } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
+import { AdminHomeBannersPanel } from './AdminHomeBannersPanel';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { CATEGORY_LIST } from '../data/categories';
 import { formatUGX } from '../utils/format';
@@ -89,7 +91,7 @@ interface AdminViewProps {
   onShowToast: (msg: string) => void;
 }
 
-type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'riders' | 'admins';
+type AdminTab = 'monitor' | 'banners' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'riders' | 'admins';
 
 interface MonitorChat {
   id: string;
@@ -1224,6 +1226,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     alert?: boolean;
   }[] = [
     { id: 'monitor', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
+    { id: 'banners', label: 'Home Banner', icon: <ImageIcon className="w-4 h-4" /> },
     {
       id: 'listings',
       label: 'Listings',
@@ -2931,6 +2934,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {tab === 'banners' && (
+            <AdminHomeBannersPanel
+              adminEmail={userEmail || 'admin'}
+              onShowToast={onShowToast}
+            />
           )}
         </main>
       </div>

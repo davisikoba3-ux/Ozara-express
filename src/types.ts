@@ -411,3 +411,17 @@ export interface AppNotification {
   read: boolean;
   createdAt: number;
 }
+
+export interface HomeBanner {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  subtitle?: string;
+  linkUrl?: string;
+  active: boolean;
+  order: number;
+  postedBy: string;
+  createdAt: number;
+  updatedAt: number;
+}
+

@@ -1107,5 +1107,28 @@ service cloud.firestore {
                     && isValidId(notifId)
                     && (resource.data.userId == request.auth.uid || isAdmin());
     }
+
+    function isValidHomeBanner(data) {
+      return data.keys().hasAll(['imageUrl', 'active', 'order', 'postedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['imageUrl', 'title', 'subtitle', 'linkUrl', 'active', 'order', 'postedBy', 'createdAt', 'updatedAt'])
+        && data.imageUrl is string && data.imageUrl.size() >= 10 && data.imageUrl.size() <= 900000
+        && (!('title' in data) || (data.title is string && data.title.size() <= 100))
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 180))
+        && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 300))
+        && data.active is bool
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && data.postedBy is string && data.postedBy.size() >= 1 && data.postedBy.size() <= 150
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    match /home_banners/{bannerId} {
+      allow list, get: if true;
+      allow create, update: if isAdmin()
+                            && isValidId(bannerId)
+                            && isValidHomeBanner(request.resource.data);
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
   }
 }
+
