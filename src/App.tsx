@@ -1531,6 +1531,7 @@ export default function App() {
             onReportListing={handleReportListing}
             onShareListing={handleShareListing}
             onOpenShop={handleOpenShop}
+            onOpenSell={() => navigateTo('sell', 'product')}
           />
         ) : activePage === 'call' && selectedListing ? (
           <CallView

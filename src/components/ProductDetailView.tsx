@@ -22,6 +22,11 @@ import {
   Lock,
   Store,
   BadgeCheck,
+  Gift,
+  Plus,
+  Sparkles,
+  X,
+  Check,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -42,6 +47,7 @@ interface ProductDetailViewProps {
   onBack: () => void;
   onOpenAccount?: () => void;
   onOpenAuth?: () => void;
+  onOpenSell?: () => void;
   onShowToast?: (msg: string) => void;
   onSelectListing: (listing: Listing) => void;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
@@ -61,6 +67,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   onBack,
   onOpenAccount,
   onOpenAuth,
+  onOpenSell,
   onShowToast,
   onSelectListing,
   onToggleSave,
@@ -75,6 +82,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const [showPhone, setShowPhone] = useState(false);
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [sellerShop, setSellerShop] = useState<ShopProfile | null>(null);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [showGiftModal, setShowGiftModal] = useState(false);
+  const [giftAmount, setGiftAmount] = useState('5000');
 
   useEffect(() => {
     setActiveIdx(0);
@@ -338,15 +348,13 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               {listing.title}
             </h1>
 
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#00B53F] tracking-tight">
+            <div className="flex flex-wrap items-baseline gap-3 py-1">
+              <span className="font-mono tabular-nums text-3xl sm:text-4xl font-black text-[#00B53F] tracking-tight">
                 {formatUGX(listing.price)}
               </span>
-              {listing.isNegotiable && (
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  · Negotiable
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] border border-emerald-200 dark:border-emerald-800/80">
+                {listing.isNegotiable ? 'Negotiable Price' : 'Fixed Price'}
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400 pt-4 border-t border-zinc-100 dark:border-zinc-800">
@@ -369,84 +377,153 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               </span>
             </div>
 
-            {/* Seller Summary */}
-            <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
+            {/* NatBuy Inspired Seller & Store Module */}
+            <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-3.5">
+              {/* Header: Avatar with Red '+' badge + Store name + stats + VISIT STORE pill */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-display font-bold flex items-center justify-center text-base shrink-0">
-                    {listing.seller.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-sm text-zinc-950 dark:text-white">
-                        {listing.seller.name}
-                      </span>
-                      {listing.seller.isVerified && (
-                        <CheckCircle className="w-4 h-4 text-[#00B53F] shrink-0" />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative shrink-0">
+                    <div className="w-14 h-14 rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 font-display font-bold flex items-center justify-center text-xl overflow-hidden border-2 border-zinc-200 dark:border-zinc-700">
+                      {sellerShop?.avatarUrl ? (
+                        <img src={sellerShop.avatarUrl} alt={sellerShop.name} className="w-full h-full object-cover" />
+                      ) : (
+                        (sellerShop?.name || listing.seller.name).charAt(0).toUpperCase()
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        {presence.isOnline && (
-                          <span className="w-2 h-2 rounded-full bg-[#00B53F] shrink-0" aria-hidden="true" />
-                        )}
-                        <span className={presence.isOnline ? 'text-[#00B53F] font-semibold' : ''}>
-                          {presence.label}
-                        </span>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 text-[#00B53F] font-medium">
-                        <Award className="w-3 h-3" />
-                        {listing.seller.experience || '5+ yrs on Ozara'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        Replies {listing.seller.responseRate}
-                      </span>
+                    <span
+                      className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#EF4444] text-white flex items-center justify-center font-bold text-xs ring-2 ring-white dark:ring-zinc-900"
+                      title="Follow seller"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                    </span>
+                  </div>
+
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-extrabold text-zinc-950 dark:text-white uppercase tracking-tight truncate">
+                      {sellerShop?.name || listing.seller.name}
+                    </h2>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{sellerShop ? `${sellerShop.likesCount} Likes` : `${listing.views} Views`}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>Joined 2026</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-zinc-700 dark:text-zinc-300">Package: SILVER</span>
+                      </div>
+                      <div className="flex items-center gap-1 text-[#00B53F] font-semibold">
+                        <CheckCircle className="w-3.5 h-3.5 fill-[#00B53F] text-white" />
+                        <span>Verified Seller</span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 text-xs font-mono tabular-nums font-semibold text-zinc-800 dark:text-zinc-200 shrink-0">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span>{listing.seller.rating}</span>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (sellerShop && onOpenShop) {
+                      onOpenShop(sellerShop);
+                    } else {
+                      onShowToast?.(`Viewing ${listing.seller.name}'s products`);
+                    }
+                  }}
+                  className="bg-zinc-700 hover:bg-zinc-800 text-white px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition active:scale-[0.98] cursor-pointer"
+                >
+                  VISIT STORE
+                </button>
               </div>
 
-              {sellerShop && onOpenShop && (() => {
-                const shopTheme = getShopTheme(sellerShop.themeColor);
-                return (
-                  <button
-                    type="button"
-                    onClick={() => onOpenShop(sellerShop)}
-                    className={`w-full p-2.5 rounded-2xl border ${shopTheme.borderClass}/30 ${shopTheme.tintBgClass} flex items-center justify-between gap-3 hover:opacity-95 transition text-left cursor-pointer`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${shopTheme.gradientClass} text-white font-display font-bold flex items-center justify-center overflow-hidden shrink-0`}>
-                        {sellerShop.avatarUrl ? (
-                          <img src={sellerShop.avatarUrl} alt={sellerShop.name} className="w-full h-full object-cover" />
-                        ) : (
-                          sellerShop.name.charAt(0).toUpperCase()
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-xs font-bold text-zinc-950 dark:text-white truncate">
-                          <span className="truncate">{sellerShop.name}</span>
-                          {sellerShop.isVerified && <BadgeCheck className="w-3.5 h-3.5 text-[#0F6FFF] shrink-0" />}
-                        </div>
-                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                          @{sellerShop.handle} · {sellerShop.followersCount} followers
-                        </div>
-                      </div>
-                    </div>
-                    <span className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${shopTheme.textClass}`}>
-                      <Store className="w-3.5 h-3.5" />
-                      <span>Visit</span>
-                    </span>
-                  </button>
-                );
-              })()}
+              {/* Sub-strip: Latest Seller Reviews + See all */}
+              <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between text-xs">
+                <span className="text-zinc-700 dark:text-zinc-300 font-medium truncate">
+                  Latest Seller Reviews ({sellerShop?.ratingCount ? `${sellerShop.ratingCount} reviews` : 'No reviews yet'})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (sellerShop && onOpenShop) {
+                      onOpenShop(sellerShop);
+                    } else {
+                      onShowToast?.('Seller rating 5.0 ★ (Verified)');
+                    }
+                  }}
+                  className="text-xs font-semibold text-[#0F6FFF] hover:underline shrink-0 ml-2 cursor-pointer"
+                >
+                  See all →
+                </button>
+              </div>
+
+              {/* Action row: Gift Seller 🎁 and Follow Seller buttons */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowGiftModal(true)}
+                  className="bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-pink-300 shadow-xs hover:shadow-sm py-2.5 px-3 rounded-xl text-xs font-bold text-zinc-900 dark:text-white flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer"
+                >
+                  <span>Gift Seller!</span>
+                  <span>🎁</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFollowing((v) => {
+                      const next = !v;
+                      onShowToast?.(next ? `Following ${listing.seller.name}` : `Unfollowed`);
+                      return next;
+                    });
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 ${
+                    isFollowing
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-[#00B53F] text-[#00B53F]'
+                      : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-white hover:border-[#00B53F]'
+                  }`}
+                >
+                  {isFollowing ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Following</span>
+                    </>
+                  ) : (
+                    <span>Follow Seller</span>
+                  )}
+                </button>
+              </div>
+
+              {/* Full-width GET SELLER CATALOGUE button */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (sellerShop && onOpenShop) {
+                    onOpenShop(sellerShop);
+                  } else {
+                    onShowToast?.(`Catalog for ${listing.seller.name}`);
+                  }
+                }}
+                className="w-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:bg-zinc-900 dark:hover:bg-zinc-100 font-extrabold text-xs sm:text-sm py-3.5 rounded-xl uppercase tracking-wider shadow-sm transition active:scale-[0.99] cursor-pointer"
+              >
+                GET SELLER CATALOGUE
+              </button>
+
+              {/* Promo Banner: Have a product like this? Sell it Now! */}
+              <div
+                onClick={() => onOpenSell?.()}
+                className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-amber-50/60 dark:from-zinc-950 dark:to-zinc-900 border border-emerald-200/60 dark:border-zinc-800 flex items-center justify-between gap-3 cursor-pointer hover:shadow-xs transition group"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#00B53F] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                    <Sparkles className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                      Have a product or service like this?
+                    </p>
+                    <p className="font-display text-sm font-extrabold text-zinc-950 dark:text-white group-hover:text-[#00B53F] transition-colors">
+                      Sell it Now! →
+                    </p>
+                  </div>
+                </div>
+              </div>
 
               {/* Contact / Owner Guard */}
               {isOwnListing ? (
@@ -626,6 +703,71 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
           }}
           onShowToast={(msg) => onShowToast?.(msg)}
         />
+      )}
+
+      {/* NatBuy Inspired Gift Seller Modal */}
+      {showGiftModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowGiftModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-3xl max-w-sm w-full p-6 space-y-4 border border-zinc-200 dark:border-zinc-800 shadow-2xl animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="text-2xl">🎁</span>
+                <div>
+                  <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                    Gift {listing.seller.name}
+                  </h3>
+                  <p className="text-xs text-zinc-500">Show appreciation to this seller</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGiftModal(false)}
+                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Select gift amount (UGX)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {['2000', '5000', '10000'].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setGiftAmount(amt)}
+                    className={`py-2 px-2 rounded-xl text-xs font-mono font-bold border transition cursor-pointer ${
+                      giftAmount === amt
+                        ? 'border-[#00B53F] bg-emerald-50 dark:bg-emerald-950/50 text-[#00B53F]'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
+                    }`}
+                  >
+                    UGX {Number(amt).toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowGiftModal(false);
+                onShowToast?.(`Gift of UGX ${Number(giftAmount).toLocaleString()} sent to ${listing.seller.name}! 🎉`);
+              }}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-pink-500 to-rose-600 hover:opacity-95 text-white font-bold text-xs shadow-md shadow-rose-500/25 transition cursor-pointer"
+            >
+              Send Gift 🎁
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

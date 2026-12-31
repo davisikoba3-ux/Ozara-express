@@ -45,30 +45,28 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <span className="text-[10px] leading-tight">Browse</span>
       </button>
 
-      {/* Elevated Live-Animated Center Sell Button */}
-      <button
-        type="button"
-        onClick={onOpenSell}
-        aria-label="Sell"
-        className="flex-1 relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none"
-      >
-        <span className="relative flex items-center justify-center w-12 h-12 animate-sell-float">
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 rounded-2xl bg-[#00B53F] animate-sell-ring"
-          />
-          <span className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-[#00C846] to-[#009b35] text-white flex items-center justify-center shadow-lg shadow-[#00B53F]/30 overflow-hidden group-active:scale-95 transition-transform">
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 w-6 bg-white/30 blur-[2px] animate-sell-sheen pointer-events-none"
-            />
-            <Plus className="w-6 h-6 stroke-[2.5] relative z-10" />
+      {/* Elevated Center Sell Button with NatBuy Curved Dome Notch */}
+      <div className="flex-1 relative flex flex-col items-center justify-center">
+        {/* Curved Dome Backdrop Notch */}
+        <div
+          aria-hidden="true"
+          className="absolute -top-5 w-16 h-16 rounded-full bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 pointer-events-none"
+        />
+
+        <button
+          type="button"
+          onClick={onOpenSell}
+          aria-label="Sell"
+          className="relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none z-10"
+        >
+          <span className="relative flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-[#00A037] via-[#00B53F] to-[#00E04D] text-white shadow-md shadow-[#00B53F]/35 group-active:scale-95 transition-transform">
+            <Plus className="w-6 h-6 stroke-[3]" />
           </span>
-        </span>
-        <span className="text-[10px] font-bold text-[#00B53F] mt-0.5 leading-none">
-          Sell
-        </span>
-      </button>
+          <span className="text-[11px] font-black text-[#00B53F] mt-1 leading-none tracking-tight">
+            Sell
+          </span>
+        </button>
+      </div>
 
       <button
         type="button"

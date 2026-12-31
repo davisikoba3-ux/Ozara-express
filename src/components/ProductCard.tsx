@@ -52,9 +52,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </button>
       </div>
 
-      {/* Simple 2-Line Body: Title + Price */}
+      {/* Body: Title + Bold Money Display */}
       <div className="pt-2.5 px-0.5 flex flex-col justify-between flex-1 gap-1.5">
-        <h3 className="font-display text-sm font-medium text-zinc-900 dark:text-zinc-100 line-clamp-2 leading-snug group-hover:text-[#00B53F] transition-colors">
+        <h3 className="font-display text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200 line-clamp-2 leading-snug group-hover:text-[#00B53F] transition-colors">
           <a
             href={`/?ad=${encodeURIComponent(listing.id)}`}
             onClick={(e) => {
@@ -68,9 +68,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </a>
         </h3>
 
-        <span className="font-mono tabular-nums text-sm sm:text-[15px] font-bold text-[#00B53F] tracking-tight">
-          {formatUGX(listing.price)}
-        </span>
+        <div className="flex items-baseline justify-between gap-1 pt-0.5">
+          <span className="font-mono tabular-nums text-base sm:text-lg font-black text-[#00B53F] tracking-tight">
+            {formatUGX(listing.price)}
+          </span>
+          {listing.isNegotiable && (
+            <span className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">
+              Neg.
+            </span>
+          )}
+        </div>
       </div>
     </article>
   );

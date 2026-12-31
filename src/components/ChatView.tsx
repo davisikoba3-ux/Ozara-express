@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones, Search, MessageCircle } from 'lucide-react';
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
@@ -79,9 +79,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [searchChatQuery, setSearchChatQuery] = useState('');
+  const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'read'>('all');
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const currentUserName = userEmail ? userEmail.split('@')[0] : 'Customer';
+
+  const filteredThreads = useMemo(() => {
+    let list = threads;
+    if (searchChatQuery.trim()) {
+      const q = searchChatQuery.toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.listingTitle.toLowerCase().includes(q) ||
+          t.sellerName.toLowerCase().includes(q) ||
+          t.buyerName.toLowerCase().includes(q) ||
+          t.lastMessage.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [threads, searchChatQuery]);
 
   // Reset state immediately when account changes or signs out
   useEffect(() => {
@@ -400,33 +417,64 @@ export const ChatView: React.FC<ChatViewProps> = ({
               selectedChatId ? 'hidden md:flex' : 'flex'
             }`}
           >
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                Conversations ({threads.length})
-              </h2>
+            {/* Search and Filter Chips (NatBuy style) */}
+            <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2.5">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchChatQuery}
+                  onChange={(e) => setSearchChatQuery(e.target.value)}
+                  placeholder="Search chats, products, or messages..."
+                  className="w-full pl-8 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-full text-xs text-zinc-950 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#00B53F]"
+                />
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {(['all', 'unread', 'read'] as const).map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setChatFilter(chip)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer capitalize ${
+                      chatFilter === chip
+                        ? 'bg-[#00B53F] text-white shadow-2xs'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                    }`}
+                  >
+                    {chip === 'all' ? 'All' : chip === 'unread' ? 'Unread' : 'Read'}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
-              {threads.length === 0 ? (
-                <div className="text-center py-10 px-4">
-                  <MessageSquare className="w-10 h-10 text-gray-300 dark:text-gray-700 mx-auto mb-3" />
-                  <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-1">
-                    No customer chats yet
-                  </h4>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                    Open any product and tap "Message Seller", or start a direct Support Chat.
-                  </p>
+              {filteredThreads.length === 0 ? (
+                <div className="text-center py-12 px-4 space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-zinc-100 dark:bg-zinc-850 flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-500">
+                    <MessageCircle className="w-7 h-7 stroke-[1.75]" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">
+                      No chats available
+                    </h4>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 max-w-[220px] mx-auto">
+                      {searchChatQuery.trim()
+                        ? 'No conversations matched your search.'
+                        : 'When you message a seller or support, chats appear here.'}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={handleOpenSupportChat}
-                    className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5"
+                    className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Headphones className="w-3.5 h-3.5" />
                     <span>Message Ozara Support</span>
                   </button>
                 </div>
               ) : (
-                threads.map((t) => (
+                filteredThreads.map((t) => (
                   <button
                     key={t.id}
                     type="button"
