@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, PlusCircle, Upload, Trash2, Lock, Clock, CheckCircle2 } from 'lucide-react';
-import { CategoryId, Condition, Listing, UserProfilePrefs } from '../types';
+import { CategoryId, Condition, Listing, ShopProfile, UserProfilePrefs } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { auth } from '../firebase';
@@ -18,6 +18,7 @@ interface SellViewProps {
   autoApproveListings?: boolean;
   profilePrefs: UserProfilePrefs;
   detectedCountry: string;
+  myShop?: ShopProfile | null;
 }
 
 const PRODUCT_AGE_OPTIONS = [
@@ -83,9 +84,12 @@ export const SellView: React.FC<SellViewProps> = ({
   autoApproveListings = false,
   profilePrefs,
   detectedCountry,
+  myShop,
 }) => {
   const initialCountry =
-    detectedCountry && detectedCountry !== 'All Countries'
+    myShop?.country && myShop.country !== 'All Countries'
+      ? myShop.country
+      : detectedCountry && detectedCountry !== 'All Countries'
       ? detectedCountry
       : profilePrefs.country && profilePrefs.country !== 'All Countries'
       ? profilePrefs.country
@@ -96,6 +100,7 @@ export const SellView: React.FC<SellViewProps> = ({
   const [price, setPrice] = useState('');
   const [country, setCountry] = useState(initialCountry);
   const [district, setDistrict] = useState(() => {
+    if (myShop?.city) return myShop.city;
     const cities = getCitiesForCountry(initialCountry);
     return cities[0]?.name || profilePrefs.district || 'Kampala';
   });
@@ -108,21 +113,21 @@ export const SellView: React.FC<SellViewProps> = ({
   const [hasCustomUpload, setHasCustomUpload] = useState(false);
   const [description, setDescription] = useState('');
   const [sellerName, setSellerName] = useState(
-    profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller')
+    myShop?.name || profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller')
   );
-  const [sellerPhone, setSellerPhone] = useState(profilePrefs.phone || '');
-  const [sellerWhatsapp, setSellerWhatsapp] = useState(profilePrefs.whatsapp || '');
+  const [sellerPhone, setSellerPhone] = useState(myShop?.phone || profilePrefs.phone || '');
+  const [sellerWhatsapp, setSellerWhatsapp] = useState(myShop?.whatsapp || profilePrefs.whatsapp || '');
   const [sellerExperience, setSellerExperience] = useState(
     profilePrefs.experience || '5+ yrs on Ozara'
   );
   const [formError, setFormError] = useState('');
 
   React.useEffect(() => {
-    setSellerName((prev) => profilePrefs.displayName || prev || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller'));
-    setSellerPhone((prev) => profilePrefs.phone || prev);
-    setSellerWhatsapp((prev) => profilePrefs.whatsapp || prev);
+    setSellerName((prev) => myShop?.name || profilePrefs.displayName || prev || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller'));
+    setSellerPhone((prev) => myShop?.phone || profilePrefs.phone || prev);
+    setSellerWhatsapp((prev) => myShop?.whatsapp || profilePrefs.whatsapp || prev);
     setSellerExperience(profilePrefs.experience || '5+ yrs on Ozara');
-  }, [profilePrefs, userEmail]);
+  }, [profilePrefs, userEmail, myShop]);
 
   const availableCities = getCitiesForCountry(country);
 

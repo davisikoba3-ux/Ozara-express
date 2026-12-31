@@ -17,21 +17,34 @@ import {
   Clock,
   Settings,
   Radio,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
-import { DeliveryOrder, RiderProfile } from '../types';
+import {
+  DeliveryOrder,
+  RideRequest,
+  RiderBeacon,
+  RiderProfile,
+  RiderVerificationStatus,
+} from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   collection,
   doc,
   onSnapshot,
   query,
+  setDoc,
   where,
   limit,
   updateDoc,
   increment,
 } from 'firebase/firestore';
 import { formatUGX } from '../utils/format';
-import { formatDeliveryStatusLabel, KAMPALA_CENTER } from '../utils/kampalaDelivery';
+import {
+  formatDeliveryStatusLabel,
+  formatRideStatusLabel,
+  KAMPALA_CENTER,
+} from '../utils/kampalaDelivery';
 import { DeliveryMap, MapJobMarker, RouteMetrics } from './DeliveryMap';
 
 interface RiderJobsViewProps {
@@ -55,11 +68,14 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
   const [loadingRider, setLoadingRider] = useState(true);
   const [waitingOrders, setWaitingOrders] = useState<DeliveryOrder[]>([]);
   const [myOrders, setMyOrders] = useState<DeliveryOrder[]>([]);
+  const [waitingRides, setWaitingRides] = useState<RideRequest[]>([]);
+  const [myRides, setMyRides] = useState<RideRequest[]>([]);
+  const [liveBeacons, setLiveBeacons] = useState<RiderBeacon[]>([]);
   const [tab, setTab] = useState<JobsTab>('available');
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [gpsActive, setGpsActive] = useState(false);
+  const [gpsActive, setGpsActive] = useState(true);
   const [gpsError, setGpsError] = useState('');
   const [lastGpsSyncedAt, setLastGpsSyncedAt] = useState<number | null>(null);
   const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -92,16 +108,30 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       (snap) => {
         if (snap.exists()) {
           const d = snap.data();
+          const verificationStatus: RiderVerificationStatus =
+            d.verificationStatus === 'approved' || d.verificationStatus === 'rejected'
+              ? d.verificationStatus
+              : 'pending';
           setRider({
             id: snap.id,
             userId: d.userId || userUid,
             fullName: d.fullName || 'Rider',
             phoneNumber: d.phoneNumber || '',
+            secondaryPhone: typeof d.secondaryPhone === 'string' ? d.secondaryPhone : undefined,
+            ninNumber: typeof d.ninNumber === 'string' ? d.ninNumber : undefined,
             vehicleType: d.vehicleType || 'Boda Boda',
             plateNumber: d.plateNumber || '',
+            idFrontUrl: typeof d.idFrontUrl === 'string' ? d.idFrontUrl : undefined,
+            idBackUrl: typeof d.idBackUrl === 'string' ? d.idBackUrl : undefined,
+            passportPhotoUrl:
+              typeof d.passportPhotoUrl === 'string' ? d.passportPhotoUrl : undefined,
+            verificationStatus,
+            rejectionReason:
+              typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
             isAvailable: Boolean(d.isAvailable),
             currentLat: typeof d.currentLat === 'number' ? d.currentLat : undefined,
             currentLng: typeof d.currentLng === 'number' ? d.currentLng : undefined,
+            lastGpsAt: typeof d.lastGpsAt === 'number' ? d.lastGpsAt : undefined,
             completedDeliveries: typeof d.completedDeliveries === 'number' ? d.completedDeliveries : 0,
             totalEarned: typeof d.totalEarned === 'number' ? d.totalEarned : 0,
             createdAt: typeof d.createdAt === 'number' ? d.createdAt : 0,
@@ -119,9 +149,11 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     return () => unsub();
   }, [userUid]);
 
-  // Subscribe to waiting jobs and rider's assigned orders once registered
+  const isApprovedRider = rider?.verificationStatus === 'approved';
+
+  // Subscribe to waiting jobs and rider's assigned orders once admin-approved
   useEffect(() => {
-    if (!userUid || !rider) {
+    if (!userUid || !rider || !isApprovedRider) {
       setWaitingOrders([]);
       setMyOrders([]);
       return;
@@ -174,7 +206,110 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       unsubWaiting();
       unsubMine();
     };
-  }, [userUid, Boolean(rider)]);
+  }, [userUid, Boolean(rider), isApprovedRider]);
+
+  // Subscribe to waiting passenger pickup rides and rider's assigned rides once admin-approved
+  useEffect(() => {
+    if (!userUid || !rider || !isApprovedRider) {
+      setWaitingRides([]);
+      setMyRides([]);
+      return;
+    }
+
+    const qSearchingRides = query(
+      collection(db, 'rides'),
+      where('status', '==', 'searching'),
+      limit(30)
+    );
+    const unsubSearching = onSnapshot(
+      qSearchingRides,
+      (snap) => {
+        const list: RideRequest[] = [];
+        snap.forEach((docSnap) => {
+          list.push({ id: docSnap.id, ...(docSnap.data() as Omit<RideRequest, 'id'>) });
+        });
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setWaitingRides(list);
+      },
+      () => {}
+    );
+
+    const qMyRides = query(
+      collection(db, 'rides'),
+      where('driverId', '==', userUid),
+      limit(50)
+    );
+    const unsubMyRides = onSnapshot(
+      qMyRides,
+      (snap) => {
+        const list: RideRequest[] = [];
+        snap.forEach((docSnap) => {
+          list.push({ id: docSnap.id, ...(docSnap.data() as Omit<RideRequest, 'id'>) });
+        });
+        list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        setMyRides(list);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubSearching();
+      unsubMyRides();
+    };
+  }, [userUid, Boolean(rider), isApprovedRider]);
+
+  // Subscribe to live GPS beacons of all online bikes & drivers
+  useEffect(() => {
+    const qBeacons = query(
+      collection(db, 'rider_beacons'),
+      where('isOnline', '==', true),
+      limit(50)
+    );
+    const unsubBeacons = onSnapshot(
+      qBeacons,
+      (snap) => {
+        const list: RiderBeacon[] = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            riderId: String(data.riderId || d.id),
+            name: String(data.name || 'Rider'),
+            vehicleType: (data.vehicleType as RiderBeacon['vehicleType']) || 'Boda Boda',
+            plateNumber: typeof data.plateNumber === 'string' ? data.plateNumber : undefined,
+            lat: Number(data.lat) || KAMPALA_CENTER.lat,
+            lng: Number(data.lng) || KAMPALA_CENTER.lng,
+            isOnline: Boolean(data.isOnline),
+            updatedAt: Number(data.updatedAt) || Date.now(),
+          };
+        });
+        setLiveBeacons(list);
+      },
+      () => {}
+    );
+    return () => unsubBeacons();
+  }, []);
+
+  // Automatically enable always-streaming GPS whenever approved rider is online
+  useEffect(() => {
+    if (isApprovedRider && rider?.isAvailable) {
+      setGpsActive(true);
+    } else if (!isApprovedRider) {
+      setGpsActive(false);
+    }
+  }, [isApprovedRider, rider?.isAvailable]);
+
+  const activeRide = useMemo(
+    () =>
+      myRides.find(
+        (r) => r.status === 'accepted' || r.status === 'arrived' || r.status === 'in_progress'
+      ) || null,
+    [myRides]
+  );
+
+  const completedRides = useMemo(
+    () => myRides.filter((r) => r.status === 'completed'),
+    [myRides]
+  );
 
   const activeJobs = useMemo(
     () => myOrders.filter((o) => o.deliveryStatus === 'accepted' || o.deliveryStatus === 'picked_up'),
@@ -191,32 +326,42 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     () => waitingOrders.find((o) => o.id === selectedJobId) || waitingOrders[0] || null,
     [waitingOrders, selectedJobId]
   );
+  const selectedWaitingRide = useMemo(
+    () => waitingRides.find((r) => r.id === selectedJobId) || null,
+    [waitingRides, selectedJobId]
+  );
 
-  // Auto-switch to active tab when rider has an active job on load
+  // Auto-switch to active tab when rider has an active job or ride on load
   const autoSwitchedRef = useRef(false);
   useEffect(() => {
-    if (!autoSwitchedRef.current && activeOrder) {
+    if (!autoSwitchedRef.current && (activeOrder || activeRide)) {
       autoSwitchedRef.current = true;
       setTab('active');
     }
-  }, [activeOrder?.id]);
+  }, [activeOrder?.id, activeRide?.id]);
 
   // Clear stale route metrics when switching focused job
   useEffect(() => {
     setRouteMetrics(null);
-  }, [tab, selectedWaitingOrder?.id, activeOrder?.id]);
+  }, [tab, selectedWaitingOrder?.id, selectedWaitingRide?.id, activeOrder?.id, activeRide?.id]);
 
   const computedTotalEarned = useMemo(() => {
     const fromOrders = completedJobs.reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
-    return Math.max(rider?.totalEarned || 0, fromOrders);
-  }, [completedJobs, rider?.totalEarned]);
+    const fromRides = completedRides.reduce((sum, r) => sum + (r.fareUgx || 0), 0);
+    return Math.max(rider?.totalEarned || 0, fromOrders + fromRides);
+  }, [completedJobs, completedRides, rider?.totalEarned]);
 
   const computedCompletedCount = useMemo(
-    () => Math.max(rider?.completedDeliveries || 0, completedJobs.length),
-    [completedJobs.length, rider?.completedDeliveries]
+    () => Math.max(rider?.completedDeliveries || 0, completedJobs.length + completedRides.length),
+    [completedJobs.length, completedRides.length, rider?.completedDeliveries]
   );
 
-  const pushRiderCoords = async (orderId: string | null, lat: number, lng: number) => {
+  const pushRiderCoords = async (
+    orderId: string | null,
+    rideId: string | null,
+    lat: number,
+    lng: number
+  ) => {
     const now = Date.now();
     setMyCoords({ lat, lng });
     try {
@@ -228,10 +373,29 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
           updatedAt: now,
         });
       }
-      if (userUid) {
+      if (rideId) {
+        await updateDoc(doc(db, 'rides', rideId), {
+          driverLat: lat,
+          driverLng: lng,
+          driverUpdatedAt: now,
+          updatedAt: now,
+        });
+      }
+      if (userUid && rider && rider.verificationStatus === 'approved') {
         await updateDoc(doc(db, 'riders', userUid), {
           currentLat: lat,
           currentLng: lng,
+          lastGpsAt: now,
+          updatedAt: now,
+        });
+        await setDoc(doc(db, 'rider_beacons', userUid), {
+          riderId: userUid,
+          name: rider.fullName,
+          vehicleType: rider.vehicleType,
+          plateNumber: rider.plateNumber || '',
+          lat,
+          lng,
+          isOnline: rider.isAvailable,
           updatedAt: now,
         });
       }
@@ -241,9 +405,9 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     }
   };
 
-  // Live GPS broadcast watcher (writes to active order & rider profile every 4 seconds)
+  // Always-streaming GPS watcher (streams to rider_beacons + active order/ride every 3.5s)
   useEffect(() => {
-    if (!gpsActive || !userUid) {
+    if (!gpsActive || !userUid || !rider || !isApprovedRider) {
       if (watchIdRef.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
@@ -262,15 +426,20 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       (pos) => {
         const now = Date.now();
         setMyCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        if (now - lastGpsWriteRef.current < 4000) return;
+        if (now - lastGpsWriteRef.current < 3500) return;
         lastGpsWriteRef.current = now;
-        pushRiderCoords(activeOrder?.id || null, pos.coords.latitude, pos.coords.longitude);
+        pushRiderCoords(
+          activeOrder?.id || null,
+          activeRide?.id || null,
+          pos.coords.latitude,
+          pos.coords.longitude
+        );
       },
       (err) => {
         setGpsError(err.message || 'Location permission denied.');
         setGpsActive(false);
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 2500, timeout: 10000 }
     );
 
     return () => {
@@ -279,7 +448,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
         watchIdRef.current = null;
       }
     };
-  }, [gpsActive, activeOrder?.id, userUid]);
+  }, [gpsActive, activeOrder?.id, activeRide?.id, userUid, Boolean(rider), isApprovedRider, rider?.isAvailable]);
 
   const handleAcceptJob = async (order: DeliveryOrder) => {
     if (!userUid || !rider) return;
@@ -305,11 +474,83 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       onShowToast('Job accepted — live GPS tracking active');
 
       navigator.geolocation?.getCurrentPosition(
-        (pos) => pushRiderCoords(order.id, pos.coords.latitude, pos.coords.longitude),
+        (pos) => pushRiderCoords(order.id, null, pos.coords.latitude, pos.coords.longitude),
         () => {}
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAcceptRide = async (ride: RideRequest) => {
+    if (!userUid || !rider) return;
+    setBusyId(ride.id);
+    const now = Date.now();
+    const startLat = myCoords?.lat ?? rider.currentLat ?? ride.pickupLat;
+    const startLng = myCoords?.lng ?? rider.currentLng ?? ride.pickupLng;
+    try {
+      await updateDoc(doc(db, 'rides', ride.id), {
+        status: 'accepted',
+        driverId: userUid,
+        driverName: rider.fullName,
+        driverPhone: rider.phoneNumber,
+        driverPlate: rider.plateNumber || '',
+        driverLat: startLat,
+        driverLng: startLng,
+        driverUpdatedAt: now,
+        updatedAt: now,
+      });
+      setTab('active');
+      setPanelOpen(true);
+      setGpsActive(true);
+      onShowToast('Passenger pickup accepted — streaming live GPS!');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `rides/${ride.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUpdateRideStatus = async (
+    ride: RideRequest,
+    nextStatus: 'arrived' | 'in_progress' | 'completed'
+  ) => {
+    if (!userUid || !rider) return;
+    setBusyId(ride.id);
+    const now = Date.now();
+    try {
+      await updateDoc(doc(db, 'rides', ride.id), {
+        status: nextStatus,
+        driverLat:
+          myCoords?.lat ??
+          ride.driverLat ??
+          (nextStatus === 'completed' ? ride.dropoffLat : ride.pickupLat),
+        driverLng:
+          myCoords?.lng ??
+          ride.driverLng ??
+          (nextStatus === 'completed' ? ride.dropoffLng : ride.pickupLng),
+        driverUpdatedAt: now,
+        updatedAt: now,
+      });
+      if (nextStatus === 'completed') {
+        await updateDoc(doc(db, 'riders', userUid), {
+          completedDeliveries: increment(1),
+          totalEarned: increment(ride.fareUgx),
+          updatedAt: now,
+        });
+        setTab('earnings');
+        onShowToast(`Trip completed! +${formatUGX(ride.fareUgx)}`);
+      } else {
+        onShowToast(
+          nextStatus === 'arrived'
+            ? 'Passenger notified that you arrived'
+            : 'Trip started!'
+        );
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `rides/${ride.id}`);
     } finally {
       setBusyId(null);
     }
@@ -362,8 +603,8 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
         const lng = pos.coords.longitude;
         setMyCoords({ lat, lng });
         setRecenterSignal((n) => n + 1);
-        if (activeOrder) {
-          await pushRiderCoords(activeOrder.id, lat, lng);
+        if (activeOrder || activeRide) {
+          await pushRiderCoords(activeOrder?.id || null, activeRide?.id || null, lat, lng);
           onShowToast('Live location updated');
         }
       },
@@ -378,13 +619,30 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
 
   const handleToggleAvailability = async () => {
     if (!userUid || !rider) return;
+    if (rider.verificationStatus !== 'approved') {
+      onShowToast('Admin approval required before going online');
+      onOpenSignup();
+      return;
+    }
     const next = !rider.isAvailable;
+    const now = Date.now();
     try {
       await updateDoc(doc(db, 'riders', userUid), {
         isAvailable: next,
-        updatedAt: Date.now(),
+        updatedAt: now,
       });
-      onShowToast(next ? 'You are Online' : 'You are Offline');
+      await setDoc(doc(db, 'rider_beacons', userUid), {
+        riderId: userUid,
+        name: rider.fullName,
+        vehicleType: rider.vehicleType,
+        plateNumber: rider.plateNumber || '',
+        lat: myCoords?.lat ?? rider.currentLat ?? KAMPALA_CENTER.lat,
+        lng: myCoords?.lng ?? rider.currentLng ?? KAMPALA_CENTER.lng,
+        isOnline: next,
+        updatedAt: now,
+      });
+      setGpsActive(next);
+      onShowToast(next ? 'Online · Streaming Live GPS Everywhere' : 'You are Offline');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `riders/${userUid}`);
     }
@@ -392,8 +650,8 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
 
   // Build map markers & active route based on current view
   const jobMarkers = useMemo<MapJobMarker[]>(() => {
-    if (tab === 'active' && activeOrder) return [];
-    return waitingOrders.map((o) => ({
+    if (tab === 'active' && (activeOrder || activeRide)) return [];
+    const orderPins: MapJobMarker[] = waitingOrders.map((o) => ({
       id: o.id,
       pickupLat: o.pickupLat,
       pickupLng: o.pickupLng,
@@ -401,19 +659,42 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       dropoffLat: o.dropoffLat,
       dropoffLng: o.dropoffLng,
       dropoffLabel: o.dropoffArea,
-      title: o.listingTitle,
+      title: `Delivery: ${o.listingTitle}`,
       feeUgx: o.deliveryFee,
     }));
-  }, [tab, activeOrder, waitingOrders]);
+    const ridePins: MapJobMarker[] = waitingRides.map((r) => ({
+      id: r.id,
+      pickupLat: r.pickupLat,
+      pickupLng: r.pickupLng,
+      pickupLabel: r.pickupArea,
+      dropoffLat: r.dropoffLat,
+      dropoffLng: r.dropoffLng,
+      dropoffLabel: r.dropoffArea,
+      title: `Pickup (${r.vehicleType}): ${r.passengerName}`,
+      feeUgx: r.fareUgx,
+    }));
+    return [...ridePins, ...orderPins];
+  }, [tab, activeOrder, activeRide, waitingOrders, waitingRides]);
+
+  const focusedRoute =
+    tab === 'active' && activeRide
+      ? activeRide
+      : tab === 'active' && activeOrder
+      ? activeOrder
+      : selectedWaitingRide || selectedWaitingOrder;
 
   const focusedOrder = tab === 'active' && activeOrder ? activeOrder : selectedWaitingOrder;
 
   const liveRiderLat =
-    tab === 'active' && activeOrder?.riderLat != null
+    tab === 'active' && activeRide?.driverLat != null
+      ? activeRide.driverLat
+      : tab === 'active' && activeOrder?.riderLat != null
       ? activeOrder.riderLat
       : myCoords?.lat ?? rider?.currentLat ?? KAMPALA_CENTER.lat;
   const liveRiderLng =
-    tab === 'active' && activeOrder?.riderLng != null
+    tab === 'active' && activeRide?.driverLng != null
+      ? activeRide.driverLng
+      : tab === 'active' && activeOrder?.riderLng != null
       ? activeOrder.riderLng
       : myCoords?.lng ?? rider?.currentLng ?? KAMPALA_CENTER.lng;
 
@@ -421,21 +702,34 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
     <div className="fixed inset-0 w-screen h-dvh bg-zinc-100 dark:bg-zinc-950 overflow-hidden z-40">
       {/* FULL-PAGE OPENSTREETMAP CANVAS */}
       <DeliveryMap
-        pickupLat={focusedOrder?.pickupLat}
-        pickupLng={focusedOrder?.pickupLng}
-        pickupLabel={focusedOrder?.pickupArea}
-        dropoffLat={focusedOrder?.dropoffLat}
-        dropoffLng={focusedOrder?.dropoffLng}
-        dropoffLabel={focusedOrder?.dropoffArea}
+        pickupLat={focusedRoute?.pickupLat}
+        pickupLng={focusedRoute?.pickupLng}
+        pickupLabel={focusedRoute?.pickupArea}
+        dropoffLat={focusedRoute?.dropoffLat}
+        dropoffLng={focusedRoute?.dropoffLng}
+        dropoffLabel={focusedRoute?.dropoffArea}
         riderLat={liveRiderLat}
         riderLng={liveRiderLng}
         riderLabel={rider?.fullName || 'You'}
-        trackingCollection={tab === 'active' && activeOrder ? 'orders' : undefined}
-        trackingDocId={tab === 'active' && activeOrder ? activeOrder.id : null}
+        trackingCollection={
+          tab === 'active' && activeRide
+            ? 'rides'
+            : tab === 'active' && activeOrder
+            ? 'orders'
+            : undefined
+        }
+        trackingDocId={
+          tab === 'active' && activeRide
+            ? activeRide.id
+            : tab === 'active' && activeOrder
+            ? activeOrder.id
+            : null
+        }
+        liveBeacons={liveBeacons.filter((b) => b.riderId !== userUid)}
         enable3DToggle={true}
         controlsTopClassName="top-16"
         jobMarkers={jobMarkers}
-        selectedJobId={focusedOrder?.id || null}
+        selectedJobId={focusedRoute?.id || null}
         onSelectJob={(id) => {
           setSelectedJobId(id);
           setTab('available');
@@ -461,7 +755,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          {rider && (
+          {rider && isApprovedRider && (
             <button
               type="button"
               onClick={handleToggleAvailability}
@@ -529,7 +823,7 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
       </div>
 
       {/* FLOATING RIDER MODE BROADCAST BUTTON (Bottom-Right on Desktop) */}
-      {rider && (
+      {rider && isApprovedRider && (
         <div className="hidden md:flex fixed right-4 bottom-8 z-[500] flex-col items-end gap-1.5">
           <button
             type="button"
@@ -585,10 +879,10 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             </div>
             <div>
               <h1 className="font-display text-base font-bold text-zinc-950 dark:text-white leading-tight">
-                {userUid ? 'Register to Take Jobs' : 'Ozara Live Rider Map'}
+                {userUid ? 'Verify KYC to Take Jobs' : 'Ozara Live Rider Map'}
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Live Kampala map · Earn UGX 5,000+ per drop
+                ID Front/Back, Passport &amp; 2 phones required for rider approval
               </p>
             </div>
           </div>
@@ -598,13 +892,57 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
             onClick={userUid ? onOpenSignup : onOpenAuth}
             className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
-            {userUid ? 'Register Your Vehicle' : 'Sign in to Start Riding'}
+            {userUid ? 'Complete Rider KYC Registration' : 'Sign in to Start Riding'}
           </button>
         </div>
       )}
 
-      {/* REGISTERED RIDER FLOATING DRAWER (Desktop Left Panel / Mobile Bottom Sheet) */}
-      {rider && (
+      {/* PENDING OR REJECTED RIDER KYC LOCK CALLOUT */}
+      {rider && !isApprovedRider && (
+        <div className="fixed bottom-4 left-3 right-3 md:left-4 md:right-auto md:w-[385px] z-[500] bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl p-5 space-y-3.5">
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                rider.verificationStatus === 'rejected'
+                  ? 'bg-red-100 dark:bg-red-950/70 text-red-600 dark:text-red-400'
+                  : 'bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              {rider.verificationStatus === 'rejected' ? (
+                <ShieldAlert className="w-5 h-5" />
+              ) : (
+                <ShieldCheck className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display text-sm font-bold text-zinc-950 dark:text-white leading-tight">
+                {rider.verificationStatus === 'rejected'
+                  ? 'Rider Verification Rejected'
+                  : 'Admin Photo Verification Pending'}
+              </h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                {rider.verificationStatus === 'rejected'
+                  ? rider.rejectionReason ||
+                    'Please retake clear, unblurred Front ID, Back ID, and Passport photos.'
+                  : 'Ozara Admin is reviewing your Front ID, Back ID, Passport photo, and phone contacts. Live dispatch unlocks once approved.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenSignup}
+            className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl text-xs font-semibold transition cursor-pointer"
+          >
+            {rider.verificationStatus === 'rejected'
+              ? 'Update Photos & Resubmit KYC'
+              : 'View My KYC Status'}
+          </button>
+        </div>
+      )}
+
+      {/* APPROVED REGISTERED RIDER FLOATING DRAWER (Desktop Left Panel / Mobile Bottom Sheet) */}
+      {rider && isApprovedRider && (
         <aside
           className={`fixed z-[500] bg-white/96 dark:bg-zinc-900/96 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 shadow-2xl flex flex-col transition-all duration-200
             bottom-0 left-0 right-0 rounded-t-3xl md:rounded-2xl md:bottom-4 md:left-4 md:right-auto md:w-[376px] md:top-16
@@ -622,15 +960,17 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
                 <Bike className="w-4 h-4 text-[#00B53F]" />
                 <span>
                   {tab === 'available'
-                    ? `${waitingOrders.length} Waiting`
+                    ? `${waitingRides.length + waitingOrders.length} Waiting`
                     : tab === 'active'
-                    ? activeOrder
+                    ? activeRide
+                      ? formatRideStatusLabel(activeRide.status)
+                      : activeOrder
                       ? formatDeliveryStatusLabel(activeOrder.deliveryStatus)
-                      : 'Active Drop'
+                      : 'Active Trip'
                     : `${computedCompletedCount} Completed`}
                 </span>
               </div>
-              {routeMetrics && focusedOrder && (
+              {routeMetrics && focusedRoute && (
                 <span className="md:hidden font-mono tabular-nums text-[11px] font-bold text-[#00B53F] pt-1">
                   · {routeMetrics.durationMin}m ({routeMetrics.distanceKm} km)
                 </span>
@@ -647,9 +987,21 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
               <div className="flex items-center gap-4 px-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
                 {(
                   [
-                    { id: 'available', label: 'Jobs', count: waitingOrders.length },
-                    { id: 'active', label: 'Active', count: activeJobs.length },
-                    { id: 'earnings', label: 'Earnings', count: completedJobs.length },
+                    {
+                      id: 'available',
+                      label: 'Jobs',
+                      count: waitingRides.length + waitingOrders.length,
+                    },
+                    {
+                      id: 'active',
+                      label: 'Active',
+                      count: activeJobs.length + (activeRide ? 1 : 0),
+                    },
+                    {
+                      id: 'earnings',
+                      label: 'Earnings',
+                      count: completedJobs.length + completedRides.length,
+                    },
                   ] as const
                 ).map((t) => {
                   const active = tab === t.id;
@@ -706,14 +1058,74 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
                       )}
                     </div>
 
-                    {waitingOrders.length === 0 ? (
+                    {waitingRides.map((ride) => {
+                      const isSelected = selectedWaitingRide?.id === ride.id;
+                      return (
+                        <div
+                          key={ride.id}
+                          onClick={() => setSelectedJobId(ride.id)}
+                          className={`rounded-xl border p-3.5 space-y-2.5 transition cursor-pointer ${
+                            isSelected
+                              ? 'border-[#0F6FFF] bg-blue-50/50 dark:bg-blue-950/30'
+                              : 'border-zinc-200 dark:border-zinc-800 hover:border-[#0F6FFF]/60'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F6FFF]">
+                                Passenger Pickup · {ride.vehicleType}
+                              </span>
+                              <h3 className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                                {ride.passengerName}
+                              </h3>
+                              <p className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                                {ride.distanceKm} km trip
+                              </p>
+                            </div>
+                            <div className="font-mono tabular-nums text-sm font-bold text-[#00B53F] shrink-0">
+                              {formatUGX(ride.fareUgx)}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1 text-[11px] text-zinc-700 dark:text-zinc-300">
+                            <div className="flex items-center gap-2">
+                              <span className="w-4 h-4 rounded-full bg-zinc-950 text-white text-[9px] font-bold flex items-center justify-center shrink-0">
+                                P
+                              </span>
+                              <span className="truncate">{ride.pickupArea}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="w-4 h-4 rounded-full bg-[#00B53F] text-white text-[9px] font-bold flex items-center justify-center shrink-0">
+                                D
+                              </span>
+                              <span className="truncate">{ride.dropoffArea}</span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={busyId === ride.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAcceptRide(ride);
+                            }}
+                            className="w-full bg-[#0F6FFF] hover:bg-blue-700 disabled:opacity-50 text-white py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            <span>{busyId === ride.id ? 'Accepting...' : 'Accept Pickup'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {waitingOrders.length === 0 && waitingRides.length === 0 ? (
                       <div className="py-10 px-4 text-center space-y-1.5">
                         <Package className="w-7 h-7 text-zinc-400 mx-auto" />
                         <p className="text-xs font-semibold text-zinc-900 dark:text-white">
-                          Watching Kampala for orders
+                          Watching Kampala for rides & deliveries
                         </p>
                         <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          Waiting delivery jobs will pin straight onto the map in real time.
+                          Waiting passenger pickups and parcel drops will appear here in real time.
                         </p>
                       </div>
                     ) : (
@@ -779,14 +1191,80 @@ export const RiderJobsView: React.FC<RiderJobsViewProps> = ({
                   </>
                 )}
 
-                {/* ACTIVE DELIVERY */}
+                {/* ACTIVE TRIP / DELIVERY */}
                 {tab === 'active' && (
                   <>
-                    {!activeOrder ? (
+                    {activeRide ? (
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-zinc-100 dark:border-zinc-800">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-semibold text-[#0F6FFF]">
+                              Passenger Pickup · {formatRideStatusLabel(activeRide.status)}
+                            </div>
+                            <h2 className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                              {activeRide.passengerName}
+                            </h2>
+                          </div>
+                          <div className="font-mono tabular-nums text-base font-bold text-[#00B53F] shrink-0">
+                            {formatUGX(activeRide.fareUgx)}
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-zinc-500">
+                              Pickup: {activeRide.pickupArea}
+                            </div>
+                            <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                              Drop-off: {activeRide.dropoffArea}
+                            </div>
+                          </div>
+                          <a
+                            href={`tel:${activeRide.passengerPhone.replace(/\s+/g, '')}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#00B53F] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                          >
+                            <Phone className="w-3 h-3" />
+                            Call
+                          </a>
+                        </div>
+
+                        <div className="space-y-2">
+                          {activeRide.status === 'accepted' && (
+                            <button
+                              type="button"
+                              disabled={busyId === activeRide.id}
+                              onClick={() => handleUpdateRideStatus(activeRide, 'arrived')}
+                              className="w-full bg-[#0F6FFF] text-white py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                            >
+                              I Have Arrived at Pickup
+                            </button>
+                          )}
+                          {(activeRide.status === 'accepted' || activeRide.status === 'arrived') && (
+                            <button
+                              type="button"
+                              disabled={busyId === activeRide.id}
+                              onClick={() => handleUpdateRideStatus(activeRide, 'in_progress')}
+                              className="w-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                            >
+                              Passenger Picked Up · Start Trip
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyId === activeRide.id}
+                            onClick={() => handleUpdateRideStatus(activeRide, 'completed')}
+                            className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                            Complete Trip (+{formatUGX(activeRide.fareUgx)})
+                          </button>
+                        </div>
+                      </div>
+                    ) : !activeOrder ? (
                       <div className="py-10 px-4 text-center space-y-2.5">
                         <Navigation className="w-7 h-7 text-zinc-400 mx-auto" />
                         <p className="text-xs font-semibold text-zinc-900 dark:text-white">
-                          No active drop right now
+                          No active drop or pickup right now
                         </p>
                         <button
                           type="button"

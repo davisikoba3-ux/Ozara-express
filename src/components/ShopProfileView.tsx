@@ -14,6 +14,9 @@ import {
   UserCheck,
   UserPlus,
   Package,
+  Plus,
+  Camera,
+  Coins,
 } from 'lucide-react';
 import {
   collection,
@@ -31,6 +34,7 @@ import { getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
 import { ProductGrid } from './ProductGrid';
 import { OzaraLoader } from './OzaraLoader';
+import { GiftCoinsModal } from './GiftCoinsModal';
 
 interface ShopProfileViewProps {
   shop: ShopProfile;
@@ -38,6 +42,7 @@ interface ShopProfileViewProps {
   savedIds: string[];
   currentUserUid: string | null;
   currentUserName: string;
+  coinsBalance?: number;
   onBack: () => void;
   onEditShop: () => void;
   onOpenAuth: () => void;
@@ -45,6 +50,23 @@ interface ShopProfileViewProps {
   onSelectListing: (listing: Listing) => void;
   onShopUpdated: (updated: ShopProfile) => void;
   onShowToast: (msg: string) => void;
+  onOpenSell?: () => void;
+  onAwardShareCoins?: (params: {
+    targetType: 'listing' | 'shop' | 'invite';
+    targetId: string;
+    targetTitle: string;
+    amount?: number;
+  }) => Promise<boolean>;
+  onGiftCoins?: (params: {
+    recipientId: string;
+    recipientName: string;
+    targetType: 'listing' | 'shop' | 'user';
+    targetId: string;
+    targetTitle: string;
+    amount: number;
+    note?: string;
+  }) => Promise<boolean>;
+  onOpenCoinsDashboard?: () => void;
 }
 
 type ProfileTab = 'products' | 'reviews';
@@ -55,6 +77,7 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
   savedIds,
   currentUserUid,
   currentUserName,
+  coinsBalance = 0,
   onBack,
   onEditShop,
   onOpenAuth,
@@ -62,12 +85,17 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
   onSelectListing,
   onShopUpdated,
   onShowToast,
+  onOpenSell,
+  onAwardShareCoins,
+  onGiftCoins,
+  onOpenCoinsDashboard,
 }) => {
   const [activeTab, setActiveTab] = useState<ProfileTab>('products');
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
   const [busyFollow, setBusyFollow] = useState(false);
   const [busyLike, setBusyLike] = useState(false);
+  const [showGiftModal, setShowGiftModal] = useState(false);
 
   const [reviews, setReviews] = useState<ShopReview[]>([]);
   const [loadingReviews, setLoadingReviews] = useState(false);
@@ -311,15 +339,32 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
     }
   };
 
-  const handleShare = () => {
+  const handleShare = async () => {
     const url = `${window.location.origin}/shop/${encodeURIComponent(shop.id)}`;
     const text = `Check out ${shop.name} (@${shop.handle}) on Ozara Express`;
     if (navigator.share) {
-      navigator.share({ title: shop.name, text, url }).catch(() => {});
+      try {
+        await navigator.share({ title: shop.name, text, url });
+        await onAwardShareCoins?.({
+          targetType: 'shop',
+          targetId: shop.id,
+          targetTitle: shop.name,
+          amount: 10,
+        });
+      } catch {
+        // cancelled
+      }
     } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${text} - ${url}`).then(() => {
-        onShowToast('Shop link copied!');
+      await navigator.clipboard.writeText(`${text} - ${url}`);
+      const awarded = await onAwardShareCoins?.({
+        targetType: 'shop',
+        targetId: shop.id,
+        targetTitle: shop.name,
+        amount: 10,
       });
+      if (!awarded) {
+        onShowToast('Shop link copied!');
+      }
     }
   };
 
@@ -393,19 +438,38 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
         <div className="px-4 sm:px-6 pb-5 sm:pb-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14 relative z-10">
             <div className="flex items-end gap-3.5 sm:gap-4 min-w-0">
-              <div
-                className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-white dark:border-zinc-900 shadow-lg overflow-hidden shrink-0 bg-gradient-to-br ${theme.gradientClass} text-white flex items-center justify-center font-display font-extrabold text-4xl`}
-              >
-                {shop.avatarUrl ? (
-                  <SmartImage
-                    src={shop.avatarUrl}
-                    alt={shop.name}
-                    loading="eager"
-                    containerClassName="relative w-full h-full overflow-hidden"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  shop.name.charAt(0).toUpperCase()
+              <div className="relative shrink-0">
+                <div
+                  onClick={() => {
+                    if (isOwner) onEditShop();
+                  }}
+                  className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-white dark:border-zinc-900 shadow-lg overflow-hidden shrink-0 bg-gradient-to-br ${theme.gradientClass} text-white flex items-center justify-center font-display font-extrabold text-4xl ${
+                    isOwner ? 'cursor-pointer hover:opacity-95 transition' : ''
+                  }`}
+                  title={isOwner ? 'Tap to change store DP' : shop.name}
+                >
+                  {shop.avatarUrl ? (
+                    <SmartImage
+                      src={shop.avatarUrl}
+                      alt={shop.name}
+                      loading="eager"
+                      containerClassName="relative w-full h-full overflow-hidden"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    shop.name.charAt(0).toUpperCase()
+                  )}
+                </div>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={onEditShop}
+                    aria-label="Change store DP"
+                    className={`absolute -bottom-1 -right-1 w-8 h-8 rounded-xl ${theme.buttonClass} text-white border-2 border-white dark:border-zinc-900 flex items-center justify-center shadow-sm hover:scale-105 transition cursor-pointer`}
+                    title="Change store DP"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
                 )}
               </div>
 
@@ -429,46 +493,78 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
               </div>
             </div>
 
-            {/* Follow + Like Action Buttons */}
-            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleToggleFollow}
-                disabled={busyFollow}
-                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
-                  isFollowing
-                    ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700'
-                    : `${theme.buttonClass} ${theme.buttonHoverClass} text-white shadow-sm`
-                }`}
-              >
-                {isFollowing ? (
-                  <>
-                    <UserCheck className="w-4 h-4" />
-                    <span>Following</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="w-4 h-4" />
-                    <span>Follow</span>
-                  </>
+            {/* Follow + Like Action Buttons (or Owner controls) */}
+            {isOwner ? (
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                {onOpenSell && (
+                  <button
+                    type="button"
+                    onClick={onOpenSell}
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-[#00B53F] hover:bg-[#009b35] text-white shadow-sm transition active:scale-[0.97] cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>Upload Product to Store</span>
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={onEditShop}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border border-zinc-200 dark:border-zinc-700 hover:border-[#0F6FFF] text-zinc-700 dark:text-zinc-200 transition cursor-pointer bg-white dark:bg-zinc-900"
+                >
+                  <Pencil className="w-4 h-4" />
+                  <span>Edit Store</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={handleToggleFollow}
+                  disabled={busyFollow}
+                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
+                    isFollowing
+                      ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white border border-zinc-300 dark:border-zinc-700'
+                      : `${theme.buttonClass} ${theme.buttonHoverClass} text-white shadow-sm`
+                  }`}
+                >
+                  {isFollowing ? (
+                    <>
+                      <UserCheck className="w-4 h-4" />
+                      <span>Following</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      <span>Follow</span>
+                    </>
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={handleToggleLike}
-                disabled={busyLike}
-                aria-label={isLiked ? 'Unlike shop' : 'Like shop'}
-                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
-                  isLiked
-                    ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
-                    : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-rose-300'
-                }`}
-              >
-                <Heart className={`w-4 h-4 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
-                <span className="font-mono tabular-nums">{shop.likesCount}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleToggleLike}
+                  disabled={busyLike}
+                  aria-label={isLiked ? 'Unlike shop' : 'Like shop'}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border transition active:scale-[0.97] disabled:opacity-60 cursor-pointer ${
+                    isLiked
+                      ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400'
+                      : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-rose-300'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                  <span className="font-mono tabular-nums">{shop.likesCount}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowGiftModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 hover:border-amber-400 transition active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                >
+                  <Coins className="w-4 h-4 text-amber-500" />
+                  <span>Gift Coins</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {shop.bio && (
@@ -556,54 +652,93 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
       </section>
 
       {/* Segmented Underline Tabs */}
-      <div className="flex items-center gap-6 border-b border-zinc-200 dark:border-zinc-800 px-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('products')}
-          className={`pb-3 text-sm font-bold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
-            activeTab === 'products'
-              ? `${theme.borderClass} text-zinc-950 dark:text-white`
-              : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Package className="w-4 h-4" />
-          <span>Products ({shopListings.length})</span>
-        </button>
+      <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-1">
+        <div className="flex items-center gap-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab('products')}
+            className={`pb-3 text-sm font-bold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
+              activeTab === 'products'
+                ? `${theme.borderClass} text-zinc-950 dark:text-white`
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Products ({shopListings.length})</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('reviews')}
-          className={`pb-3 text-sm font-bold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
-            activeTab === 'reviews'
-              ? `${theme.borderClass} text-zinc-950 dark:text-white`
-              : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Star className="w-4 h-4" />
-          <span>Reviews ({shop.ratingCount})</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('reviews')}
+            className={`pb-3 text-sm font-bold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
+              activeTab === 'reviews'
+                ? `${theme.borderClass} text-zinc-950 dark:text-white`
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            <span>Reviews ({shop.ratingCount})</span>
+          </button>
+        </div>
+
+        {isOwner && onOpenSell && (
+          <button
+            type="button"
+            onClick={onOpenSell}
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 mb-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold transition shadow-2xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Upload Product</span>
+          </button>
+        )}
       </div>
 
       {/* Tab Content */}
       {activeTab === 'products' ? (
         shopListings.length === 0 ? (
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 p-10 text-center space-y-2">
-            <Package className="w-8 h-8 text-zinc-400 mx-auto" />
-            <p className="text-sm font-bold text-zinc-900 dark:text-white">
-              No products listed yet
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 p-10 text-center space-y-3">
+            <Package className="w-10 h-10 text-emerald-500 mx-auto" />
+            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+              {isOwner ? 'Your store catalogue is empty' : 'No products listed yet'}
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+              {isOwner
+                ? 'Upload products to your store so buyers visiting your store can browse, order, and message you directly!'
+                : 'Follow this shop to check back when new items drop.'}
             </p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Follow this shop to check back when new items drop.
-            </p>
+            {isOwner && onOpenSell && (
+              <button
+                type="button"
+                onClick={onOpenSell}
+                className="bg-[#00B53F] hover:bg-[#009b35] text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer mt-2"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Upload First Product</span>
+              </button>
+            )}
           </div>
         ) : (
-          <ProductGrid
-            listings={shopListings}
-            savedIds={savedIds}
-            currentUserUid={currentUserUid}
-            onToggleSave={onToggleSave}
-            onSelectListing={onSelectListing}
-          />
+          <div className="space-y-3">
+            {isOwner && onOpenSell && (
+              <div className="flex sm:hidden justify-end px-1">
+                <button
+                  type="button"
+                  onClick={onOpenSell}
+                  className="bg-[#00B53F] hover:bg-[#009b35] text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Upload Product</span>
+                </button>
+              </div>
+            )}
+            <ProductGrid
+              listings={shopListings}
+              savedIds={savedIds}
+              currentUserUid={currentUserUid}
+              onToggleSave={onToggleSave}
+              onSelectListing={onSelectListing}
+            />
+          </div>
         )
       ) : (
         <div className="space-y-4">
@@ -755,6 +890,24 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
           )}
         </div>
       )}
+
+      <GiftCoinsModal
+        isOpen={showGiftModal}
+        recipientName={shop.name}
+        recipientId={shop.ownerId}
+        targetType="shop"
+        targetId={shop.id}
+        targetTitle={shop.name}
+        coinsBalance={coinsBalance}
+        currentUserUid={currentUserUid}
+        onClose={() => setShowGiftModal(false)}
+        onOpenAuth={onOpenAuth}
+        onOpenCoinsDashboard={() => onOpenCoinsDashboard?.()}
+        onGiftCoins={async (params) => {
+          if (!onGiftCoins) return false;
+          return onGiftCoins(params);
+        }}
+      />
     </div>
   );
 };

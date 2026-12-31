@@ -35,6 +35,8 @@ interface ShopSummary {
 }
 
 const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61597881557976';
+const WHATSAPP_CHANNEL_URL = 'https://www.whatsapp.com/channel/0029VbAKy7Z47Xe75NjSlE2P';
+const TIKTOK_URL = 'https://www.tiktok.com/@ozaraexpress';
 
 function escapeHtml(value: string): string {
   return value
@@ -364,7 +366,7 @@ function injectSeoIntoHtml(
       name: title,
       url: canonical,
       description,
-      sameAs: [FACEBOOK_URL],
+      sameAs: [FACEBOOK_URL, WHATSAPP_CHANNEL_URL, TIKTOK_URL],
     };
     const shopLinks = shops
       .map(
@@ -393,7 +395,7 @@ function injectSeoIntoHtml(
       name: title,
       url: canonical,
       description,
-      sameAs: [FACEBOOK_URL],
+      sameAs: [FACEBOOK_URL, WHATSAPP_CHANNEL_URL, TIKTOK_URL],
       mainEntity: {
         '@type': 'ItemList',
         numberOfItems: visibleItems.length,
@@ -578,6 +580,42 @@ async function startServer() {
       },
       appType: 'spa',
     });
+
+    // When HMR is disabled in this environment, prevent Vite's browser client
+    // from attempting an HMR WebSocket connection that closes immediately.
+    if (process.env.DISABLE_HMR === 'true') {
+      app.get('/@vite/client', async (_req: Request, res: Response, next: NextFunction) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (result?.code) {
+            const patched = result.code
+              .replace(
+                'transport.connect(createHMRHandler(handleMessage));',
+                '/* HMR disabled: WebSocket connect skipped */'
+              )
+              .replace(
+                'else throw new SendBeforeConnectError("send was called before connect");',
+                'else return;'
+              )
+              .replace(
+                'else throw new SendBeforeConnectError("invoke was called before connect");',
+                'else return;'
+              );
+            res
+              .status(200)
+              .set({
+                'Content-Type': 'application/javascript',
+                'Cache-Control': 'no-cache',
+              })
+              .send(patched);
+            return;
+          }
+        } catch {
+          // Fall back to default Vite middleware on unexpected transform failure
+        }
+        next();
+      });
+    }
 
     // Inject dynamic product, shop & catalog SEO tags on HTML document requests before Vite serves
     app.use(async (req: Request, res: Response, next: NextFunction) => {

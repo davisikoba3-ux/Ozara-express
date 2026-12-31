@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Bike, MapPin, Phone, CheckCircle, UserCheck, Maximize2, Minimize2 } from 'lucide-react';
-import { DeliveryOrder, Listing, UserProfilePrefs } from '../types';
+import { DeliveryOrder, DropshipCampaign, Listing, UserProfilePrefs } from '../types';
 import { formatUGX } from '../utils/format';
 import {
   BASE_DELIVERY_FEE_UGX,
@@ -10,13 +10,14 @@ import {
   resolveKampalaAreaCoords,
 } from '../utils/kampalaDelivery';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, increment, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { DeliveryMap } from './DeliveryMap';
 
 interface CheckoutDeliveryModalProps {
   listing: Listing;
   userUid: string | null;
   profilePrefs: UserProfilePrefs;
+  dropshipCampaign?: DropshipCampaign | null;
   onClose: () => void;
   onOpenAuth: () => void;
   onShowToast: (msg: string) => void;
@@ -26,6 +27,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
   listing,
   userUid,
   profilePrefs,
+  dropshipCampaign = null,
   onClose,
   onOpenAuth,
   onShowToast,
@@ -73,8 +75,17 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
     [pickupCoords.lat, pickupCoords.lng, dropoffCoords.lat, dropoffCoords.lng]
   );
 
+  const activeCampaign =
+    dropshipCampaign &&
+    dropshipCampaign.status === 'active' &&
+    dropshipCampaign.listingId === listing.id
+      ? dropshipCampaign
+      : null;
+
+  const itemPrice = activeCampaign ? activeCampaign.resellPrice : listing.price;
+
   const totalAmount =
-    deliveryMode === 'ozara_rider' ? listing.price + quote.feeUgx : listing.price;
+    deliveryMode === 'ozara_rider' ? itemPrice + quote.feeUgx : itemPrice;
 
   // Live tracking subscription after order is placed
   useEffect(() => {
@@ -129,7 +140,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
     const payload = {
       listingId: listing.id,
       listingTitle: listing.title.slice(0, 150),
-      listingPrice: listing.price,
+      listingPrice: itemPrice,
       listingImage: (listing.imageUrl || '').slice(0, 900000),
       buyerId: userUid,
       buyerName: cleanName,
@@ -146,14 +157,28 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
       dropoffLng: dropoffCoords.lng,
       deliveryFee: quote.feeUgx,
       distanceKm: quote.distanceKm,
-      totalAmount: listing.price + quote.feeUgx,
+      totalAmount: itemPrice + quote.feeUgx,
       deliveryStatus: 'waiting_for_rider' as const,
+      ...(activeCampaign
+        ? {
+            dropshipCampaignId: activeCampaign.id,
+            dropshipAgentId: activeCampaign.agentId,
+            dropshipProfit: activeCampaign.profitMargin,
+          }
+        : {}),
       createdAt: now,
       updatedAt: now,
     };
 
     try {
       await setDoc(doc(db, 'orders', orderId), payload);
+      if (activeCampaign) {
+        updateDoc(doc(db, 'dropship_campaigns', activeCampaign.id), {
+          ordersCount: increment(1),
+          earnedUgx: increment(activeCampaign.profitMargin),
+          updatedAt: now,
+        }).catch(() => {});
+      }
       setCreatedOrderId(orderId);
       setLiveOrder({ id: orderId, ...payload });
       onShowToast('Order placed — waiting for an Ozara rider');
@@ -315,7 +340,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
                 </div>
               </div>
               <div className="font-mono tabular-nums text-xs font-bold text-[#00B53F] shrink-0">
-                {formatUGX(listing.price)}
+                {formatUGX(itemPrice)}
               </div>
             </div>
 
@@ -438,7 +463,7 @@ export const CheckoutDeliveryModal: React.FC<CheckoutDeliveryModalProps> = ({
             <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5 text-xs">
               <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                 <span>Item price</span>
-                <span className="font-mono tabular-nums">{formatUGX(listing.price)}</span>
+                <span className="font-mono tabular-nums">{formatUGX(itemPrice)}</span>
               </div>
               {deliveryMode === 'ozara_rider' && (
                 <div className="flex justify-between text-zinc-500 dark:text-zinc-400">

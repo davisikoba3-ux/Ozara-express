@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { ShoppingBag, HandCoins, ArrowRight } from 'lucide-react';
 import { INITIAL_LISTINGS } from './data/mockListings';
 import { CATEGORY_LIST } from './data/categories';
 import {
@@ -9,6 +10,11 @@ import {
   UserProfilePrefs,
   SuspendedSeller,
   ShopProfile,
+  CoinWallet,
+  CoinTransaction,
+  BuyerRequest,
+  BuyerRequestStatus,
+  DropshipCampaign,
 } from './types';
 import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
@@ -28,13 +34,19 @@ import { Footer } from './components/Footer';
 import { CategorySlider } from './components/CategorySlider';
 import { QuickLinksBar } from './components/QuickLinksBar';
 import { TermsView } from './components/TermsView';
-import { ReferralsView } from './components/ReferralsView';
+import { CoinsDashboardView } from './components/CoinsDashboardView';
 import { DropshippingView } from './components/DropshippingView';
 import { RiderSignupView } from './components/RiderSignupView';
 import { RiderJobsView } from './components/RiderJobsView';
 import { ShopsDirectoryView } from './components/ShopsDirectoryView';
 import { ShopProfileView } from './components/ShopProfileView';
 import { ShopSetupView } from './components/ShopSetupView';
+import { PostRequestView } from './components/PostRequestView';
+import { BuyerRequestsFeed } from './components/BuyerRequestsFeed';
+import { MakeOfferModal } from './components/MakeOfferModal';
+import { BookRideView } from './components/BookRideView';
+import { OfflineIndicator } from './components/PWAInstallButton';
+import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -50,6 +62,9 @@ import {
   where,
   limit,
   getDocs,
+  onSnapshot,
+  orderBy,
+  writeBatch,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { getCityCoords } from './data/locations';
@@ -78,6 +93,7 @@ const createCleanProfilePrefs = (
   country,
   district,
   experience: '5+ yrs on Ozara',
+  avatarUrl: '',
 });
 
 export default function App() {
@@ -88,13 +104,35 @@ export default function App() {
   const [shops, setShops] = useState<ShopProfile[]>([]);
   const [isLoadingShops, setIsLoadingShops] = useState<boolean>(true);
   const [selectedShop, setSelectedShop] = useState<ShopProfile | null>(null);
+  const [feedMode, setFeedMode] = useState<'items' | 'requests'>('items');
+  const [buyerRequests, setBuyerRequests] = useState<BuyerRequest[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState<boolean>(true);
+  const [offerModalState, setOfferModalState] = useState<{
+    request: BuyerRequest;
+    mode: 'offer' | 'view';
+  } | null>(null);
   const [suspendedSellers, setSuspendedSellers] = useState<SuspendedSeller[]>([]);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userUid, setUserUid] = useState<string | null>(null);
+  const globalRiderTracking = useGlobalRiderTracking(userUid);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
   const [chatCount, setChatCount] = useState<number>(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Real Ozara Coins wallet & ledger state
+  const [coinWallet, setCoinWallet] = useState<CoinWallet>({
+    userId: '',
+    coinsBalance: 0,
+    totalEarned: 0,
+    totalReceived: 0,
+    totalGifted: 0,
+    sharesCount: 0,
+    updatedAt: 0,
+  });
+  const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([]);
+  const [isLoadingCoins, setIsLoadingCoins] = useState<boolean>(false);
+  const claimingGiftsRef = React.useRef<boolean>(false);
 
   // Automatic location & country discovery state
   const [detectedCountry, setDetectedCountry] = useState<string>(INITIAL_TZ_LOC.country);
@@ -113,8 +151,13 @@ export default function App() {
     }, 3000);
   };
 
-  // Dark mode state (controlled from Profile / AccountView)
+  // Light mode by default (users can toggle Dark mode anytime)
   const [isDark, setIsDark] = useState<boolean>(() => {
+    if (!localStorage.getItem('ozara_light_default_v1')) {
+      localStorage.setItem('ozara_light_default_v1', '1');
+      localStorage.setItem('ozara_dark_mode', 'false');
+      return false;
+    }
     return localStorage.getItem('ozara_dark_mode') === 'true';
   });
 
@@ -151,6 +194,7 @@ export default function App() {
         country: prefs.country.slice(0, 60),
         district: prefs.district.slice(0, 50),
         experience: prefs.experience.slice(0, 50),
+        avatarUrl: prefs.avatarUrl || '',
         savedIds: saved.slice(0, 200),
         updatedAt: Date.now(),
       });
@@ -180,6 +224,7 @@ export default function App() {
         // Load per-UID profile & saved ads immediately (clean default if never set for this UID)
         const fallbackPrefs = createCleanProfilePrefs(detectedCountry, detectedCity);
         fallbackPrefs.displayName = user.displayName || '';
+        fallbackPrefs.avatarUrl = user.photoURL || '';
         let resolvedPrefs = fallbackPrefs;
         let resolvedSaved: string[] = [];
 
@@ -215,6 +260,7 @@ export default function App() {
                 country: typeof data.country === 'string' ? data.country : resolvedPrefs.country,
                 district: typeof data.district === 'string' ? data.district : resolvedPrefs.district,
                 experience: typeof data.experience === 'string' ? data.experience : resolvedPrefs.experience,
+                avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : resolvedPrefs.avatarUrl,
               };
               const cloudSaved = Array.isArray(data.savedIds) ? data.savedIds : resolvedSaved;
               setProfilePrefs(cloudPrefs);
@@ -253,10 +299,162 @@ export default function App() {
         setProfilePrefs(createCleanProfilePrefs(detectedCountry, detectedCity));
         setChatCount(0);
         setChatListing(null);
+        setCoinWallet({
+          userId: '',
+          coinsBalance: 0,
+          totalEarned: 0,
+          totalReceived: 0,
+          totalGifted: 0,
+          sharesCount: 0,
+          updatedAt: 0,
+        });
+        setCoinTransactions([]);
       }
     });
     return () => unsubscribeAuth();
   }, []);
+
+  // Real-time Ozara Coins Wallet & CoinTransactions sync + automatic gift claiming
+  useEffect(() => {
+    if (!userUid) {
+      setIsLoadingCoins(false);
+      return;
+    }
+
+    setIsLoadingCoins(true);
+    let sentMap = new Map<string, CoinTransaction>();
+    let receivedMap = new Map<string, CoinTransaction>();
+
+    const mergeAndSetTransactions = () => {
+      const merged = new Map<string, CoinTransaction>();
+      sentMap.forEach((v, k) => merged.set(k, v));
+      receivedMap.forEach((v, k) => merged.set(k, v));
+      const sorted = Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt);
+      setCoinTransactions(sorted);
+    };
+
+    const unsubWallet = onSnapshot(
+      doc(db, 'wallets', userUid),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          setCoinWallet({
+            userId: d.userId || userUid,
+            coinsBalance: Number(d.coinsBalance) || 0,
+            totalEarned: Number(d.totalEarned) || 0,
+            totalReceived: Number(d.totalReceived) || 0,
+            totalGifted: Number(d.totalGifted) || 0,
+            sharesCount: Number(d.sharesCount) || 0,
+            updatedAt: Number(d.updatedAt) || 0,
+          });
+        } else {
+          setCoinWallet({
+            userId: userUid,
+            coinsBalance: 0,
+            totalEarned: 0,
+            totalReceived: 0,
+            totalGifted: 0,
+            sharesCount: 0,
+            updatedAt: 0,
+          });
+        }
+        setIsLoadingCoins(false);
+      },
+      () => {
+        setIsLoadingCoins(false);
+      }
+    );
+
+    const parseTxDoc = (id: string, d: Record<string, any>): CoinTransaction => ({
+      id,
+      type: d.type === 'gift' ? 'gift' : 'share_reward',
+      senderId: String(d.senderId || ''),
+      senderName: String(d.senderName || 'Member'),
+      recipientId: String(d.recipientId || ''),
+      recipientName: String(d.recipientName || 'Seller'),
+      targetType: d.targetType || 'listing',
+      targetId: String(d.targetId || ''),
+      targetTitle: String(d.targetTitle || ''),
+      amount: Number(d.amount) || 0,
+      note: typeof d.note === 'string' ? d.note : undefined,
+      claimed: Boolean(d.claimed),
+      createdAt: Number(d.createdAt) || 0,
+    });
+
+    const unsubSent = onSnapshot(
+      query(collection(db, 'coinTransactions'), where('senderId', '==', userUid), limit(40)),
+      (snap) => {
+        const next = new Map<string, CoinTransaction>();
+        snap.forEach((docSnap) => next.set(docSnap.id, parseTxDoc(docSnap.id, docSnap.data())));
+        sentMap = next;
+        mergeAndSetTransactions();
+      },
+      () => {}
+    );
+
+    const unsubReceived = onSnapshot(
+      query(collection(db, 'coinTransactions'), where('recipientId', '==', userUid), limit(40)),
+      async (snap) => {
+        const next = new Map<string, CoinTransaction>();
+        const unclaimed: CoinTransaction[] = [];
+        snap.forEach((docSnap) => {
+          const parsed = parseTxDoc(docSnap.id, docSnap.data());
+          next.set(docSnap.id, parsed);
+          if (parsed.type === 'gift' && parsed.recipientId === userUid && !parsed.claimed) {
+            unclaimed.push(parsed);
+          }
+        });
+        receivedMap = next;
+        mergeAndSetTransactions();
+
+        // Atomically claim any newly received Coins into this user's wallet
+        if (unclaimed.length > 0 && !claimingGiftsRef.current) {
+          claimingGiftsRef.current = true;
+          try {
+            const walletRef = doc(db, 'wallets', userUid);
+            const walletSnap = await getDoc(walletRef);
+            const w = walletSnap.exists() ? walletSnap.data() : {};
+            const baseEarned = Math.max(0, Math.round(Number(w.totalEarned) || 0));
+            const baseReceived = Math.max(0, Math.round(Number(w.totalReceived) || 0));
+            const baseGifted = Math.max(0, Math.round(Number(w.totalGifted) || 0));
+            const baseShares = Math.max(0, Math.round(Number(w.sharesCount) || 0));
+            const added = unclaimed.reduce((sum, tx) => sum + Math.max(0, Math.round(tx.amount)), 0);
+
+            if (added > 0) {
+              const nextReceived = baseReceived + added;
+              const nextBalance = Math.max(0, baseEarned + nextReceived - baseGifted);
+              const batch = writeBatch(db);
+              unclaimed.forEach((tx) => {
+                batch.update(doc(db, 'coinTransactions', tx.id), { claimed: true });
+              });
+              batch.set(walletRef, {
+                userId: userUid,
+                coinsBalance: nextBalance,
+                totalEarned: baseEarned,
+                totalReceived: nextReceived,
+                totalGifted: baseGifted,
+                sharesCount: baseShares,
+                updatedAt: Date.now(),
+              });
+              await batch.commit();
+              showToast(`You received +${added} Ozara Coins!`);
+            }
+          } catch {
+            // retry on next update if offline
+          } finally {
+            claimingGiftsRef.current = false;
+          }
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubWallet();
+      unsubSent();
+      unsubReceived();
+    };
+  }, [userUid]);
 
   // Automatic country/city detection on mount
   useEffect(() => {
@@ -305,12 +503,14 @@ export default function App() {
     if (hash === '#admin') return 'admin';
     if (path === '/rider/signup' || hash === '#rider/signup') return 'rider_signup';
     if (path === '/rider/jobs' || hash === '#rider/jobs') return 'rider_jobs';
+    if (path === '/ride' || hash === '#ride') return 'book_ride';
     if (path === '/shops' || hash === '#shops') return 'shops';
     if (path.startsWith('/shop/')) return 'shop_profile';
     return 'home';
   });
   const [returnPage, setReturnPage] = useState<PageView>('home');
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
+  const [activeDropshipCampaign, setActiveDropshipCampaign] = useState<DropshipCampaign | null>(null);
   const [chatListing, setChatListing] = useState<Listing | null>(null);
   const [pendingCallId, setPendingCallId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('call')
@@ -326,6 +526,8 @@ export default function App() {
         setActivePage('rider_signup');
       } else if (path === '/rider/jobs' || hash === '#rider/jobs') {
         setActivePage('rider_jobs');
+      } else if (path === '/ride' || hash === '#ride') {
+        setActivePage('book_ride');
       } else if (path === '/shops' || hash === '#shops') {
         setActivePage('shops');
       } else if (path.startsWith('/shop/')) {
@@ -354,11 +556,11 @@ export default function App() {
         'account',
         'call',
         'report',
-        'referrals',
         'dropship',
         'rider_signup',
         'rider_jobs',
         'shop_create',
+        'post_request',
       ]),
     []
   );
@@ -367,12 +569,12 @@ export default function App() {
     if (PROTECTED_PAGES.has(page) && !userUid && !auth.currentUser) {
       const labels: Partial<Record<PageView, string>> = {
         sell: 'Sign in to post an ad',
+        post_request: 'Sign in to post a buyer request',
         chats: 'Sign in to view messages',
         saved: 'Sign in to view saved ads',
         account: 'Sign in to view your profile',
         call: 'Sign in to call sellers',
         report: 'Sign in to report a listing',
-        referrals: 'Sign in to access referrals',
         dropship: 'Sign in to start earning',
         rider_signup: 'Sign in to become a rider',
         rider_jobs: 'Sign in to open the rider map',
@@ -403,12 +605,15 @@ export default function App() {
       window.history.pushState(null, '', '/rider/signup');
     } else if (page === 'rider_jobs') {
       window.history.pushState(null, '', '/rider/jobs');
+    } else if (page === 'book_ride') {
+      window.history.pushState(null, '', '/ride');
     } else if (page === 'shops') {
       window.history.pushState(null, '', '/shops');
     } else if (page !== 'shop_profile' && (
       window.location.hash === '#admin' ||
       window.location.pathname === '/rider/signup' ||
       window.location.pathname === '/rider/jobs' ||
+      window.location.pathname === '/ride' ||
       window.location.pathname === '/shops' ||
       window.location.pathname.startsWith('/shop/')
     )) {
@@ -740,6 +945,58 @@ export default function App() {
     };
   }, []);
 
+  // Live Buyer Requests from Firestore
+  useEffect(() => {
+    setIsLoadingRequests(true);
+    const q = query(
+      collection(db, 'buyer_requests'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const items: BuyerRequest[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          return {
+            id: docSnap.id,
+            title: String(d.title || ''),
+            category: (d.category as CategoryId) || 'phones',
+            description: String(d.description || ''),
+            minBudget: Number(d.minBudget) || 0,
+            maxBudget: Number(d.maxBudget) || 0,
+            locationLat: Number(d.locationLat) || 0.3136,
+            locationLng: Number(d.locationLng) || 32.5811,
+            neighborhood: String(d.neighborhood || 'Kampala'),
+            urgency:
+              d.urgency === 'Needed Today' || d.urgency === 'This Week' || d.urgency === 'Flexible'
+                ? d.urgency
+                : 'Flexible',
+            status:
+              d.status === 'active' || d.status === 'fulfilled' || d.status === 'closed'
+                ? d.status
+                : 'active',
+            createdAt: Number(d.createdAt) || Date.now(),
+            updatedAt: Number(d.updatedAt) || Number(d.createdAt) || Date.now(),
+            buyerId: String(d.buyerId || ''),
+            buyerName: String(d.buyerName || 'Ozara Buyer'),
+            contactPreference:
+              d.contactPreference === 'in_app_message' ? 'in_app_message' : 'phone_whatsapp',
+            buyerPhone: typeof d.buyerPhone === 'string' ? d.buyerPhone : undefined,
+            buyerWhatsapp: typeof d.buyerWhatsapp === 'string' ? d.buyerWhatsapp : undefined,
+            offersCount: Number(d.offersCount) || 0,
+          };
+        });
+        setBuyerRequests(items);
+        setIsLoadingRequests(false);
+      },
+      () => {
+        setIsLoadingRequests(false);
+      }
+    );
+    return () => unsub();
+  }, []);
+
   const myShop = useMemo(() => {
     if (!userUid) return null;
     return shops.find((s) => s.ownerId === userUid) || null;
@@ -1042,6 +1299,89 @@ export default function App() {
     }
   };
 
+  const handleAddBuyerRequest = async (newReq: BuyerRequest) => {
+    if (!auth.currentUser) {
+      showToast('Please sign in to post a buyer request');
+      navigateTo('auth', 'post_request');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      title: newReq.title,
+      category: newReq.category,
+      description: newReq.description,
+      minBudget: newReq.minBudget,
+      maxBudget: newReq.maxBudget,
+      locationLat: newReq.locationLat,
+      locationLng: newReq.locationLng,
+      neighborhood: newReq.neighborhood,
+      urgency: newReq.urgency,
+      status: 'active',
+      createdAt: newReq.createdAt,
+      updatedAt: newReq.updatedAt,
+      buyerId: auth.currentUser.uid,
+      buyerName: newReq.buyerName,
+      contactPreference: newReq.contactPreference,
+      offersCount: 0,
+    };
+    if (newReq.contactPreference === 'phone_whatsapp') {
+      if (newReq.buyerPhone) payload.buyerPhone = newReq.buyerPhone;
+      if (newReq.buyerWhatsapp) payload.buyerWhatsapp = newReq.buyerWhatsapp;
+    }
+
+    const path = `buyer_requests/${newReq.id}`;
+    try {
+      await setDoc(doc(db, 'buyer_requests', newReq.id), payload);
+      setFeedMode('requests');
+      showToast('Your buyer request is live! Sellers can now send offers.');
+      navigateTo('home');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
+
+  const handleUpdateRequestStatus = async (requestId: string, status: BuyerRequestStatus) => {
+    try {
+      await updateDoc(doc(db, 'buyer_requests', requestId), {
+        status,
+        updatedAt: Date.now(),
+      });
+      showToast(status === 'fulfilled' ? 'Request marked as fulfilled' : 'Request closed');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `buyer_requests/${requestId}`);
+    }
+  };
+
+  const handleMessageRequestBuyer = (req: BuyerRequest) => {
+    const syntheticListing: Listing = {
+      id: req.id,
+      title: `Buyer Request: ${req.title}`,
+      category: req.category,
+      price: req.maxBudget,
+      district: req.neighborhood,
+      country: detectedCountry || 'Uganda',
+      latitude: req.locationLat,
+      longitude: req.locationLng,
+      condition: 'Used',
+      imageUrl: '',
+      description: req.description,
+      createdAt: new Date(req.createdAt).toLocaleDateString(),
+      seller: {
+        name: req.buyerName,
+        phone: req.buyerPhone || '',
+        whatsapp: req.buyerWhatsapp,
+        joinedDate: '2026',
+        isVerified: true,
+        rating: 5,
+        responseRate: 'Fast',
+      },
+      views: 0,
+      ownerId: req.buyerId,
+    };
+    setOfferModalState(null);
+    handleStartChat(syntheticListing);
+  };
+
   const handleApproveAllPending = async () => {
     const pendingItems = listings.filter((l) => isListingPendingReview(l));
     if (pendingItems.length === 0) {
@@ -1160,14 +1500,222 @@ export default function App() {
     navigateTo('report', 'product');
   };
 
-  const handleShareListing = (listing: Listing) => {
+  const handleAwardShareCoins = async ({
+    targetType,
+    targetId,
+    targetTitle,
+    amount = 10,
+  }: {
+    targetType: 'listing' | 'shop' | 'invite';
+    targetId: string;
+    targetTitle: string;
+    amount?: number;
+  }): Promise<boolean> => {
+    if (!userUid || !auth.currentUser) {
+      showToast('Link shared! Sign in to earn Ozara Coins when you share.');
+      return false;
+    }
+
+    const safeAmount = Math.min(25, Math.max(1, Math.round(amount)));
+    const today = new Date().toISOString().slice(0, 10);
+    const dedupStorageKey = `ozara_share_rewards_${userUid}_${today}`;
+    const itemKey = `${targetType}:${targetId}`;
+    let rewardedToday: string[] = [];
+    try {
+      const raw = localStorage.getItem(dedupStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) rewardedToday = parsed;
+      }
+    } catch {
+      rewardedToday = [];
+    }
+
+    if (rewardedToday.includes(itemKey)) {
+      showToast('Shared! Share another product or store to earn more Coins today.');
+      return false;
+    }
+
+    try {
+      const walletRef = doc(db, 'wallets', userUid);
+      const walletSnap = await getDoc(walletRef);
+      const w = walletSnap.exists() ? walletSnap.data() : {};
+      const currentEarned = Math.max(0, Math.round(Number(w.totalEarned) || 0));
+      const currentReceived = Math.max(0, Math.round(Number(w.totalReceived) || 0));
+      const currentGifted = Math.max(0, Math.round(Number(w.totalGifted) || 0));
+      const currentShares = Math.max(0, Math.round(Number(w.sharesCount) || 0));
+
+      const nextEarned = currentEarned + safeAmount;
+      const nextBalance = Math.max(0, nextEarned + currentReceived - currentGifted);
+      const nextShares = currentShares + 1;
+
+      const senderName = (
+        profilePrefs.displayName ||
+        (userEmail ? userEmail.split('@')[0] : '') ||
+        'Ozara Member'
+      ).slice(0, 100);
+      const cleanTargetId = (targetId || 'item').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128) || 'item';
+      const cleanTitle = (targetTitle || 'Ozara Item').slice(0, 150);
+      const txId = `share_${userUid.slice(0, 8)}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'coinTransactions', txId), {
+        type: 'share_reward',
+        senderId: userUid,
+        senderName,
+        recipientId: userUid,
+        recipientName: senderName,
+        targetType,
+        targetId: cleanTargetId,
+        targetTitle: cleanTitle,
+        amount: safeAmount,
+        claimed: true,
+        createdAt: Date.now(),
+      });
+      batch.set(walletRef, {
+        userId: userUid,
+        coinsBalance: nextBalance,
+        totalEarned: nextEarned,
+        totalReceived: currentReceived,
+        totalGifted: currentGifted,
+        sharesCount: nextShares,
+        updatedAt: Date.now(),
+      });
+      await batch.commit();
+
+      try {
+        localStorage.setItem(dedupStorageKey, JSON.stringify([...rewardedToday, itemKey]));
+      } catch {
+        // non-blocking
+      }
+
+      showToast(`Shared! +${safeAmount} Ozara Coins earned`);
+      return true;
+    } catch {
+      showToast('Could not credit share Coins right now. Please try again.');
+      return false;
+    }
+  };
+
+  const handleGiftCoins = async ({
+    recipientId,
+    recipientName,
+    targetType,
+    targetId,
+    targetTitle,
+    amount,
+    note,
+  }: {
+    recipientId: string;
+    recipientName: string;
+    targetType: 'listing' | 'shop' | 'user';
+    targetId: string;
+    targetTitle: string;
+    amount: number;
+    note?: string;
+  }): Promise<boolean> => {
+    if (!userUid || !auth.currentUser) {
+      showToast('Sign in to gift Ozara Coins');
+      navigateTo('auth', activePage);
+      return false;
+    }
+
+    const cleanRecipientId = (recipientId || '').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128);
+    if (!cleanRecipientId || cleanRecipientId === userUid) {
+      showToast('You cannot gift Coins to yourself');
+      return false;
+    }
+
+    const safeAmount = Math.min(5000, Math.max(1, Math.round(amount)));
+
+    try {
+      const walletRef = doc(db, 'wallets', userUid);
+      const walletSnap = await getDoc(walletRef);
+      const w = walletSnap.exists() ? walletSnap.data() : {};
+      const currentEarned = Math.max(0, Math.round(Number(w.totalEarned) || 0));
+      const currentReceived = Math.max(0, Math.round(Number(w.totalReceived) || 0));
+      const currentGifted = Math.max(0, Math.round(Number(w.totalGifted) || 0));
+      const currentShares = Math.max(0, Math.round(Number(w.sharesCount) || 0));
+      const currentBalance = Math.max(0, currentEarned + currentReceived - currentGifted);
+
+      if (currentBalance < safeAmount) {
+        showToast('Not enough Coins. Share products or stores to earn more!');
+        return false;
+      }
+
+      const nextGifted = currentGifted + safeAmount;
+      const nextBalance = Math.max(0, currentEarned + currentReceived - nextGifted);
+
+      const senderName = (
+        profilePrefs.displayName ||
+        (userEmail ? userEmail.split('@')[0] : '') ||
+        'Ozara Member'
+      ).slice(0, 100);
+      const cleanRecipientName = (recipientName || 'Store').slice(0, 100);
+      const cleanTargetId = (targetId || 'target').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128) || 'target';
+      const cleanTitle = (targetTitle || cleanRecipientName).slice(0, 150);
+      const txId = `gift_${userUid.slice(0, 8)}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'coinTransactions', txId), {
+        type: 'gift',
+        senderId: userUid,
+        senderName,
+        recipientId: cleanRecipientId,
+        recipientName: cleanRecipientName,
+        targetType,
+        targetId: cleanTargetId,
+        targetTitle: cleanTitle,
+        amount: safeAmount,
+        ...(note && note.trim() ? { note: note.trim().slice(0, 200) } : {}),
+        claimed: false,
+        createdAt: Date.now(),
+      });
+      batch.set(walletRef, {
+        userId: userUid,
+        coinsBalance: nextBalance,
+        totalEarned: currentEarned,
+        totalReceived: currentReceived,
+        totalGifted: nextGifted,
+        sharesCount: currentShares,
+        updatedAt: Date.now(),
+      });
+      await batch.commit();
+
+      showToast(`Gifted ${safeAmount} Coins to ${cleanRecipientName}!`);
+      return true;
+    } catch {
+      showToast('Could not send Coin gift right now. Please try again.');
+      return false;
+    }
+  };
+
+  const handleShareListing = async (listing: Listing) => {
+    const url = `${window.location.origin}/?item=${encodeURIComponent(listing.id)}`;
     const shareText = `${listing.title} - UGX ${listing.price.toLocaleString()} (${listing.district}, ${listing.country || 'Uganda'}) on Ozara Express`;
     if (navigator.share) {
-      navigator.share({ title: listing.title, text: shareText, url: window.location.href }).catch(() => {});
+      try {
+        await navigator.share({ title: listing.title, text: shareText, url });
+        await handleAwardShareCoins({
+          targetType: 'listing',
+          targetId: listing.id,
+          targetTitle: listing.title,
+          amount: 10,
+        });
+      } catch {
+        // user dismissed share sheet
+      }
     } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${shareText} - ${window.location.href}`).then(() => {
-        showToast('Listing details copied to share');
+      await navigator.clipboard.writeText(`${shareText} - ${url}`);
+      const awarded = await handleAwardShareCoins({
+        targetType: 'listing',
+        targetId: listing.id,
+        targetTitle: listing.title,
+        amount: 10,
       });
+      if (!awarded && !userUid) {
+        // toast already shown by handleAwardShareCoins
+      }
     }
   };
 
@@ -1233,6 +1781,27 @@ export default function App() {
       });
   }, [publicListings, filters, isAdmin, detectedCountry]);
 
+  const filteredBuyerRequests = useMemo(() => {
+    const q = filters.searchQuery.trim().toLowerCase();
+    return buyerRequests.filter((req) => {
+      if (filters.category !== 'all' && req.category !== filters.category) return false;
+      if (
+        q &&
+        !req.title.toLowerCase().includes(q) &&
+        !req.description.toLowerCase().includes(q) &&
+        !req.neighborhood.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [buyerRequests, filters.category, filters.searchQuery]);
+
+  const activeBuyerRequestsCount = useMemo(
+    () => filteredBuyerRequests.filter((r) => r.status === 'active').length,
+    [filteredBuyerRequests]
+  );
+
   const savedListings = useMemo(() => {
     return publicListings.filter((item) => savedIds.includes(item.id));
   }, [publicListings, savedIds]);
@@ -1249,13 +1818,14 @@ export default function App() {
       .slice(0, 4);
   }, [publicListings, selectedListing]);
 
-  // Open ?ad=<id> (and optional ?call=<callId>) deep link on initial load when listings arrive
+  // Open ?ad=<id> (and optional ?call=<callId> or ?camp=<campaignId>) deep link on initial load when listings arrive
   const deepLinkAppliedRef = React.useRef(false);
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const adId = params.get('ad');
     const callParam = params.get('call');
+    const campParam = params.get('camp');
     if (!adId) {
       deepLinkAppliedRef.current = true;
       return;
@@ -1266,6 +1836,26 @@ export default function App() {
     if (found) {
       deepLinkAppliedRef.current = true;
       setSelectedListing(found);
+      if (campParam && /^[a-zA-Z0-9_-]{3,128}$/.test(campParam)) {
+        getDoc(doc(db, 'dropship_campaigns', campParam))
+          .then((snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data() as Omit<DropshipCampaign, 'id'>;
+            if (data.status !== 'active' || data.listingId !== found.id) return;
+            setActiveDropshipCampaign({ id: snap.id, ...data });
+            const clickKey = `ozara_camp_click_${snap.id}`;
+            try {
+              if (!sessionStorage.getItem(clickKey) && data.agentId !== userUid) {
+                sessionStorage.setItem(clickKey, '1');
+                updateDoc(doc(db, 'dropship_campaigns', snap.id), {
+                  clicksCount: increment(1),
+                  updatedAt: Date.now(),
+                }).catch(() => {});
+              }
+            } catch {}
+          })
+          .catch(() => {});
+      }
       if (callParam) {
         setPendingCallId(callParam);
         setActivePage('call');
@@ -1338,10 +1928,10 @@ export default function App() {
       return;
     }
 
-    if (activePage === 'referrals') {
+    if (activePage === 'referrals' || activePage === 'coins') {
       applySeoMetadata({
-        title: 'Referral Rewards & Prizes – Ozara Express',
-        description: 'Invite friends to Ozara Express and win cash prizes, free top ad boosts, and mobile phone gifts.',
+        title: 'Ozara Coins Dashboard – Earn & Gift Coins',
+        description: 'Share products or stores on Ozara Express to earn real Coins and gift them directly to sellers and stores.',
         canonicalUrl: baseUrl,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
       });
@@ -1439,7 +2029,7 @@ export default function App() {
     return () => clearTimeout(maxTimer);
   }, [isLoadingListings]);
 
-  const isFullPageMap = activePage === 'rider_jobs';
+  const isFullPageMap = activePage === 'rider_jobs' || activePage === 'book_ride';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#00B53F] selection:text-white transition-colors">
@@ -1465,6 +2055,7 @@ export default function App() {
           onDetectGps={handleDetectGps}
           isLocating={isLocating}
           onOpenSell={() => navigateTo('sell')}
+          onOpenPostRequest={() => navigateTo('post_request', 'home')}
           onNavigatePage={(page) => navigateTo(page)}
           activePage={activePage}
           onOpenChat={() => {
@@ -1475,6 +2066,8 @@ export default function App() {
           userEmail={userEmail}
           isAdmin={isAdmin}
           onOpenAuth={() => navigateTo('auth')}
+          isDark={isDark}
+          onToggleDark={() => setIsDark((prev) => !prev)}
         />
       )}
 
@@ -1520,9 +2113,13 @@ export default function App() {
             savedIds={savedIds}
             currentUserUid={userUid}
             profilePrefs={profilePrefs}
+            coinsBalance={coinWallet.coinsBalance}
+            activeDropshipCampaign={activeDropshipCampaign}
             onBack={() => navigateTo(returnPage === 'product' ? 'home' : returnPage)}
             onOpenAccount={() => navigateTo('account')}
             onOpenAuth={() => navigateTo('auth', 'product')}
+            onOpenCoinsDashboard={() => navigateTo('coins', 'product')}
+            onGiftCoins={handleGiftCoins}
             onShowToast={showToast}
             onSelectListing={handleSelectListing}
             onToggleSave={handleToggleSave}
@@ -1547,13 +2144,22 @@ export default function App() {
           <TermsView
             onBack={() => navigateTo(returnPage === 'terms' ? 'home' : returnPage)}
           />
-        ) : activePage === 'referrals' ? (
-          <ReferralsView
+        ) : activePage === 'referrals' || activePage === 'coins' ? (
+          <CoinsDashboardView
             userUid={userUid}
             userEmail={userEmail}
-            onBack={() => navigateTo('home')}
+            wallet={coinWallet}
+            transactions={coinTransactions}
+            isLoading={isLoadingCoins}
+            shops={shops}
+            listings={publicListings}
+            onBack={() => navigateTo(returnPage === 'coins' || returnPage === 'referrals' ? 'home' : returnPage)}
+            onOpenAuth={() => navigateTo('auth', 'coins')}
             onShowToast={showToast}
-            onOpenAuth={() => navigateTo('auth', 'referrals')}
+            onAwardShareCoins={handleAwardShareCoins}
+            onGiftCoins={handleGiftCoins}
+            onOpenShop={handleOpenShop}
+            onSelectListing={handleSelectListing}
           />
         ) : activePage === 'dropship' ? (
           <DropshippingView
@@ -1582,6 +2188,19 @@ export default function App() {
             onBack={() => navigateTo(returnPage === 'rider_jobs' ? 'account' : returnPage)}
             onOpenAuth={() => navigateTo('auth', 'rider_jobs')}
             onOpenSignup={() => navigateTo('rider_signup', 'rider_jobs')}
+            onShowToast={showToast}
+          />
+        ) : activePage === 'book_ride' ? (
+          <BookRideView
+            userUid={userUid}
+            userEmail={userEmail}
+            profilePrefs={profilePrefs}
+            initialLat={userLat}
+            initialLng={userLng}
+            initialCity={detectedCity}
+            onBack={() => navigateTo(returnPage === 'book_ride' ? 'home' : returnPage)}
+            onOpenAuth={() => navigateTo('auth', 'book_ride')}
+            onOpenRiderJobs={() => navigateTo('rider_jobs', 'book_ride')}
             onShowToast={showToast}
           />
         ) : activePage === 'shops' ? (
@@ -1614,10 +2233,15 @@ export default function App() {
         ) : activePage === 'shop_profile' && selectedShop ? (
           <ShopProfileView
             shop={selectedShop}
-            shopListings={publicListings.filter((l) => l.ownerId === selectedShop.ownerId)}
+            shopListings={publicListings.filter(
+              (l) =>
+                (selectedShop.ownerId && l.ownerId === selectedShop.ownerId) ||
+                (l.seller && l.seller.name && l.seller.name.toLowerCase() === selectedShop.name.toLowerCase())
+            )}
             savedIds={savedIds}
             currentUserUid={userUid}
             currentUserName={profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Customer')}
+            coinsBalance={coinWallet.coinsBalance}
             onBack={() => navigateTo('shops')}
             onEditShop={() => navigateTo('shop_create', 'shop_profile')}
             onOpenAuth={() => navigateTo('auth', 'shop_profile')}
@@ -1625,6 +2249,10 @@ export default function App() {
             onSelectListing={handleSelectListing}
             onShopUpdated={handleShopUpdated}
             onShowToast={showToast}
+            onOpenSell={() => navigateTo('sell', 'shop_profile')}
+            onAwardShareCoins={handleAwardShareCoins}
+            onGiftCoins={handleGiftCoins}
+            onOpenCoinsDashboard={() => navigateTo('coins', 'shop_profile')}
           />
         ) : activePage === 'report' && selectedListing ? (
           <ReportView
@@ -1653,12 +2281,30 @@ export default function App() {
             autoApproveListings={autoApproveListings}
             profilePrefs={profilePrefs}
             detectedCountry={detectedCountry}
+            myShop={myShop}
+          />
+        ) : activePage === 'post_request' ? (
+          <PostRequestView
+            onBack={() => navigateTo(returnPage === 'post_request' ? 'home' : returnPage)}
+            onAddRequest={handleAddBuyerRequest}
+            onOpenAuth={() => navigateTo('auth', 'post_request')}
+            userEmail={userEmail}
+            profilePrefs={profilePrefs}
+            initialLat={userLat}
+            initialLng={userLng}
+            initialCity={detectedCity}
           />
         ) : activePage === 'auth' ? (
           <AuthView
             detectedCountry={detectedCountry}
             detectedCity={detectedCity}
-            onBack={() => navigateTo(returnPage === 'auth' || returnPage === 'sell' ? 'home' : returnPage)}
+            onBack={() =>
+              navigateTo(
+                returnPage === 'auth' || returnPage === 'sell' || returnPage === 'post_request'
+                  ? 'home'
+                  : returnPage
+              )
+            }
             onOpenTerms={() => navigateTo('terms', 'auth')}
             onSuccess={(email, contact) => {
               setUserEmail(email);
@@ -1674,15 +2320,18 @@ export default function App() {
               navigateTo(
                 returnPage === 'admin' ||
                   returnPage === 'sell' ||
+                  returnPage === 'post_request' ||
                   returnPage === 'chats' ||
                   returnPage === 'saved' ||
                   returnPage === 'product' ||
                   returnPage === 'call' ||
                   returnPage === 'report' ||
                   returnPage === 'referrals' ||
+                  returnPage === 'coins' ||
                   returnPage === 'dropship' ||
                   returnPage === 'rider_signup' ||
                   returnPage === 'rider_jobs' ||
+                  returnPage === 'book_ride' ||
                   returnPage === 'shop_create' ||
                   returnPage === 'shop_profile' ||
                   returnPage === 'shops'
@@ -1715,6 +2364,7 @@ export default function App() {
             }}
             onOpenAdmin={() => navigateTo('admin', 'account')}
             onNavigateSaved={() => navigateTo('saved')}
+            userUid={userUid}
             userEmail={userEmail}
             isAdmin={isAdmin}
             onSignOut={() => {
@@ -1733,6 +2383,7 @@ export default function App() {
             onOpenDropship={() => navigateTo('dropship', 'account')}
             onOpenRiderSignup={() => navigateTo('rider_signup', 'account')}
             onOpenRiderJobs={() => navigateTo('rider_jobs', 'account')}
+            onOpenBookRide={() => navigateTo('book_ride', 'account')}
             onOpenMyShop={() => {
               if (myShop) {
                 handleOpenShop(myShop);
@@ -1741,6 +2392,8 @@ export default function App() {
               }
             }}
             hasMyShop={Boolean(myShop)}
+            coinsBalance={coinWallet.coinsBalance}
+            onOpenCoins={() => navigateTo('coins', 'account')}
           />
         ) : activePage === 'categories' ? (
           <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">
@@ -1785,27 +2438,182 @@ export default function App() {
                   onSeeAll={() => navigateTo('categories')}
                 />
 
-                {(isLoadingListings || filteredListings.length > 0) && (
+                {/* Main Feed Mode Toggle: Items for Sale vs Buyer Requests */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                  <div
+                    role="tablist"
+                    aria-label="Marketplace Feed Mode"
+                    className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={feedMode === 'items'}
+                      onClick={() => setFeedMode('items')}
+                      className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                        feedMode === 'items'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span>
+                        <ShoppingBag className="w-3.5 h-3.5 text-[#00B53F] ozara-icon-float inline mr-1.5 -mt-0.5" />
+                        Items for Sale
+                      </span>
+                      {!isLoadingListings && (
+                        <span className="font-mono tabular-nums text-[11px] text-[#00B53F]">
+                          {filteredListings.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={feedMode === 'requests'}
+                      onClick={() => setFeedMode('requests')}
+                      className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                        feedMode === 'requests'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span>
+                        <HandCoins className="w-3.5 h-3.5 text-[#0F6FFF] ozara-icon-coin inline mr-1.5 -mt-0.5" />
+                        Buyer Requests
+                      </span>
+                      {!isLoadingRequests && (
+                        <span className="font-mono tabular-nums text-[11px] text-[#0F6FFF]">
+                          {activeBuyerRequestsCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('post_request', 'home')}
+                    className="md:hidden h-9 px-3.5 rounded-xl bg-[#0F6FFF] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    + Post Request
+                  </button>
+                </div>
+
+                {feedMode === 'requests' ? (
                   <section className="space-y-3">
-                    <div className="flex items-center justify-between px-0.5">
-                      <div className="flex items-baseline gap-2">
-                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
-                          Latest Listings
-                        </h2>
-                        {!isLoadingListings && (
-                          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                            {filteredListings.length}
-                          </span>
-                        )}
+                    <BuyerRequestsFeed
+                      requests={filteredBuyerRequests}
+                      isLoading={isLoadingRequests}
+                      userLat={userLat}
+                      userLng={userLng}
+                      currentUserUid={userUid}
+                      onPostRequest={() => navigateTo('post_request', 'home')}
+                      onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
+                      onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
+                      onUpdateStatus={handleUpdateRequestStatus}
+                    />
+                  </section>
+                ) : (
+                  (isLoadingListings || filteredListings.length > 0) && (
+                    <section className="space-y-3">
+                      <div className="flex items-center justify-between px-0.5">
+                        <div className="flex items-baseline gap-2">
+                          <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                            Latest Listings
+                          </h2>
+                          {!isLoadingListings && (
+                            <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {filteredListings.length}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigateTo('shops')}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
+                        >
+                          <span>Explore Shops</span>
+                          <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => navigateTo('shops')}
-                        className="text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
-                      >
-                        Explore Shops →
-                      </button>
-                    </div>
+                      <ProductGrid
+                        listings={filteredListings}
+                        isLoading={isLoadingListings}
+                        savedIds={savedIds}
+                        currentUserUid={userUid}
+                        onToggleSave={handleToggleSave}
+                        onSelectListing={handleSelectListing}
+                        onResetFilters={resetFilters}
+                      />
+                    </section>
+                  )
+                )}
+              </>
+            ) : (
+              <div className="space-y-4 animate-fade-in">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
+                  >
+                    ← Back
+                  </button>
+                  <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setFeedMode('items')}
+                      className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        feedMode === 'items'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      Items ({filteredListings.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFeedMode('requests')}
+                      className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        feedMode === 'requests'
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      Requests ({activeBuyerRequestsCount})
+                    </button>
+                  </div>
+                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
+                    {filters.category !== 'all'
+                      ? CATEGORY_LIST.find((c) => c.id === filters.category)?.name || 'Category'
+                      : `"${filters.searchQuery}"`}
+                  </h2>
+                </div>
+
+                {feedMode === 'requests' ? (
+                  <BuyerRequestsFeed
+                    requests={filteredBuyerRequests}
+                    isLoading={isLoadingRequests}
+                    userLat={userLat}
+                    userLng={userLng}
+                    currentUserUid={userUid}
+                    onPostRequest={() => navigateTo('post_request', 'home')}
+                    onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
+                    onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
+                    onUpdateStatus={handleUpdateRequestStatus}
+                  />
+                ) : (
+                  <>
+                    <FilterBar
+                      filters={filters}
+                      detectedCity={detectedCity}
+                      isAdmin={isAdmin}
+                      isLocating={isLocating}
+                      onDetectGps={handleDetectGps}
+                      onFilterChange={handleFilterChange}
+                      onResetFilters={resetFilters}
+                      totalCount={filteredListings.length}
+                    />
+
                     <ProductGrid
                       listings={filteredListings}
                       isLoading={isLoadingListings}
@@ -1815,51 +2623,31 @@ export default function App() {
                       onSelectListing={handleSelectListing}
                       onResetFilters={resetFilters}
                     />
-                  </section>
+                  </>
                 )}
-              </>
-            ) : (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
-                  >
-                    ← Back
-                  </button>
-                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
-                    {filters.category !== 'all'
-                      ? CATEGORY_LIST.find((c) => c.id === filters.category)?.name || 'Category'
-                      : `"${filters.searchQuery}"`}
-                  </h2>
-                </div>
-
-                <FilterBar
-                  filters={filters}
-                  detectedCity={detectedCity}
-                  isAdmin={isAdmin}
-                  isLocating={isLocating}
-                  onDetectGps={handleDetectGps}
-                  onFilterChange={handleFilterChange}
-                  onResetFilters={resetFilters}
-                  totalCount={filteredListings.length}
-                />
-
-                <ProductGrid
-                  listings={filteredListings}
-                  isLoading={isLoadingListings}
-                  savedIds={savedIds}
-                  currentUserUid={userUid}
-                  onToggleSave={handleToggleSave}
-                  onSelectListing={handleSelectListing}
-                  onResetFilters={resetFilters}
-                />
               </div>
             )}
           </div>
         )}
       </main>
+
+      {offerModalState && (
+        <MakeOfferModal
+          request={offerModalState.request}
+          initialMode={offerModalState.mode}
+          currentUserUid={userUid}
+          profilePrefs={profilePrefs}
+          sellerLat={userLat}
+          sellerLng={userLng}
+          onClose={() => setOfferModalState(null)}
+          onOpenAuth={() => {
+            setOfferModalState(null);
+            navigateTo('auth', 'home');
+          }}
+          onMessageBuyer={handleMessageRequestBuyer}
+          onShowToast={showToast}
+        />
+      )}
 
       {/* Footer */}
       {!isFullPageMap && (
@@ -1885,7 +2673,7 @@ export default function App() {
             navigateTo('chats');
           }}
           onOpenTerms={() => navigateTo('terms')}
-          onOpenReferrals={() => navigateTo('referrals')}
+          onOpenReferrals={() => navigateTo('coins')}
           onOpenDropship={() => navigateTo('dropship')}
         />
       )}
@@ -1898,6 +2686,32 @@ export default function App() {
           onOpenSell={() => navigateTo('sell')}
           savedCount={savedIds.length}
         />
+      )}
+
+      {/* Offline connectivity badge */}
+      <OfflineIndicator />
+
+      {/* Always-on Rider GPS beacon pill across non-map pages */}
+      {!isFullPageMap && globalRiderTracking.isApprovedRider && globalRiderTracking.rider?.isAvailable && (
+        <button
+          type="button"
+          onClick={() => navigateTo('rider_jobs', activePage)}
+          title="Your rider GPS is streaming everywhere in Ozara — tap to open Rider Map"
+          className="fixed bottom-20 left-3 md:bottom-5 md:left-5 z-40 px-3 py-1.5 rounded-full bg-zinc-950/92 dark:bg-white/95 text-white dark:text-zinc-950 shadow-lg border border-white/10 dark:border-zinc-200 inline-flex items-center gap-2 text-[11px] font-semibold cursor-pointer hover:scale-[1.02] transition"
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              globalRiderTracking.isTrackingLive
+                ? 'bg-[#00B53F] animate-pulse'
+                : 'bg-amber-400'
+            }`}
+          />
+          <span>
+            {globalRiderTracking.gpsError
+              ? 'Rider GPS Paused'
+              : 'Rider GPS Live'}
+          </span>
+        </button>
       )}
 
       {/* Non-blocking Toast Feedback */}

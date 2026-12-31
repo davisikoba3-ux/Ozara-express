@@ -23,7 +23,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 setLogLevel('silent');
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 let firestoreInstance: Firestore;
 try {

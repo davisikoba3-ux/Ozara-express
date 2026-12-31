@@ -270,3 +270,417 @@
   animation: ozaraLetterWave 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
+/* Home page subtle, professional icon micro-animations */
+@keyframes ozaraIconFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes ozaraIconCruise {
+  0%, 100% {
+    transform: translateX(-1.5px) rotate(-2deg);
+  }
+  50% {
+    transform: translateX(1.5px) rotate(1.5deg);
+  }
+}
+
+@keyframes ozaraIconCoinTilt {
+  0%, 60%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  75% {
+    transform: rotate(-7deg) scale(1.07);
+  }
+  88% {
+    transform: rotate(5deg) scale(1.04);
+  }
+}
+
+@keyframes ozaraIconBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes ozaraArrowNudge {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+.ozara-icon-float {
+  animation: ozaraIconFloat 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-float-slow {
+  animation: ozaraIconFloat 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-cruise {
+  animation: ozaraIconCruise 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-coin {
+  animation: ozaraIconCoinTilt 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-breathe {
+  animation: ozaraIconBreathe 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-arrow-nudge {
+  animation: ozaraArrowNudge 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ozara-icon-float,
+  .ozara-icon-float-slow,
+  .ozara-icon-cruise,
+  .ozara-icon-coin,
+  .ozara-icon-breathe,
+  .ozara-arrow-nudge,
+  .ozara-cat-enter,
+  .ozara-cat-drive,
+  .ozara-cat-bob,
+  .ozara-cat-spark,
+  .ozara-cat-sway,
+  .ozara-cat-pop,
+  .ozara-cat-sheen,
+  .ozara-cat-active-glow {
+    animation: none !important;
+  }
+}
+
+/* Creative per-category micro-animations */
+@keyframes ozaraCatEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ozaraCatDrive {
+  0%, 100% {
+    transform: translateX(-2px) translateY(0) rotate(-3deg);
+  }
+  40% {
+    transform: translateX(2px) translateY(-1.5px) rotate(2deg);
+  }
+  70% {
+    transform: translateX(0.5px) translateY(0.5px) rotate(-1deg);
+  }
+}
+
+@keyframes ozaraCatBob {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+}
+
+@keyframes ozaraCatSpark {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.1) rotate(8deg);
+  }
+  70% {
+    transform: scale(0.97) rotate(-5deg);
+  }
+}
+
+@keyframes ozaraCatSway {
+  0%, 100% {
+    transform: rotate(-4deg) translateY(0);
+  }
+  50% {
+    transform: rotate(4deg) translateY(-2px);
+  }
+}
+
+@keyframes ozaraCatPop {
+  0%, 60%, 100% {
+    transform: scale(1) translateY(0);
+  }
+  30% {
+    transform: scale(1.09) translateY(-2px);
+  }
+}
+
+@keyframes ozaraCatSheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ozaraCatActiveGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(0, 181, 63, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(0, 181, 63, 0);
+  }
+}
+
+.ozara-cat-enter {
+  animation: ozaraCatEnter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ozara-cat-drive {
+  animation: ozaraCatDrive 2.7s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-cat-bob {
+  animation: ozaraCatBob 3.1s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-cat-spark {
+  animation: ozaraCatSpark 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-cat-sway {
+  animation: ozaraCatSway 3.3s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-cat-pop {
+  animation: ozaraCatPop 2.9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-cat-active-glow {
+  animation: ozaraCatActiveGlow 2.2s ease-out infinite;
+}
+
+.group:hover .ozara-cat-sheen {
+  animation: ozaraCatSheen 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Creative, eye-catching professional icon & badge animations */
+@keyframes ozaraTileSheen {
+  0% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ozaraIconLift {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-2.5px) scale(1.06);
+  }
+}
+
+@keyframes ozaraIconTilt {
+  0%, 60%, 100% {
+    transform: rotate(0deg);
+  }
+  75% {
+    transform: rotate(-10deg) scale(1.06);
+  }
+  88% {
+    transform: rotate(8deg) scale(1.04);
+  }
+}
+
+@keyframes ozaraIconGlint {
+  0%, 55%, 100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  70% {
+    transform: rotate(18deg) scale(1.16);
+    opacity: 0.92;
+  }
+  85% {
+    transform: rotate(-10deg) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes ozaraIconCompass {
+  0%, 100% {
+    transform: rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: rotate(8deg) translateY(-1.5px) scale(1.05);
+  }
+}
+
+@keyframes ozaraIconPop {
+  0%, 65%, 100% {
+    transform: scale(1);
+  }
+  78% {
+    transform: scale(1.12);
+  }
+  90% {
+    transform: scale(0.96);
+  }
+}
+
+@keyframes ozaraIconTiktok {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+    filter: drop-shadow(-1px 0 0 rgba(37, 244, 238, 0.55)) drop-shadow(1px 0 0 rgba(254, 44, 85, 0.55));
+  }
+  25% {
+    transform: rotate(-6deg) translateY(-1.5px) scale(1.06);
+    filter: drop-shadow(-1.5px -0.5px 0 rgba(37, 244, 238, 0.85)) drop-shadow(1.5px 0.5px 0 rgba(254, 44, 85, 0.85));
+  }
+  50% {
+    transform: rotate(5deg) translateY(-0.5px) scale(1.03);
+    filter: drop-shadow(-1px 0.5px 0 rgba(37, 244, 238, 0.7)) drop-shadow(1px -0.5px 0 rgba(254, 44, 85, 0.7));
+  }
+  75% {
+    transform: rotate(-3deg) scale(1.02);
+    filter: drop-shadow(-1px 0 0 rgba(37, 244, 238, 0.6)) drop-shadow(1px 0 0 rgba(254, 44, 85, 0.6));
+  }
+}
+
+@keyframes ozaraIconWave {
+  0%, 60%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  70% {
+    transform: rotate(12deg) scale(1.08);
+  }
+  80% {
+    transform: rotate(-10deg) scale(1.08);
+  }
+  90% {
+    transform: rotate(6deg) scale(1.04);
+  }
+}
+
+@keyframes ozaraSpinSlowHover {
+  to {
+    transform: rotate(90deg);
+  }
+}
+
+.ozara-tile-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 80%
+  );
+  transform: translateX(-160%) skewX(-22deg);
+}
+
+.group:hover .ozara-tile-sheen {
+  animation: ozaraTileSheen 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ozara-icon-lift {
+  animation: ozaraIconLift 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-tilt {
+  animation: ozaraIconTilt 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-glint {
+  animation: ozaraIconGlint 3.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ozara-icon-compass {
+  animation: ozaraIconCompass 3.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-pop {
+  animation: ozaraIconPop 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-icon-tiktok {
+  animation: ozaraIconTiktok 2.8s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.ozara-icon-wave {
+  animation: ozaraIconWave 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ozara-social-badge {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+
+.group:hover .ozara-social-badge {
+  transform: scale(1.14) rotate(-4deg);
+}
+
+.group:hover .ozara-plus-rotate {
+  transform: rotate(90deg);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ozara-tile-sheen,
+  .ozara-icon-lift,
+  .ozara-icon-tilt,
+  .ozara-icon-glint,
+  .ozara-icon-compass,
+  .ozara-icon-pop,
+  .ozara-icon-tiktok,
+  .ozara-icon-wave,
+  .group:hover .ozara-tile-sheen,
+  .group:hover .ozara-social-badge,
+  .group:hover .ozara-plus-rotate {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

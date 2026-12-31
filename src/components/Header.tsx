@@ -11,10 +11,14 @@ import {
   Store,
   ChevronDown,
   X,
+  HandCoins,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
 import { OzaraLogo } from './OzaraLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   searchQuery: string;
@@ -26,6 +30,7 @@ interface HeaderProps {
   onDetectGps: () => void;
   isLocating: boolean;
   onOpenSell: () => void;
+  onOpenPostRequest: () => void;
   onNavigatePage: (page: PageView) => void;
   activePage: PageView;
   onOpenChat: () => void;
@@ -33,6 +38,8 @@ interface HeaderProps {
   userEmail: string | null;
   isAdmin: boolean;
   onOpenAuth: () => void;
+  isDark: boolean;
+  onToggleDark: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   onDetectGps,
   isLocating,
   onOpenSell,
+  onOpenPostRequest,
   onNavigatePage,
   activePage,
   onOpenChat,
@@ -52,6 +60,8 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   isAdmin,
   onOpenAuth,
+  isDark,
+  onToggleDark,
 }) => {
   const cities = getCitiesForCountry(selectedCountry);
 
@@ -172,6 +182,22 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
+          <PWAInstallButton variant="header" />
+
+          <button
+            type="button"
+            onClick={onToggleDark}
+            aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="w-9 h-9 rounded-xl text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-900 flex items-center justify-center shrink-0 transition cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-[18px] h-[18px] text-amber-400" />
+            ) : (
+              <Moon className="w-[18px] h-[18px] text-zinc-600" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigatePage('shops')}
@@ -244,6 +270,19 @@ export const Header: React.FC<HeaderProps> = ({
               <span>Sign in</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenPostRequest}
+            className={`hidden md:inline-flex h-9 px-3.5 rounded-full text-xs sm:text-sm font-semibold border transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] cursor-pointer ${
+              activePage === 'post_request'
+                ? 'bg-[#0F6FFF] border-[#0F6FFF] text-white shadow-sm shadow-[#0F6FFF]/25'
+                : 'border-[#0F6FFF]/35 bg-blue-50/80 dark:bg-blue-950/45 text-[#0F6FFF] dark:text-blue-300 hover:bg-[#0F6FFF] hover:text-white'
+            }`}
+          >
+            <HandCoins className="w-4 h-4 shrink-0" />
+            <span>Post a Request</span>
+          </button>
 
           <button
             type="button"

@@ -99,3 +99,48 @@ export function formatDeliveryStatusLabel(status: string): string {
       return status;
   }
 }
+
+export function calculateRideFare(
+  vehicleType: 'Boda Boda' | 'Car' | 'Bicycle' | 'Van',
+  pickupLat: number,
+  pickupLng: number,
+  dropoffLat: number,
+  dropoffLng: number
+): { distanceKm: number; fareUgx: number } {
+  const rawDistance = haversineKm(pickupLat, pickupLng, dropoffLat, dropoffLng);
+  const distanceKm = Math.max(0.8, Number(rawDistance.toFixed(1)));
+  const rates: Record<'Boda Boda' | 'Car' | 'Bicycle' | 'Van', { base: number; perKm: number; min: number }> = {
+    'Boda Boda': { base: 2500, perKm: 900, min: 3000 },
+    Bicycle: { base: 2000, perKm: 600, min: 2500 },
+    Car: { base: 7000, perKm: 1800, min: 8000 },
+    Van: { base: 14000, perKm: 2800, min: 15000 },
+  };
+  const cfg = rates[vehicleType] || rates['Boda Boda'];
+  const extraKm = Math.max(0, distanceKm - 1.5);
+  const rawFare = cfg.base + extraKm * cfg.perKm;
+  const rounded = Math.round(rawFare / 500) * 500;
+  return {
+    distanceKm,
+    fareUgx: Math.max(cfg.min, Math.min(250000, rounded)),
+  };
+}
+
+export function formatRideStatusLabel(status: string): string {
+  switch (status) {
+    case 'searching':
+      return 'Finding Nearby Driver';
+    case 'accepted':
+      return 'Driver On The Way';
+    case 'arrived':
+      return 'Driver Arrived at Pickup';
+    case 'in_progress':
+      return 'Trip In Progress';
+    case 'completed':
+      return 'Trip Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return status;
+  }
+}
+

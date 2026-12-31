@@ -64,6 +64,7 @@
         "country": { "type": "string", "maxLength": 60 },
         "district": { "type": "string", "maxLength": 50 },
         "experience": { "type": "string", "maxLength": 50 },
+        "avatarUrl": { "type": "string", "maxLength": 500000 },
         "savedIds": { "type": "array" },
         "updatedAt": { "type": "number" }
       },
@@ -161,25 +162,60 @@
       },
       "required": ["userEmail", "userName", "ninNumber", "status", "createdAt"]
     },
+    "DropshipCampaign": {
+      "title": "DropshipCampaign",
+      "description": "Verified agent resell campaign linked to a marketplace listing with live click, order, and UGX profit tracking",
+      "type": "object",
+      "properties": {
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 100 },
+        "agentPhone": { "type": "string", "maxLength": 40 },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 150 },
+        "listingImage": { "type": "string", "maxLength": 900000 },
+        "category": { "type": "string", "maxLength": 40 },
+        "district": { "type": "string", "maxLength": 60 },
+        "wholesalePrice": { "type": "number" },
+        "resellPrice": { "type": "number" },
+        "profitMargin": { "type": "number" },
+        "clicksCount": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "earnedUgx": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["agentId", "agentName", "listingId", "listingTitle", "category", "district", "wholesalePrice", "resellPrice", "profitMargin", "clicksCount", "ordersCount", "earnedUgx", "status", "createdAt", "updatedAt"]
+    },
     "Rider": {
       "title": "Rider",
-      "description": "Registered Ozara Express delivery rider profile and earnings stats",
+      "description": "Registered Ozara Express delivery rider profile with strict ID/passport KYC verification, live GPS coordinates, and earnings stats",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
         "fullName": { "type": "string", "maxLength": 100 },
         "phoneNumber": { "type": "string", "maxLength": 40 },
+        "secondaryPhone": { "type": "string", "maxLength": 40 },
+        "ninNumber": { "type": "string", "maxLength": 40 },
         "vehicleType": { "type": "string", "enum": ["Boda Boda", "Car", "Bicycle", "Van"] },
         "plateNumber": { "type": "string", "maxLength": 30 },
+        "idFrontUrl": { "type": "string", "maxLength": 250000 },
+        "idBackUrl": { "type": "string", "maxLength": 250000 },
+        "passportPhotoUrl": { "type": "string", "maxLength": 250000 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 150 },
+        "reviewedAt": { "type": "number" },
         "isAvailable": { "type": "boolean" },
         "currentLat": { "type": "number" },
         "currentLng": { "type": "number" },
+        "lastGpsAt": { "type": "number" },
         "completedDeliveries": { "type": "number" },
         "totalEarned": { "type": "number" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["userId", "fullName", "phoneNumber", "vehicleType", "plateNumber", "isAvailable", "completedDeliveries", "totalEarned", "createdAt", "updatedAt"]
+      "required": ["userId", "fullName", "phoneNumber", "secondaryPhone", "ninNumber", "vehicleType", "plateNumber", "idFrontUrl", "idBackUrl", "passportPhotoUrl", "verificationStatus", "isAvailable", "completedDeliveries", "totalEarned", "createdAt", "updatedAt"]
     },
     "Order": {
       "title": "Order",
@@ -213,6 +249,9 @@
         "riderLat": { "type": "number" },
         "riderLng": { "type": "number" },
         "riderUpdatedAt": { "type": "number" },
+        "dropshipCampaignId": { "type": "string", "maxLength": 128 },
+        "dropshipAgentId": { "type": "string", "maxLength": 128 },
+        "dropshipProfit": { "type": "number" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
@@ -278,6 +317,162 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["reviewerId", "reviewerName", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "CoinWallet": {
+      "title": "CoinWallet",
+      "description": "Real Ozara Coins wallet tracking earned, received, and gifted coins for a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "coinsBalance": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "totalReceived": { "type": "number" },
+        "totalGifted": { "type": "number" },
+        "sharesCount": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "coinsBalance", "totalEarned", "totalReceived", "totalGifted", "sharesCount", "updatedAt"]
+    },
+    "CoinTransaction": {
+      "title": "CoinTransaction",
+      "description": "Coin earn-on-share reward and user-to-user coin gift ledger entry",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["share_reward", "gift"] },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["listing", "shop", "invite", "user"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetTitle": { "type": "string", "maxLength": 150 },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "claimed": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["type", "senderId", "senderName", "recipientId", "recipientName", "targetType", "targetId", "targetTitle", "amount", "claimed", "createdAt"]
+    },
+    "BuyerRequest": {
+      "title": "BuyerRequest",
+      "description": "Buyer want / reverse-marketplace request with UGX budget, urgency, and delivery map pin",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "minBudget": { "type": "number" },
+        "maxBudget": { "type": "number" },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "neighborhood": { "type": "string", "maxLength": 100 },
+        "urgency": { "type": "string", "enum": ["Needed Today", "This Week", "Flexible"] },
+        "status": { "type": "string", "enum": ["active", "fulfilled", "closed"] },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "buyerName": { "type": "string", "maxLength": 100 },
+        "contactPreference": { "type": "string", "enum": ["phone_whatsapp", "in_app_message"] },
+        "buyerPhone": { "type": "string", "maxLength": 40 },
+        "buyerWhatsapp": { "type": "string", "maxLength": 40 },
+        "offersCount": { "type": "number" }
+      },
+      "required": ["title", "category", "description", "minBudget", "maxBudget", "locationLat", "locationLng", "neighborhood", "urgency", "status", "createdAt", "updatedAt", "buyerId", "buyerName", "contactPreference", "offersCount"]
+    },
+    "BuyerRequestOffer": {
+      "title": "BuyerRequestOffer",
+      "description": "Seller offer replying to a buyer request with price, photo, and delivery fee",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 128 },
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "sellerName": { "type": "string", "maxLength": 100 },
+        "sellerPhone": { "type": "string", "maxLength": 40 },
+        "sellerWhatsapp": { "type": "string", "maxLength": 40 },
+        "price": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "photoUrl": { "type": "string", "maxLength": 900000 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["requestId", "sellerId", "sellerName", "price", "deliveryFee", "createdAt"]
+    },
+    "RiderBeacon": {
+      "title": "RiderBeacon",
+      "description": "Public real-time GPS beacon for online bikes and drivers streaming coordinates",
+      "type": "object",
+      "properties": {
+        "riderId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "vehicleType": { "type": "string", "enum": ["Boda Boda", "Car", "Bicycle", "Van"] },
+        "plateNumber": { "type": "string", "maxLength": 30 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "isOnline": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["riderId", "name", "vehicleType", "lat", "lng", "isOnline", "updatedAt"]
+    },
+    "RideRequest": {
+      "title": "RideRequest",
+      "description": "Passenger pickup & ride booking ordered to nearby drivers/boda bikes",
+      "type": "object",
+      "properties": {
+        "passengerId": { "type": "string", "maxLength": 128 },
+        "passengerName": { "type": "string", "maxLength": 100 },
+        "passengerPhone": { "type": "string", "maxLength": 40 },
+        "vehicleType": { "type": "string", "enum": ["Boda Boda", "Car", "Bicycle", "Van"] },
+        "pickupArea": { "type": "string", "maxLength": 120 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "dropoffArea": { "type": "string", "maxLength": 120 },
+        "dropoffLat": { "type": "number" },
+        "dropoffLng": { "type": "number" },
+        "fareUgx": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["searching", "accepted", "arrived", "in_progress", "completed", "cancelled"] },
+        "driverId": { "type": "string", "maxLength": 128 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverPhone": { "type": "string", "maxLength": 40 },
+        "driverPlate": { "type": "string", "maxLength": 30 },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "driverUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["passengerId", "passengerName", "passengerPhone", "vehicleType", "pickupArea", "pickupLat", "pickupLng", "dropoffArea", "dropoffLat", "dropoffLng", "fareUgx", "distanceKm", "status", "createdAt", "updatedAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Device FCM push notification token for Android APK or Web background alerts",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "token": { "type": "string", "maxLength": 512 },
+        "platform": { "type": "string", "enum": ["android", "web"] },
+        "deviceLabel": { "type": "string", "maxLength": 100 },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["userId", "token", "platform", "deviceLabel", "enabled", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app and outside FCM notification inbox record for users",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 300 },
+        "type": { "type": "string", "enum": ["order", "ride", "dropship", "rider_kyc", "chat", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "title", "body", "type", "read", "createdAt"]
     }
   },
   "firestore": {
@@ -321,6 +516,10 @@
       "schema": "DropshippingApplication",
       "description": "Dropshipping verification applications reviewed by admins"
     },
+    "/dropship_campaigns/{campaignId}": {
+      "schema": "DropshipCampaign",
+      "description": "Verified dropshipping agent campaigns with live click, order, and UGX profit tracking"
+    },
     "/riders/{riderId}": {
       "schema": "Rider",
       "description": "Registered delivery riders with vehicle details, live availability, and earnings totals"
@@ -344,6 +543,38 @@
     "/shops/{shopId}/reviews/{reviewerId}": {
       "schema": "ShopReview",
       "description": "Customer reviews for a shop keyed by reviewer UID"
+    },
+    "/wallets/{userId}": {
+      "schema": "CoinWallet",
+      "description": "User coin balance and share/gift aggregates keyed by user UID"
+    },
+    "/coinTransactions/{txId}": {
+      "schema": "CoinTransaction",
+      "description": "Auditable ledger of share coin rewards and user-to-seller coin gifts"
+    },
+    "/buyer_requests/{requestId}": {
+      "schema": "BuyerRequest",
+      "description": "Active and fulfilled buyer item requests with UGX budget, urgency, and delivery pin"
+    },
+    "/buyer_requests/{requestId}/offers/{sellerId}": {
+      "schema": "BuyerRequestOffer",
+      "description": "Seller offers with price, item photo, and estimated delivery fee on a buyer request"
+    },
+    "/rider_beacons/{riderId}": {
+      "schema": "RiderBeacon",
+      "description": "Live real-time GPS coordinates of online riders and drivers"
+    },
+    "/rides/{rideId}": {
+      "schema": "RideRequest",
+      "description": "Passenger pickup & ride-hailing bookings dispatched to drivers"
+    },
+    "/fcm_tokens/{tokenId}": {
+      "schema": "FcmToken",
+      "description": "Real FCM device tokens for Android APK and Web outside push notifications"
+    },
+    "/notifications/{notifId}": {
+      "schema": "AppNotification",
+      "description": "User notification inbox synced with FCM push events"
     }
   }
 }

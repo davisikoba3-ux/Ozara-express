@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Box, Layers, Radio, Loader2 } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   OSMBUILDINGS_DATA_URL,
   OSMBuildingsInstance,
 } from '../utils/osmBuildings';
+import { RiderBeacon } from '../types';
 
 export interface MapJobMarker {
   id: string;
@@ -48,9 +49,11 @@ interface DeliveryMapProps {
   riderLng?: number;
   riderLabel?: string;
   /** Optional Firestore document to subscribe to for real-time rider tracking */
-  trackingCollection?: 'orders' | 'riders';
+  trackingCollection?: 'orders' | 'riders' | 'rides';
   trackingDocId?: string | null;
   onLiveCoordsUpdate?: (coords: TrackingCoords) => void;
+  /** Live streaming GPS beacons of all online bikes & drivers */
+  liveBeacons?: RiderBeacon[];
   /** Optional 2D / 3D toggle button (default true) */
   enable3DToggle?: boolean;
   /** Optional CSS top offset for top-right controls (e.g. below a floating header bar) */
@@ -67,6 +70,13 @@ interface DeliveryMapProps {
   onRouteCalculated?: (metrics: RouteMetrics) => void;
   recenterSignal?: number;
   fitAllSignal?: number;
+  /** Optional interactive single-pin drop/drag mode for Buyer Requests & delivery address selection */
+  pinLat?: number;
+  pinLng?: number;
+  pinLabel?: string;
+  onPickLocation?: (coords: { lat: number; lng: number }) => void;
+  onDragPickupLocation?: (coords: { lat: number; lng: number }) => void;
+  onDragDropoffLocation?: (coords: { lat: number; lng: number }) => void;
   heightClassName?: string;
   rounded?: boolean;
   borderless?: boolean;
@@ -121,6 +131,23 @@ function createMotorcycleRiderIcon(headingDeg = 0): L.DivIcon {
     </div>`,
     iconSize: [46, 46],
     iconAnchor: [23, 23],
+  });
+}
+
+function createLiveBeaconIcon(vehicleType: RiderBeacon['vehicleType']): L.DivIcon {
+  const isCarOrVan = vehicleType === 'Car' || vehicleType === 'Van';
+  const bgColor = isCarOrVan ? '#0F6FFF' : '#00B53F';
+  const iconSvg = isCarOrVan
+    ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>`
+    : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="3"/><circle cx="18.5" cy="17.5" r="3"/><path d="M15 6h2l2.5 6"/><path d="M12 17.5l2.5-5.5-3.5-2.5H7.5"/><path d="M5.5 17.5L8 12h4.5"/></svg>`;
+  return L.divIcon({
+    className: 'ozara-map-pin ozara-rider-marker',
+    html: `<div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;">
+      <span style="position:absolute;inset:2px;border-radius:9999px;background:rgba(0,181,63,0.24);animation:sellPulseRing 2.1s ease-out infinite;"></span>
+      <div style="position:relative;width:28px;height:28px;border-radius:9999px;background:${bgColor};color:#fff;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">${iconSvg}</div>
+    </div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
   });
 }
 
@@ -235,6 +262,35 @@ const MapViewportController: React.FC<{
       animate: true,
     });
   }, [map, fitAllSignal]);
+
+  return null;
+};
+
+const PinPickerController: React.FC<{
+  pinLat?: number;
+  pinLng?: number;
+  onPickLocation?: (coords: { lat: number; lng: number }) => void;
+}> = ({ pinLat, pinLng, onPickLocation }) => {
+  const map = useMap();
+  const lastCoordsRef = useRef<string>('');
+
+  useMapEvents({
+    click(e) {
+      if (!onPickLocation) return;
+      const lat = Number(e.latlng.lat.toFixed(6));
+      const lng = Number(e.latlng.lng.toFixed(6));
+      lastCoordsRef.current = `${lat},${lng}`;
+      onPickLocation({ lat, lng });
+    },
+  });
+
+  useEffect(() => {
+    if (typeof pinLat !== 'number' || typeof pinLng !== 'number') return;
+    const key = `${pinLat},${pinLng}`;
+    if (key === lastCoordsRef.current) return;
+    lastCoordsRef.current = key;
+    map.panTo([pinLat, pinLng], { animate: true });
+  }, [map, pinLat, pinLng]);
 
   return null;
 };
@@ -491,6 +547,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
   trackingCollection,
   trackingDocId,
   onLiveCoordsUpdate,
+  liveBeacons = [],
   enable3DToggle = true,
   controlsTopClassName = 'top-3',
   showBroadcastToggle = false,
@@ -504,6 +561,12 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
   onRouteCalculated,
   recenterSignal,
   fitAllSignal,
+  pinLat,
+  pinLng,
+  pinLabel = 'Delivery Pin',
+  onPickLocation,
+  onDragPickupLocation,
+  onDragDropoffLocation,
   heightClassName = 'h-64 sm:h-72',
   rounded = true,
   borderless = false,
@@ -541,6 +604,8 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
         const latVal =
           typeof data.riderLat === 'number'
             ? data.riderLat
+            : typeof data.driverLat === 'number'
+            ? data.driverLat
             : typeof data.currentLat === 'number'
             ? data.currentLat
             : typeof data.lat === 'number'
@@ -549,6 +614,8 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
         const lngVal =
           typeof data.riderLng === 'number'
             ? data.riderLng
+            : typeof data.driverLng === 'number'
+            ? data.driverLng
             : typeof data.currentLng === 'number'
             ? data.currentLng
             : typeof data.lng === 'number'
@@ -559,6 +626,8 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
           const updatedAt =
             typeof data.riderUpdatedAt === 'number'
               ? data.riderUpdatedAt
+              : typeof data.driverUpdatedAt === 'number'
+              ? data.driverUpdatedAt
               : typeof data.updatedAt === 'number'
               ? data.updatedAt
               : undefined;
@@ -569,6 +638,8 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
             riderName:
               typeof data.riderName === 'string'
                 ? data.riderName
+                : typeof data.driverName === 'string'
+                ? data.driverName
                 : typeof data.fullName === 'string'
                 ? data.fullName
                 : undefined,
@@ -675,6 +746,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
   const hasPickup = typeof pickupLat === 'number' && typeof pickupLng === 'number';
   const hasDropoff = typeof dropoffLat === 'number' && typeof dropoffLng === 'number';
   const hasRider = typeof effectiveRiderLat === 'number' && typeof effectiveRiderLng === 'number';
+  const hasPin = typeof pinLat === 'number' && typeof pinLng === 'number';
 
   // Fetch real Kampala street route from OSRM between pickup and drop-off (does not re-fetch on every GPS tick)
   useEffect(() => {
@@ -738,23 +810,27 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
       ];
     }
     if (allJobPoints.length > 0) return allJobPoints;
+    if (hasPin) return [[pinLat!, pinLng!]];
     return [DEFAULT_KAMPALA];
-  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng, allJobPoints]);
+  }, [hasPickup, hasDropoff, pickupLat, pickupLng, dropoffLat, dropoffLng, allJobPoints, hasPin, pinLat, pinLng]);
 
   const initialCenter = useMemo<[number, number]>(
     () =>
       hasRider
         ? [effectiveRiderLat!, effectiveRiderLng!]
+        : hasPin
+        ? [pinLat!, pinLng!]
         : routeFocusPoints[0] || DEFAULT_KAMPALA,
     []
   );
 
   const threeDFocusCoords = useMemo<[number, number] | undefined>(() => {
     if (hasRider) return [effectiveRiderLat!, effectiveRiderLng!];
+    if (hasPin) return [pinLat!, pinLng!];
     if (hasDropoff) return [dropoffLat!, dropoffLng!];
     if (hasPickup) return [pickupLat!, pickupLng!];
     return undefined;
-  }, [hasRider, hasDropoff, hasPickup, effectiveRiderLat, effectiveRiderLng, dropoffLat, dropoffLng, pickupLat, pickupLng]);
+  }, [hasRider, hasPin, hasDropoff, hasPickup, effectiveRiderLat, effectiveRiderLng, pinLat, pinLng, dropoffLat, dropoffLng, pickupLat, pickupLng]);
 
   return (
     <div
@@ -848,7 +924,21 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
 
         {/* Active Route Pickup & Drop-off Markers */}
         {hasPickup && (
-          <Marker position={[pickupLat!, pickupLng!]} icon={pickupIcon}>
+          <Marker
+            position={[pickupLat!, pickupLng!]}
+            icon={pickupIcon}
+            draggable={Boolean(onDragPickupLocation)}
+            eventHandlers={{
+              dragend: (e) => {
+                if (!onDragPickupLocation) return;
+                const pos = (e.target as L.Marker).getLatLng();
+                onDragPickupLocation({
+                  lat: Number(pos.lat.toFixed(6)),
+                  lng: Number(pos.lng.toFixed(6)),
+                });
+              },
+            }}
+          >
             <Popup>
               <div className="text-xs font-semibold">Pickup: {pickupLabel}</div>
             </Popup>
@@ -856,9 +946,76 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
         )}
 
         {hasDropoff && (
-          <Marker position={[dropoffLat!, dropoffLng!]} icon={dropoffIcon}>
+          <Marker
+            position={[dropoffLat!, dropoffLng!]}
+            icon={dropoffIcon}
+            draggable={Boolean(onDragDropoffLocation)}
+            eventHandlers={{
+              dragend: (e) => {
+                if (!onDragDropoffLocation) return;
+                const pos = (e.target as L.Marker).getLatLng();
+                onDragDropoffLocation({
+                  lat: Number(pos.lat.toFixed(6)),
+                  lng: Number(pos.lng.toFixed(6)),
+                });
+              },
+            }}
+          >
             <Popup>
               <div className="text-xs font-semibold">Drop-off: {dropoffLabel}</div>
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Real-Time Streaming Fleet Beacons (Bikes / Cars / Vans) */}
+        {liveBeacons
+          .filter((b) => b.isOnline && typeof b.lat === 'number' && typeof b.lng === 'number')
+          .map((beacon) => (
+            <Marker
+              key={`beacon-${beacon.id}`}
+              position={[beacon.lat, beacon.lng]}
+              icon={createLiveBeaconIcon(beacon.vehicleType)}
+            >
+              <Popup>
+                <div className="text-xs space-y-0.5 min-w-[130px]">
+                  <div className="font-bold text-zinc-900">{beacon.name}</div>
+                  <div className="text-zinc-600">
+                    {beacon.vehicleType}
+                    {beacon.plateNumber ? ` • ${beacon.plateNumber}` : ''}
+                  </div>
+                  <div className="text-[#00B53F] font-semibold">
+                    Live GPS · {formatUpdatedTime(beacon.updatedAt)}
+                  </div>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+
+        <PinPickerController
+          pinLat={pinLat}
+          pinLng={pinLng}
+          onPickLocation={onPickLocation}
+        />
+
+        {hasPin && (
+          <Marker
+            position={[pinLat!, pinLng!]}
+            icon={dropoffIcon}
+            draggable={Boolean(onPickLocation)}
+            eventHandlers={{
+              dragend: (e) => {
+                if (!onPickLocation) return;
+                const marker = e.target as L.Marker;
+                const pos = marker.getLatLng();
+                onPickLocation({
+                  lat: Number(pos.lat.toFixed(6)),
+                  lng: Number(pos.lng.toFixed(6)),
+                });
+              },
+            }}
+          >
+            <Popup>
+              <div className="text-xs font-semibold">{pinLabel}</div>
             </Popup>
           </Marker>
         )}

@@ -92,10 +92,11 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['displayName', 'phone', 'country', 'district', 'experience', 'savedIds', 'updatedAt'])
-        && data.keys().hasOnly(['displayName', 'phone', 'whatsapp', 'country', 'district', 'experience', 'savedIds', 'updatedAt'])
+        && data.keys().hasOnly(['displayName', 'phone', 'whatsapp', 'country', 'district', 'experience', 'avatarUrl', 'savedIds', 'updatedAt'])
         && data.displayName is string && data.displayName.size() <= 100
         && data.phone is string && data.phone.size() <= 40
         && (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500000))
         && data.country is string && data.country.size() <= 60
         && data.district is string && data.district.size() <= 50
         && data.experience is string && data.experience.size() <= 50
@@ -280,9 +281,10 @@ service cloud.firestore {
       allow create, update: if isAdmin() && isValidId(settingId) && isValidMarketplaceSettings(request.resource.data);
     }
 
-    function isRegisteredRider() {
+    function isApprovedRider() {
       return request.auth != null
-        && exists(/databases/$(database)/documents/riders/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.verificationStatus == 'approved';
     }
 
     function isValidDropshipApp(data) {
@@ -297,16 +299,26 @@ service cloud.firestore {
     }
 
     function isValidRider(data) {
-      return data.keys().hasAll(['userId', 'fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'currentLat', 'currentLng', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['userId', 'fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'isAvailable', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'rejectionReason', 'reviewedBy', 'reviewedAt', 'isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'completedDeliveries', 'totalEarned', 'createdAt', 'updatedAt'])
         && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
         && data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 40
+        && data.secondaryPhone is string && data.secondaryPhone.size() >= 6 && data.secondaryPhone.size() <= 40
+        && data.ninNumber is string && data.ninNumber.size() >= 4 && data.ninNumber.size() <= 40
         && data.vehicleType in ['Boda Boda', 'Car', 'Bicycle', 'Van']
         && data.plateNumber is string && data.plateNumber.size() <= 30
+        && data.idFrontUrl is string && data.idFrontUrl.size() >= 50 && data.idFrontUrl.size() <= 250000
+        && data.idBackUrl is string && data.idBackUrl.size() >= 50 && data.idBackUrl.size() <= 250000
+        && data.passportPhotoUrl is string && data.passportPhotoUrl.size() >= 50 && data.passportPhotoUrl.size() <= 250000
+        && data.verificationStatus in ['pending', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 150))
+        && (!('reviewedAt' in data) || data.reviewedAt is number)
         && data.isAvailable is bool
         && (!('currentLat' in data) || (data.currentLat is number && data.currentLat >= -90 && data.currentLat <= 90))
         && (!('currentLng' in data) || (data.currentLng is number && data.currentLng >= -180 && data.currentLng <= 180))
+        && (!('lastGpsAt' in data) || data.lastGpsAt is number)
         && data.completedDeliveries is number && data.completedDeliveries >= 0
         && data.totalEarned is number && data.totalEarned >= 0
         && data.createdAt is number
@@ -315,7 +327,7 @@ service cloud.firestore {
 
     function isValidOrder(data) {
       return data.keys().hasAll(['listingId', 'listingTitle', 'listingPrice', 'buyerId', 'buyerName', 'buyerPhone', 'sellerName', 'sellerPhone', 'deliveryOption', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'deliveryFee', 'distanceKm', 'totalAmount', 'deliveryStatus', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['listingId', 'listingTitle', 'listingPrice', 'listingImage', 'buyerId', 'buyerName', 'buyerPhone', 'sellerName', 'sellerPhone', 'sellerOwnerId', 'deliveryOption', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'deliveryFee', 'distanceKm', 'totalAmount', 'deliveryStatus', 'riderId', 'riderName', 'riderPhone', 'riderLat', 'riderLng', 'riderUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['listingId', 'listingTitle', 'listingPrice', 'listingImage', 'buyerId', 'buyerName', 'buyerPhone', 'sellerName', 'sellerPhone', 'sellerOwnerId', 'deliveryOption', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'deliveryFee', 'distanceKm', 'totalAmount', 'deliveryStatus', 'riderId', 'riderName', 'riderPhone', 'riderLat', 'riderLng', 'riderUpdatedAt', 'dropshipCampaignId', 'dropshipAgentId', 'dropshipProfit', 'createdAt', 'updatedAt'])
         && data.listingId is string && data.listingId.size() > 0 && data.listingId.size() <= 128
         && data.listingTitle is string && data.listingTitle.size() > 0 && data.listingTitle.size() <= 150
         && data.listingPrice is number && data.listingPrice >= 0
@@ -343,6 +355,37 @@ service cloud.firestore {
         && (!('riderLat' in data) || (data.riderLat is number && data.riderLat >= -90 && data.riderLat <= 90))
         && (!('riderLng' in data) || (data.riderLng is number && data.riderLng >= -180 && data.riderLng <= 180))
         && (!('riderUpdatedAt' in data) || data.riderUpdatedAt is number)
+        && (!('dropshipCampaignId' in data) || data.dropshipCampaignId == null || (data.dropshipCampaignId is string && data.dropshipCampaignId.size() <= 128))
+        && (!('dropshipAgentId' in data) || data.dropshipAgentId == null || (data.dropshipAgentId is string && data.dropshipAgentId.size() <= 128))
+        && (!('dropshipProfit' in data) || (data.dropshipProfit is number && data.dropshipProfit >= 0 && data.dropshipProfit <= 100000000))
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    function isApprovedDropshipper() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/dropshippingApplications/$(request.auth.uid))
+        && get(/databases/$(database)/documents/dropshippingApplications/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function isValidDropshipCampaign(data) {
+      return data.keys().hasAll(['agentId', 'agentName', 'listingId', 'listingTitle', 'category', 'district', 'wholesalePrice', 'resellPrice', 'profitMargin', 'clicksCount', 'ordersCount', 'earnedUgx', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['agentId', 'agentName', 'agentPhone', 'listingId', 'listingTitle', 'listingImage', 'category', 'district', 'wholesalePrice', 'resellPrice', 'profitMargin', 'clicksCount', 'ordersCount', 'earnedUgx', 'status', 'createdAt', 'updatedAt'])
+        && data.agentId is string && data.agentId.size() > 0 && data.agentId.size() <= 128
+        && data.agentName is string && data.agentName.size() >= 1 && data.agentName.size() <= 100
+        && (!('agentPhone' in data) || (data.agentPhone is string && data.agentPhone.size() <= 40))
+        && data.listingId is string && data.listingId.size() > 0 && data.listingId.size() <= 128
+        && data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 150
+        && (!('listingImage' in data) || (data.listingImage is string && data.listingImage.size() <= 900000))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 60
+        && data.wholesalePrice is number && data.wholesalePrice >= 0 && data.wholesalePrice <= 10000000000
+        && data.resellPrice is number && data.resellPrice > data.wholesalePrice && data.resellPrice <= 10000000000
+        && data.profitMargin is number && data.profitMargin == data.resellPrice - data.wholesalePrice
+        && data.clicksCount is number && data.clicksCount >= 0 && data.clicksCount <= 10000000
+        && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 1000000
+        && data.earnedUgx is number && data.earnedUgx >= 0 && data.earnedUgx <= 100000000000
+        && data.status in ['active', 'paused']
         && data.createdAt is number
         && data.updatedAt is number;
     }
@@ -355,10 +398,65 @@ service cloud.firestore {
                     && request.auth.uid == userId
                     && isValidDropshipApp(request.resource.data)
                     && request.resource.data.status == 'pending';
-      allow update: if isAdmin()
-                    && isValidId(userId)
-                    && isValidDropshipApp(request.resource.data);
+      allow update: if isValidId(userId)
+                    && isValidDropshipApp(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        request.auth != null
+                        && request.auth.uid == userId
+                        && resource.data.status == 'rejected'
+                        && request.resource.data.status == 'pending'
+                      )
+                    );
       allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /dropship_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId);
+      allow list: if request.auth != null
+                  && (resource.data.agentId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(campaignId)
+                    && isValidDropshipCampaign(request.resource.data)
+                    && request.resource.data.agentId == request.auth.uid
+                    && request.resource.data.clicksCount == 0
+                    && request.resource.data.ordersCount == 0
+                    && request.resource.data.earnedUgx == 0
+                    && request.resource.data.status == 'active'
+                    && (isApprovedDropshipper() || isAdmin());
+      allow update: if isValidId(campaignId)
+                    && isValidDropshipCampaign(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        request.auth != null
+                        && resource.data.agentId == request.auth.uid
+                        && request.resource.data.agentId == resource.data.agentId
+                        && request.resource.data.listingId == resource.data.listingId
+                        && request.resource.data.wholesalePrice == resource.data.wholesalePrice
+                        && request.resource.data.clicksCount == resource.data.clicksCount
+                        && request.resource.data.ordersCount == resource.data.ordersCount
+                        && request.resource.data.earnedUgx == resource.data.earnedUgx
+                        && request.resource.data.createdAt == resource.data.createdAt
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resellPrice', 'profitMargin', 'status', 'updatedAt'])
+                      )
+                      || (
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clicksCount', 'updatedAt'])
+                        && request.resource.data.clicksCount == resource.data.clicksCount + 1
+                        && request.resource.data.updatedAt is number
+                        && (request.auth == null || resource.data.agentId != request.auth.uid)
+                      )
+                      || (
+                        request.auth != null
+                        && resource.data.status == 'active'
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ordersCount', 'earnedUgx', 'updatedAt'])
+                        && request.resource.data.ordersCount == resource.data.ordersCount + 1
+                        && request.resource.data.earnedUgx == resource.data.earnedUgx + resource.data.profitMargin
+                        && request.resource.data.updatedAt is number
+                      )
+                    );
+      allow delete: if request.auth != null && isValidId(campaignId) && (resource.data.agentId == request.auth.uid || isAdmin());
     }
 
     match /riders/{riderId} {
@@ -369,6 +467,8 @@ service cloud.firestore {
                     && request.auth.uid == riderId
                     && isValidRider(request.resource.data)
                     && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.verificationStatus == 'pending'
+                    && request.resource.data.isAvailable == false
                     && request.resource.data.completedDeliveries == 0
                     && request.resource.data.totalEarned == 0;
       allow update: if request.auth != null
@@ -381,9 +481,20 @@ service cloud.firestore {
                         && request.resource.data.userId == resource.data.userId
                         && request.resource.data.createdAt == resource.data.createdAt
                         && (
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'vehicleType', 'plateNumber', 'isAvailable', 'currentLat', 'currentLng', 'updatedAt'])
+                          (
+                            request.resource.data.verificationStatus == 'pending'
+                            && request.resource.data.isAvailable == false
+                            && (!('rejectionReason' in request.resource.data) || request.resource.data.rejectionReason == '')
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'secondaryPhone', 'ninNumber', 'vehicleType', 'plateNumber', 'idFrontUrl', 'idBackUrl', 'passportPhotoUrl', 'verificationStatus', 'rejectionReason', 'isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'updatedAt'])
+                          )
                           || (
-                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedDeliveries', 'totalEarned', 'updatedAt'])
+                            resource.data.verificationStatus == 'approved'
+                            && request.resource.data.verificationStatus == 'approved'
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAvailable', 'currentLat', 'currentLng', 'lastGpsAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.verificationStatus == 'approved'
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedDeliveries', 'totalEarned', 'updatedAt'])
                             && request.resource.data.completedDeliveries == resource.data.completedDeliveries + 1
                             && request.resource.data.totalEarned >= resource.data.totalEarned
                             && request.resource.data.totalEarned <= resource.data.totalEarned + 100000
@@ -401,7 +512,8 @@ service cloud.firestore {
                     || resource.data.buyerId == request.auth.uid
                     || resource.data.sellerOwnerId == request.auth.uid
                     || resource.data.riderId == request.auth.uid
-                    || (resource.data.deliveryStatus == 'waiting_for_rider' && isRegisteredRider())
+                    || resource.data.dropshipAgentId == request.auth.uid
+                    || (resource.data.deliveryStatus == 'waiting_for_rider' && isApprovedRider())
                   );
       allow get: if request.auth != null
                  && isValidId(orderId)
@@ -410,7 +522,8 @@ service cloud.firestore {
                    || resource.data.buyerId == request.auth.uid
                    || resource.data.sellerOwnerId == request.auth.uid
                    || resource.data.riderId == request.auth.uid
-                   || (resource.data.deliveryStatus == 'waiting_for_rider' && isRegisteredRider())
+                   || resource.data.dropshipAgentId == request.auth.uid
+                   || (resource.data.deliveryStatus == 'waiting_for_rider' && isApprovedRider())
                  );
       allow create: if request.auth != null
                     && isValidId(orderId)
@@ -426,7 +539,7 @@ service cloud.firestore {
                       || (
                         resource.data.deliveryStatus == 'waiting_for_rider'
                         && request.resource.data.deliveryStatus == 'accepted'
-                        && isRegisteredRider()
+                        && isApprovedRider()
                         && request.resource.data.riderId == request.auth.uid
                         && request.resource.data.buyerId == resource.data.buyerId
                         && request.resource.data.listingId == resource.data.listingId
@@ -627,6 +740,372 @@ service cloud.firestore {
                               && isValidShopReview(request.resource.data, reviewerId);
         allow delete: if request.auth != null && isValidId(shopId) && isValidId(reviewerId) && (request.auth.uid == reviewerId || isAdmin());
       }
+    }
+
+    function isValidCoinWallet(data) {
+      return data.keys().hasAll(['userId', 'coinsBalance', 'totalEarned', 'totalReceived', 'totalGifted', 'sharesCount', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'coinsBalance', 'totalEarned', 'totalReceived', 'totalGifted', 'sharesCount', 'updatedAt'])
+        && data.userId is string && data.userId == request.auth.uid
+        && data.coinsBalance is number && data.coinsBalance >= 0 && data.coinsBalance <= 1000000
+        && data.totalEarned is number && data.totalEarned >= 0 && data.totalEarned <= 1000000
+        && data.totalReceived is number && data.totalReceived >= 0 && data.totalReceived <= 1000000
+        && data.totalGifted is number && data.totalGifted >= 0 && data.totalGifted <= 1000000
+        && data.sharesCount is number && data.sharesCount >= 0 && data.sharesCount <= 1000000
+        && data.coinsBalance == data.totalEarned + data.totalReceived - data.totalGifted
+        && data.updatedAt is number;
+    }
+
+    function isValidCoinTransaction(data) {
+      return data.keys().hasAll(['type', 'senderId', 'senderName', 'recipientId', 'recipientName', 'targetType', 'targetId', 'targetTitle', 'amount', 'claimed', 'createdAt'])
+        && data.keys().hasOnly(['type', 'senderId', 'senderName', 'recipientId', 'recipientName', 'targetType', 'targetId', 'targetTitle', 'amount', 'note', 'claimed', 'createdAt'])
+        && data.type in ['share_reward', 'gift']
+        && data.senderId is string && data.senderId.size() > 0 && data.senderId.size() <= 128
+        && data.senderName is string && data.senderName.size() > 0 && data.senderName.size() <= 100
+        && data.recipientId is string && data.recipientId.size() > 0 && data.recipientId.size() <= 128
+        && data.recipientName is string && data.recipientName.size() > 0 && data.recipientName.size() <= 100
+        && data.targetType in ['listing', 'shop', 'invite', 'user']
+        && data.targetId is string && data.targetId.size() > 0 && data.targetId.size() <= 128
+        && data.targetTitle is string && data.targetTitle.size() > 0 && data.targetTitle.size() <= 150
+        && data.amount is number && data.amount >= 1 && data.amount <= 5000
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && data.claimed is bool
+        && data.createdAt is number;
+    }
+
+    match /wallets/{userId} {
+      allow list: if isAdmin();
+      allow get: if request.auth != null && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(userId)
+                    && request.auth.uid == userId
+                    && isValidCoinWallet(request.resource.data);
+      allow update: if request.auth != null
+                    && isValidId(userId)
+                    && request.auth.uid == userId
+                    && isValidCoinWallet(request.resource.data)
+                    && request.resource.data.userId == resource.data.userId;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /coinTransactions/{txId} {
+      allow list: if request.auth != null
+                  && (
+                    resource.data.senderId == request.auth.uid
+                    || resource.data.recipientId == request.auth.uid
+                    || isAdmin()
+                  );
+      allow get: if request.auth != null
+                 && isValidId(txId)
+                 && (
+                   resource.data.senderId == request.auth.uid
+                   || resource.data.recipientId == request.auth.uid
+                   || isAdmin()
+                 );
+      allow create: if request.auth != null
+                    && isValidId(txId)
+                    && isValidCoinTransaction(request.resource.data)
+                    && request.resource.data.senderId == request.auth.uid
+                    && (
+                      (
+                        request.resource.data.type == 'share_reward'
+                        && request.resource.data.recipientId == request.auth.uid
+                        && request.resource.data.claimed == true
+                        && request.resource.data.amount <= 25
+                      )
+                      || (
+                        request.resource.data.type == 'gift'
+                        && request.resource.data.recipientId != request.auth.uid
+                        && request.resource.data.claimed == false
+                        && request.resource.data.amount <= 5000
+                      )
+                    );
+      allow update: if request.auth != null
+                    && isValidId(txId)
+                    && isValidCoinTransaction(request.resource.data)
+                    && resource.data.type == 'gift'
+                    && resource.data.recipientId == request.auth.uid
+                    && resource.data.claimed == false
+                    && request.resource.data.claimed == true
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed']);
+      allow delete: if isAdmin() && isValidId(txId);
+    }
+
+    function isValidBuyerRequest(data) {
+      return data.keys().hasAll(['title', 'category', 'description', 'minBudget', 'maxBudget', 'locationLat', 'locationLng', 'neighborhood', 'urgency', 'status', 'createdAt', 'updatedAt', 'buyerId', 'buyerName', 'contactPreference', 'offersCount'])
+        && data.keys().hasOnly(['title', 'category', 'description', 'minBudget', 'maxBudget', 'locationLat', 'locationLng', 'neighborhood', 'urgency', 'status', 'createdAt', 'updatedAt', 'buyerId', 'buyerName', 'contactPreference', 'buyerPhone', 'buyerWhatsapp', 'offersCount'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 150
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 1000
+        && data.minBudget is number && data.minBudget >= 0 && data.minBudget <= 10000000000
+        && data.maxBudget is number && data.maxBudget >= data.minBudget && data.maxBudget <= 10000000000
+        && data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90
+        && data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180
+        && data.neighborhood is string && data.neighborhood.size() >= 1 && data.neighborhood.size() <= 100
+        && data.urgency in ['Needed Today', 'This Week', 'Flexible']
+        && data.status in ['active', 'fulfilled', 'closed']
+        && data.createdAt is number
+        && data.updatedAt is number
+        && data.buyerId is string && data.buyerId.size() > 0 && data.buyerId.size() <= 128
+        && data.buyerName is string && data.buyerName.size() > 0 && data.buyerName.size() <= 100
+        && data.contactPreference in ['phone_whatsapp', 'in_app_message']
+        && (!('buyerPhone' in data) || (data.buyerPhone is string && data.buyerPhone.size() <= 40))
+        && (!('buyerWhatsapp' in data) || (data.buyerWhatsapp is string && data.buyerWhatsapp.size() <= 40))
+        && data.offersCount is number && data.offersCount >= 0 && data.offersCount <= 10000;
+    }
+
+    function isValidBuyerRequestOffer(data, sellerId, requestId) {
+      return data.keys().hasAll(['requestId', 'sellerId', 'sellerName', 'price', 'deliveryFee', 'createdAt'])
+        && data.keys().hasOnly(['requestId', 'sellerId', 'sellerName', 'sellerPhone', 'sellerWhatsapp', 'price', 'deliveryFee', 'photoUrl', 'note', 'createdAt', 'updatedAt'])
+        && data.requestId == requestId
+        && data.sellerId == sellerId
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 100
+        && (!('sellerPhone' in data) || (data.sellerPhone is string && data.sellerPhone.size() <= 40))
+        && (!('sellerWhatsapp' in data) || (data.sellerWhatsapp is string && data.sellerWhatsapp.size() <= 40))
+        && data.price is number && data.price > 0 && data.price <= 10000000000
+        && data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000000
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 900000))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.createdAt is number
+        && (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /buyer_requests/{requestId} {
+      allow list: if true;
+      allow get: if isValidId(requestId);
+      allow create: if request.auth != null
+                    && isValidId(requestId)
+                    && isValidBuyerRequest(request.resource.data)
+                    && request.resource.data.buyerId == request.auth.uid
+                    && request.resource.data.status == 'active'
+                    && request.resource.data.offersCount == 0;
+      allow update: if request.auth != null
+                    && isValidId(requestId)
+                    && isValidBuyerRequest(request.resource.data)
+                    && request.resource.data.buyerId == resource.data.buyerId
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && (
+                      isAdmin()
+                      || (
+                        resource.data.buyerId == request.auth.uid
+                        && request.resource.data.offersCount == resource.data.offersCount
+                      )
+                      || (
+                        request.auth.uid != resource.data.buyerId
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['offersCount', 'updatedAt'])
+                        && !exists(/databases/$(database)/documents/buyer_requests/$(requestId)/offers/$(request.auth.uid))
+                        && existsAfter(/databases/$(database)/documents/buyer_requests/$(requestId)/offers/$(request.auth.uid))
+                        && request.resource.data.offersCount == resource.data.offersCount + 1
+                      )
+                    );
+      allow delete: if request.auth != null && isValidId(requestId) && (isAdmin() || resource.data.buyerId == request.auth.uid);
+
+      match /offers/{sellerId} {
+        allow list: if request.auth != null && isValidId(requestId);
+        allow get: if request.auth != null && isValidId(requestId) && isValidId(sellerId);
+        allow create, update: if request.auth != null
+                              && isValidId(requestId)
+                              && isValidId(sellerId)
+                              && request.auth.uid == sellerId
+                              && isValidBuyerRequestOffer(request.resource.data, sellerId, requestId)
+                              && get(/databases/$(database)/documents/buyer_requests/$(requestId)).data.buyerId != request.auth.uid;
+        allow delete: if request.auth != null && isValidId(requestId) && isValidId(sellerId) && (request.auth.uid == sellerId || isAdmin());
+      }
+    }
+
+    function isValidRiderBeacon(data, riderId) {
+      return data.keys().hasAll(['riderId', 'name', 'vehicleType', 'lat', 'lng', 'isOnline', 'updatedAt'])
+        && data.keys().hasOnly(['riderId', 'name', 'vehicleType', 'plateNumber', 'lat', 'lng', 'isOnline', 'updatedAt'])
+        && data.riderId == riderId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.vehicleType in ['Boda Boda', 'Car', 'Bicycle', 'Van']
+        && (!('plateNumber' in data) || (data.plateNumber is string && data.plateNumber.size() <= 30))
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.isOnline is bool
+        && data.updatedAt is number;
+    }
+
+    function isValidRideRequest(data) {
+      return data.keys().hasAll(['passengerId', 'passengerName', 'passengerPhone', 'vehicleType', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'fareUgx', 'distanceKm', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['passengerId', 'passengerName', 'passengerPhone', 'vehicleType', 'pickupArea', 'pickupLat', 'pickupLng', 'dropoffArea', 'dropoffLat', 'dropoffLng', 'fareUgx', 'distanceKm', 'note', 'status', 'driverId', 'driverName', 'driverPhone', 'driverPlate', 'driverLat', 'driverLng', 'driverUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.passengerId is string && data.passengerId.size() > 0 && data.passengerId.size() <= 128
+        && data.passengerName is string && data.passengerName.size() > 0 && data.passengerName.size() <= 100
+        && data.passengerPhone is string && data.passengerPhone.size() >= 5 && data.passengerPhone.size() <= 40
+        && data.vehicleType in ['Boda Boda', 'Car', 'Bicycle', 'Van']
+        && data.pickupArea is string && data.pickupArea.size() > 0 && data.pickupArea.size() <= 120
+        && data.pickupLat is number && data.pickupLat >= -90 && data.pickupLat <= 90
+        && data.pickupLng is number && data.pickupLng >= -180 && data.pickupLng <= 180
+        && data.dropoffArea is string && data.dropoffArea.size() > 0 && data.dropoffArea.size() <= 120
+        && data.dropoffLat is number && data.dropoffLat >= -90 && data.dropoffLat <= 90
+        && data.dropoffLng is number && data.dropoffLng >= -180 && data.dropoffLng <= 180
+        && data.fareUgx is number && data.fareUgx >= 2000 && data.fareUgx <= 500000
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 500
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.status in ['searching', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled']
+        && (!('driverId' in data) || data.driverId == null || (data.driverId is string && data.driverId.size() <= 128))
+        && (!('driverName' in data) || (data.driverName is string && data.driverName.size() <= 100))
+        && (!('driverPhone' in data) || (data.driverPhone is string && data.driverPhone.size() <= 40))
+        && (!('driverPlate' in data) || (data.driverPlate is string && data.driverPlate.size() <= 30))
+        && (!('driverLat' in data) || (data.driverLat is number && data.driverLat >= -90 && data.driverLat <= 90))
+        && (!('driverLng' in data) || (data.driverLng is number && data.driverLng >= -180 && data.driverLng <= 180))
+        && (!('driverUpdatedAt' in data) || data.driverUpdatedAt is number)
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    match /rider_beacons/{riderId} {
+      allow list: if true;
+      allow get: if isValidId(riderId);
+      allow create, update: if request.auth != null
+                            && isValidId(riderId)
+                            && request.auth.uid == riderId
+                            && isApprovedRider()
+                            && isValidRiderBeacon(request.resource.data, riderId);
+      allow delete: if request.auth != null && isValidId(riderId) && (request.auth.uid == riderId || isAdmin());
+    }
+
+    match /rides/{rideId} {
+      allow list: if request.auth != null
+                  && (
+                    isAdmin()
+                    || resource.data.passengerId == request.auth.uid
+                    || resource.data.driverId == request.auth.uid
+                    || (resource.data.status == 'searching' && isApprovedRider())
+                  );
+      allow get: if request.auth != null
+                 && isValidId(rideId)
+                 && (
+                   isAdmin()
+                   || resource.data.passengerId == request.auth.uid
+                   || resource.data.driverId == request.auth.uid
+                   || (resource.data.status == 'searching' && isApprovedRider())
+                 );
+      allow create: if request.auth != null
+                    && isValidId(rideId)
+                    && isValidRideRequest(request.resource.data)
+                    && request.resource.data.passengerId == request.auth.uid
+                    && request.resource.data.status == 'searching'
+                    && (!('driverId' in request.resource.data) || request.resource.data.driverId == null);
+      allow update: if request.auth != null
+                    && isValidId(rideId)
+                    && isValidRideRequest(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        resource.data.status == 'searching'
+                        && request.resource.data.status == 'accepted'
+                        && isApprovedRider()
+                        && request.resource.data.driverId == request.auth.uid
+                        && request.resource.data.passengerId == resource.data.passengerId
+                        && request.resource.data.fareUgx == resource.data.fareUgx
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverId', 'driverName', 'driverPhone', 'driverPlate', 'driverLat', 'driverLng', 'driverUpdatedAt', 'updatedAt'])
+                      )
+                      || (
+                        resource.data.driverId == request.auth.uid
+                        && resource.data.status in ['accepted', 'arrived', 'in_progress']
+                        && request.resource.data.driverId == resource.data.driverId
+                        && request.resource.data.passengerId == resource.data.passengerId
+                        && request.resource.data.fareUgx == resource.data.fareUgx
+                        && (
+                          (
+                            request.resource.data.status == resource.data.status
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driverLat', 'driverLng', 'driverUpdatedAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.status == 'accepted'
+                            && request.resource.data.status in ['arrived', 'in_progress', 'completed']
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'driverUpdatedAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.status == 'arrived'
+                            && request.resource.data.status in ['in_progress', 'completed']
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'driverUpdatedAt', 'updatedAt'])
+                          )
+                          || (
+                            resource.data.status == 'in_progress'
+                            && request.resource.data.status == 'completed'
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'driverUpdatedAt', 'updatedAt'])
+                          )
+                        )
+                      )
+                      || (
+                        resource.data.passengerId == request.auth.uid
+                        && resource.data.status in ['searching', 'accepted', 'arrived']
+                        && request.resource.data.status == 'cancelled'
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+                      )
+                    );
+      allow delete: if isAdmin() && isValidId(rideId);
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['userId', 'token', 'platform', 'deviceLabel', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'token', 'platform', 'deviceLabel', 'enabled', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.token is string && data.token.size() >= 10 && data.token.size() <= 512
+        && data.platform in ['android', 'web']
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 100
+        && data.enabled is bool
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    function isValidAppNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'body', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'body', 'type', 'read', 'createdAt'])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 300
+        && data.type in ['order', 'ride', 'dropship', 'rider_kyc', 'chat', 'system']
+        && data.read is bool
+        && data.createdAt is number;
+    }
+
+    match /fcm_tokens/{tokenId} {
+      allow list: if request.auth != null
+                  && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if request.auth != null
+                 && isValidId(tokenId)
+                 && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if request.auth != null
+                            && isValidId(tokenId)
+                            && isValidFcmToken(request.resource.data)
+                            && request.resource.data.userId == request.auth.uid;
+      allow delete: if request.auth != null
+                    && isValidId(tokenId)
+                    && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /notifications/{notifId} {
+      allow list: if request.auth != null
+                  && (resource.data.userId == request.auth.uid || resource.data.userId == 'all' || isAdmin());
+      allow get: if request.auth != null
+                 && isValidId(notifId)
+                 && (resource.data.userId == request.auth.uid || resource.data.userId == 'all' || isAdmin());
+      allow create: if request.auth != null
+                    && isValidId(notifId)
+                    && isValidAppNotification(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        request.resource.data.userId != 'all'
+                        && request.resource.data.read == false
+                      )
+                    );
+      allow update: if request.auth != null
+                    && isValidId(notifId)
+                    && isValidAppNotification(request.resource.data)
+                    && (
+                      isAdmin()
+                      || (
+                        resource.data.userId == request.auth.uid
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+                        && request.resource.data.read == true
+                      )
+                    );
+      allow delete: if request.auth != null
+                    && isValidId(notifId)
+                    && (resource.data.userId == request.auth.uid || isAdmin());
     }
   }
 }

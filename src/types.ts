@@ -39,12 +39,16 @@ export type PageView =
   | 'admin'
   | 'terms'
   | 'referrals'
+  | 'coins'
   | 'dropship'
   | 'rider_signup'
   | 'rider_jobs'
   | 'shops'
   | 'shop_profile'
-  | 'shop_create';
+  | 'shop_create'
+  | 'post_request'
+  | 'buyer_requests'
+  | 'book_ride';
 
 export interface Listing {
   id: string;
@@ -99,6 +103,7 @@ export interface UserProfilePrefs {
   country: string;
   district: District;
   experience: string;
+  avatarUrl?: string;
 }
 
 export interface AdminUser {
@@ -140,18 +145,51 @@ export interface DropshippingApplication {
   createdAt: number;
 }
 
+export interface DropshipCampaign {
+  id: string;
+  agentId: string;
+  agentName: string;
+  agentPhone?: string;
+  listingId: string;
+  listingTitle: string;
+  listingImage: string;
+  category: CategoryId;
+  district: string;
+  wholesalePrice: number;
+  resellPrice: number;
+  profitMargin: number;
+  clicksCount: number;
+  ordersCount: number;
+  earnedUgx: number;
+  status: 'active' | 'paused';
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type RiderVehicleType = 'Boda Boda' | 'Car' | 'Bicycle' | 'Van';
+
+export type RiderVerificationStatus = 'pending' | 'approved' | 'rejected';
 
 export interface RiderProfile {
   id: string; // userUid
   userId: string;
   fullName: string;
   phoneNumber: string;
+  secondaryPhone?: string;
+  ninNumber?: string;
   vehicleType: RiderVehicleType;
   plateNumber: string;
+  idFrontUrl?: string;
+  idBackUrl?: string;
+  passportPhotoUrl?: string;
+  verificationStatus: RiderVerificationStatus;
+  rejectionReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: number;
   isAvailable: boolean;
   currentLat?: number;
   currentLng?: number;
+  lastGpsAt?: number;
   completedDeliveries: number;
   totalEarned: number; // in UGX
   createdAt: number;
@@ -194,6 +232,9 @@ export interface DeliveryOrder {
   riderLat?: number;
   riderLng?: number;
   riderUpdatedAt?: number;
+  dropshipCampaignId?: string | null;
+  dropshipAgentId?: string | null;
+  dropshipProfit?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -231,4 +272,142 @@ export interface ShopReview {
   comment: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface CoinWallet {
+  userId: string;
+  coinsBalance: number;
+  totalEarned: number;
+  totalReceived: number;
+  totalGifted: number;
+  sharesCount: number;
+  updatedAt: number;
+}
+
+export interface CoinTransaction {
+  id: string;
+  type: 'share_reward' | 'gift';
+  senderId: string;
+  senderName: string;
+  recipientId: string;
+  recipientName: string;
+  targetType: 'listing' | 'shop' | 'invite' | 'user';
+  targetId: string;
+  targetTitle: string;
+  amount: number;
+  note?: string;
+  claimed: boolean;
+  createdAt: number;
+}
+
+export type RequestUrgency = 'Needed Today' | 'This Week' | 'Flexible';
+export type RequestContactPreference = 'phone_whatsapp' | 'in_app_message';
+export type BuyerRequestStatus = 'active' | 'fulfilled' | 'closed';
+
+export interface BuyerRequest {
+  id: string;
+  title: string;
+  category: CategoryId;
+  description: string;
+  minBudget: number;
+  maxBudget: number;
+  locationLat: number;
+  locationLng: number;
+  neighborhood: string;
+  urgency: RequestUrgency;
+  status: BuyerRequestStatus;
+  createdAt: number;
+  updatedAt: number;
+  buyerId: string;
+  buyerName: string;
+  contactPreference: RequestContactPreference;
+  buyerPhone?: string;
+  buyerWhatsapp?: string;
+  offersCount: number;
+  distanceKm?: number;
+}
+
+export interface BuyerRequestOffer {
+  id: string;
+  requestId: string;
+  sellerId: string;
+  sellerName: string;
+  sellerPhone?: string;
+  sellerWhatsapp?: string;
+  price: number;
+  deliveryFee: number;
+  photoUrl?: string;
+  note?: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface RiderBeacon {
+  id: string;
+  riderId: string;
+  name: string;
+  vehicleType: RiderVehicleType;
+  plateNumber?: string;
+  lat: number;
+  lng: number;
+  isOnline: boolean;
+  updatedAt: number;
+}
+
+export type RideStatus =
+  | 'searching'
+  | 'accepted'
+  | 'arrived'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled';
+
+export interface RideRequest {
+  id: string;
+  passengerId: string;
+  passengerName: string;
+  passengerPhone: string;
+  vehicleType: RiderVehicleType;
+  pickupArea: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffArea: string;
+  dropoffLat: number;
+  dropoffLng: number;
+  fareUgx: number;
+  distanceKm: number;
+  note?: string;
+  status: RideStatus;
+  driverId?: string | null;
+  driverName?: string;
+  driverPhone?: string;
+  driverPlate?: string;
+  driverLat?: number;
+  driverLng?: number;
+  driverUpdatedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface FcmTokenRecord {
+  id: string;
+  userId: string;
+  token: string;
+  platform: 'android' | 'web';
+  deviceLabel: string;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type AppNotificationType = 'order' | 'ride' | 'dropship' | 'rider_kyc' | 'chat' | 'system';
+
+export interface AppNotification {
+  id: string;
+  userId: string; // recipient UID or 'all'
+  title: string;
+  body: string;
+  type: AppNotificationType;
+  read: boolean;
+  createdAt: number;
 }

@@ -29,6 +29,10 @@ import {
   BarChart3,
   DollarSign,
   Maximize2,
+  Bike,
+  MapPin,
+  IdCard,
+  UserCheck,
 } from 'lucide-react';
 import {
   AdReport,
@@ -38,6 +42,9 @@ import {
   Listing,
   SuspendedSeller,
   DropshippingApplication,
+  RiderProfile,
+  RiderVehicleType,
+  RiderVerificationStatus,
 } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
 import { CATEGORY_LIST } from '../data/categories';
@@ -81,7 +88,7 @@ interface AdminViewProps {
   onShowToast: (msg: string) => void;
 }
 
-type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'admins';
+type AdminTab = 'monitor' | 'listings' | 'reports' | 'sellers' | 'dropship' | 'riders' | 'admins';
 
 interface MonitorChat {
   id: string;
@@ -133,6 +140,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [reports, setReports] = useState<AdReport[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [dropshipApps, setDropshipApps] = useState<DropshippingApplication[]>([]);
+  const [riders, setRiders] = useState<RiderProfile[]>([]);
   const [chats, setChats] = useState<MonitorChat[]>([]);
   const [calls, setCalls] = useState<MonitorCall[]>([]);
   const [serverCounts, setServerCounts] = useState<{
@@ -143,6 +151,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     suspendedSellers: number | null;
     admins: number | null;
     dropship: number | null;
+    riders: number | null;
   }>({
     listings: null,
     chats: null,
@@ -151,6 +160,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     suspendedSellers: null,
     admins: null,
     dropship: null,
+    riders: null,
   });
   const [firestoreStatus, setFirestoreStatus] = useState<'connecting' | 'live' | 'error'>('connecting');
   const [firestoreErrorMsg, setFirestoreErrorMsg] = useState<string | null>(null);
@@ -163,7 +173,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [listingCountryFilter, setListingCountryFilter] = useState<string>('All Countries');
   const [listingStatusFilter, setListingStatusFilter] = useState<'all' | 'pending' | 'active' | 'suspended'>('all');
   const [dropshipFilter, setDropshipFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [riderFilter, setRiderFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [previewIdImage, setPreviewIdImage] = useState<{ url: string; name: string; nin: string } | null>(null);
+  const [inspectRider, setInspectRider] = useState<RiderProfile | null>(null);
+  const [riderRejectTarget, setRiderRejectTarget] = useState<RiderProfile | null>(null);
+  const [riderRejectReason, setRiderRejectReason] = useState(
+    'ID or passport photo is blurry or incomplete. Retake crisp front ID, back ID, and passport photos.'
+  );
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'moderator' | 'super_admin'>('moderator');
   const [suspendTargetName, setSuspendTargetName] = useState('');
@@ -213,6 +229,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         suspendedCountSnap,
         adminsCountSnap,
         dropshipCountSnap,
+        ridersCountSnap,
       ] = await Promise.all([
         getCountFromServer(collection(db, 'listings')).catch(() => null),
         getCountFromServer(collection(db, 'chats')).catch(() => null),
@@ -221,6 +238,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         getCountFromServer(collection(db, 'suspendedSellers')).catch(() => null),
         getCountFromServer(collection(db, 'admins')).catch(() => null),
         getCountFromServer(collection(db, 'dropshippingApplications')).catch(() => null),
+        getCountFromServer(collection(db, 'riders')).catch(() => null),
       ]);
 
       setServerCounts({
@@ -231,6 +249,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         suspendedSellers: suspendedCountSnap ? suspendedCountSnap.data().count : null,
         admins: adminsCountSnap ? adminsCountSnap.data().count : null,
         dropship: dropshipCountSnap ? dropshipCountSnap.data().count : null,
+        riders: ridersCountSnap ? ridersCountSnap.data().count : null,
       });
       setLastSyncedAt(Date.now());
     } finally {
@@ -450,6 +469,55 @@ export const AdminView: React.FC<AdminViewProps> = ({
       () => {}
     );
 
+    const unsubRiders = onSnapshot(
+      query(collection(db, 'riders'), limit(50)),
+      (snap) => {
+        const list: RiderProfile[] = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          const verificationStatus: RiderVerificationStatus =
+            data.verificationStatus === 'approved' || data.verificationStatus === 'rejected'
+              ? data.verificationStatus
+              : 'pending';
+          list.push({
+            id: d.id,
+            userId: data.userId || d.id,
+            fullName: data.fullName || 'Rider',
+            phoneNumber: data.phoneNumber || '',
+            secondaryPhone: typeof data.secondaryPhone === 'string' ? data.secondaryPhone : '',
+            ninNumber: typeof data.ninNumber === 'string' ? data.ninNumber : '',
+            vehicleType: (data.vehicleType || 'Boda Boda') as RiderVehicleType,
+            plateNumber: data.plateNumber || '',
+            idFrontUrl: typeof data.idFrontUrl === 'string' ? data.idFrontUrl : '',
+            idBackUrl: typeof data.idBackUrl === 'string' ? data.idBackUrl : '',
+            passportPhotoUrl: typeof data.passportPhotoUrl === 'string' ? data.passportPhotoUrl : '',
+            verificationStatus,
+            rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : undefined,
+            reviewedBy: typeof data.reviewedBy === 'string' ? data.reviewedBy : undefined,
+            reviewedAt: typeof data.reviewedAt === 'number' ? data.reviewedAt : undefined,
+            isAvailable: Boolean(data.isAvailable),
+            currentLat: typeof data.currentLat === 'number' ? data.currentLat : undefined,
+            currentLng: typeof data.currentLng === 'number' ? data.currentLng : undefined,
+            lastGpsAt: typeof data.lastGpsAt === 'number' ? data.lastGpsAt : undefined,
+            completedDeliveries: typeof data.completedDeliveries === 'number' ? data.completedDeliveries : 0,
+            totalEarned: typeof data.totalEarned === 'number' ? data.totalEarned : 0,
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+            updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
+          });
+        });
+        list.sort((a, b) => {
+          const rank = (s: RiderVerificationStatus) => (s === 'pending' ? 0 : s === 'rejected' ? 1 : 2);
+          if (rank(a.verificationStatus) !== rank(b.verificationStatus)) {
+            return rank(a.verificationStatus) - rank(b.verificationStatus);
+          }
+          return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt);
+        });
+        setRiders(list);
+        markSynced();
+      },
+      () => {}
+    );
+
     return () => {
       unsubListings();
       unsubChats();
@@ -459,6 +527,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       unsubAdmins();
       unsubSettings();
       unsubDropship();
+      unsubRiders();
     };
   }, [isAdmin, refreshServerCounts]);
 
@@ -529,6 +598,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (dropshipFilter === 'all') return dropshipApps;
     return dropshipApps.filter((a) => a.status === dropshipFilter);
   }, [dropshipApps, dropshipFilter]);
+
+  const pendingRidersCount = useMemo(
+    () => riders.filter((r) => r.verificationStatus === 'pending').length,
+    [riders]
+  );
+
+  const filteredRiders = useMemo(() => {
+    if (riderFilter === 'all') return riders;
+    return riders.filter((r) => r.verificationStatus === riderFilter);
+  }, [riders, riderFilter]);
 
   const categoryBreakdown = useMemo(() => {
     const counts = new Map<CategoryId, { count: number; views: number }>();
@@ -840,6 +919,88 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const handleVerifyRider = async (
+    rider: RiderProfile,
+    status: 'approved' | 'rejected',
+    reason = ''
+  ) => {
+    if (status === 'approved') {
+      if (!rider.idFrontUrl || !rider.idBackUrl || !rider.passportPhotoUrl || !rider.ninNumber || !rider.secondaryPhone) {
+        onShowToast('Rider must submit Front ID, Back ID, Passport, NIN & 2nd phone first');
+        return;
+      }
+    }
+    setBusyId(rider.id);
+    const now = Date.now();
+    const cleanReason =
+      status === 'rejected'
+        ? (reason.trim() || 'KYC verification rejected by administrator').slice(0, 300)
+        : '';
+    try {
+      if (status === 'approved') {
+        await updateDoc(doc(db, 'riders', rider.id), {
+          verificationStatus: 'approved',
+          rejectionReason: '',
+          reviewedBy: userEmail || PRIMARY_ADMIN_EMAIL,
+          reviewedAt: now,
+          updatedAt: now,
+        });
+      } else {
+        // Ensure legacy incomplete rider docs can also be cleanly rejected or flagged
+        if (rider.idFrontUrl && rider.idBackUrl && rider.passportPhotoUrl && rider.ninNumber && rider.secondaryPhone) {
+          await updateDoc(doc(db, 'riders', rider.id), {
+            verificationStatus: 'rejected',
+            rejectionReason: cleanReason,
+            reviewedBy: userEmail || PRIMARY_ADMIN_EMAIL,
+            reviewedAt: now,
+            isAvailable: false,
+            updatedAt: now,
+          });
+        } else {
+          await deleteDoc(doc(db, 'riders', rider.id));
+        }
+        await deleteDoc(doc(db, 'rider_beacons', rider.id)).catch(() => {});
+      }
+
+      setInspectRider((curr) =>
+        curr && curr.id === rider.id
+          ? {
+              ...curr,
+              verificationStatus: status,
+              rejectionReason: cleanReason,
+              reviewedBy: userEmail || PRIMARY_ADMIN_EMAIL,
+              reviewedAt: now,
+              isAvailable: status === 'approved' ? curr.isAvailable : false,
+            }
+          : curr
+      );
+      setRiderRejectTarget(null);
+      onShowToast(
+        status === 'approved'
+          ? `Approved rider: ${rider.fullName}`
+          : `Rejected & grounded: ${rider.fullName}`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `riders/${rider.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemoveRider = async (rider: RiderProfile) => {
+    setBusyId(rider.id);
+    try {
+      await deleteDoc(doc(db, 'riders', rider.id));
+      await deleteDoc(doc(db, 'rider_beacons', rider.id)).catch(() => {});
+      setInspectRider((curr) => (curr?.id === rider.id ? null : curr));
+      onShowToast(`Removed rider record: ${rider.fullName}`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `riders/${rider.id}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleSuspendFromReport = async (report: AdReport) => {
     setBusyId(report.id);
     try {
@@ -1034,6 +1195,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
       icon: <DollarSign className="w-4 h-4" />,
       count: pendingDropshipCount > 0 ? pendingDropshipCount : (serverCounts.dropship ?? dropshipApps.length),
       alert: pendingDropshipCount > 0,
+    },
+    {
+      id: 'riders',
+      label: 'Riders KYC',
+      icon: <Bike className="w-4 h-4" />,
+      count: pendingRidersCount > 0 ? pendingRidersCount : (serverCounts.riders ?? riders.length),
+      alert: pendingRidersCount > 0,
     },
     {
       id: 'admins',
@@ -2333,6 +2501,254 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
           )}
 
+          {/* RIDERS KYC VERIFICATION TAB */}
+          {tab === 'riders' && (
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+              <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">
+                    <Bike className="w-4 h-4 text-[#00B53F]" />
+                    <span>Rider Identity &amp; Photo Verification</span>
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Inspect Front ID, Back ID, Passport photo, dual phone numbers, and live GPS before approving.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl overflow-x-auto">
+                  {(['all', 'pending', 'approved', 'rejected'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setRiderFilter(statusKey)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold capitalize whitespace-nowrap transition cursor-pointer ${
+                        riderFilter === statusKey
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-white shadow-2xs'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {statusKey}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredRiders.length === 0 ? (
+                <div className="py-12 px-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No rider applications in this view.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {filteredRiders.map((rider) => {
+                    const hasAllPhotos = Boolean(
+                      rider.idFrontUrl && rider.idBackUrl && rider.passportPhotoUrl
+                    );
+                    return (
+                      <div
+                        key={rider.id}
+                        className="p-5 space-y-4 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/30 transition"
+                      >
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            {rider.passportPhotoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setInspectRider(rider)}
+                                className="group relative w-16 h-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shrink-0 bg-zinc-100 cursor-pointer"
+                                title="Inspect KYC photos"
+                              >
+                                <img
+                                  src={rider.passportPhotoUrl}
+                                  alt={`${rider.fullName} passport`}
+                                  className="w-full h-full object-cover object-top"
+                                />
+                                <span className="absolute inset-0 bg-black/0 group-hover:bg-black/40 flex items-center justify-center transition">
+                                  <Maximize2 className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition" />
+                                </span>
+                              </button>
+                            ) : (
+                              <div className="w-16 h-16 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[10px] text-zinc-400 shrink-0 text-center px-1">
+                                No Portrait
+                              </div>
+                            )}
+
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                                  {rider.fullName}
+                                </h3>
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[11px] font-semibold capitalize px-2 py-0.5 rounded-md ${
+                                    rider.verificationStatus === 'approved'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F]'
+                                      : rider.verificationStatus === 'rejected'
+                                      ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400'
+                                      : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {rider.verificationStatus}
+                                </span>
+                                {rider.isAvailable && rider.verificationStatus === 'approved' && (
+                                  <span className="text-[10px] font-mono font-bold text-[#00B53F]">
+                                    ● LIVE GPS
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600 dark:text-zinc-300">
+                                <span className="font-mono font-semibold text-zinc-900 dark:text-white">
+                                  {rider.vehicleType} · {rider.plateNumber || 'N/A'}
+                                </span>
+                                <span className="font-mono">
+                                  NIN:{' '}
+                                  <strong className="text-[#00B53F]">
+                                    {rider.ninNumber || 'Missing'}
+                                  </strong>
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                                {rider.phoneNumber && (
+                                  <a
+                                    href={`tel:${rider.phoneNumber.replace(/\s+/g, '')}`}
+                                    className="inline-flex items-center gap-1 font-mono text-[#00B53F] hover:underline"
+                                  >
+                                    <Phone className="w-3 h-3" />
+                                    <span>Primary: {rider.phoneNumber}</span>
+                                  </a>
+                                )}
+                                {rider.secondaryPhone && (
+                                  <a
+                                    href={`tel:${rider.secondaryPhone.replace(/\s+/g, '')}`}
+                                    className="inline-flex items-center gap-1 font-mono text-zinc-700 dark:text-zinc-300 hover:text-[#00B53F] hover:underline"
+                                  >
+                                    <Phone className="w-3 h-3" />
+                                    <span>Backup: {rider.secondaryPhone}</span>
+                                  </a>
+                                )}
+                              </div>
+
+                              {typeof rider.currentLat === 'number' &&
+                                typeof rider.currentLng === 'number' && (
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                    <a
+                                      href={`https://www.google.com/maps?q=${rider.currentLat},${rider.currentLng}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-mono text-[#0F6FFF] hover:underline"
+                                    >
+                                      <MapPin className="w-3 h-3" />
+                                      <span>
+                                        GPS: {rider.currentLat.toFixed(4)}, {rider.currentLng.toFixed(4)}
+                                      </span>
+                                    </a>
+                                    {rider.lastGpsAt && (
+                                      <span className="font-mono text-[10px]">
+                                        · Updated {new Date(rider.lastGpsAt).toLocaleString()}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                              {rider.rejectionReason && rider.verificationStatus === 'rejected' && (
+                                <p className="text-[11px] text-red-600 dark:text-red-400">
+                                  Reason: {rider.rejectionReason}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setInspectRider(rider)}
+                              className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-[#00B53F] text-xs font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Inspect Photos</span>
+                            </button>
+                            {rider.verificationStatus !== 'approved' && (
+                              <button
+                                type="button"
+                                disabled={busyId === rider.id || !hasAllPhotos}
+                                onClick={() => handleVerifyRider(rider, 'approved')}
+                                title={
+                                  hasAllPhotos
+                                    ? 'Approve rider'
+                                    : 'Rider must upload all 3 KYC photos first'
+                                }
+                                className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-45 text-white px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {rider.verificationStatus !== 'rejected' && (
+                              <button
+                                type="button"
+                                disabled={busyId === rider.id}
+                                onClick={() => {
+                                  setRiderRejectTarget(rider);
+                                  setRiderRejectReason(
+                                    'ID or passport photo is blurry or unreadable. Please retake clear photos.'
+                                  );
+                                }}
+                                className="border border-zinc-200 dark:border-zinc-700 hover:border-red-300 hover:text-red-600 dark:hover:border-red-800 dark:hover:text-red-400 text-zinc-700 dark:text-zinc-300 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyId === rider.id}
+                              onClick={() => handleRemoveRider(rider)}
+                              className="p-2 text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl transition cursor-pointer"
+                              title="Delete rider record"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 3-Photo KYC Thumbnails Strip */}
+                        <div className="grid grid-cols-3 gap-2.5 max-w-md">
+                          {[
+                            { label: 'ID Front', url: rider.idFrontUrl },
+                            { label: 'ID Back', url: rider.idBackUrl },
+                            { label: 'Passport', url: rider.passportPhotoUrl },
+                          ].map((docImg) => (
+                            <button
+                              key={docImg.label}
+                              type="button"
+                              onClick={() => setInspectRider(rider)}
+                              className="group text-left rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
+                            >
+                              <div className="aspect-[16/10] relative overflow-hidden">
+                                {docImg.url ? (
+                                  <img
+                                    src={docImg.url}
+                                    alt={`${rider.fullName} ${docImg.label}`}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-400">
+                                    Missing
+                                  </div>
+                                )}
+                              </div>
+                              <div className="px-2 py-1 text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 truncate">
+                                {docImg.label}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* ADMINS TAB */}
           {tab === 'admins' && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -2500,6 +2916,201 @@ export const AdminView: React.FC<AdminViewProps> = ({
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Rider 3-Photo KYC Inspector Modal */}
+      {inspectRider && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setInspectRider(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3 sticky top-0 bg-white dark:bg-zinc-900 z-10">
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-zinc-950 dark:text-white truncate">
+                  {inspectRider.fullName} — Rider KYC Inspection
+                </h3>
+                <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                  NIN: <span className="text-[#00B53F] font-semibold">{inspectRider.ninNumber || 'Missing'}</span> · {inspectRider.vehicleType} ({inspectRider.plateNumber}) · Status: {inspectRider.verificationStatus.toUpperCase()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectRider(null)}
+                className="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+                aria-label="Close rider KYC modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {[
+                  { label: 'National ID — Front Side', url: inspectRider.idFrontUrl, icon: <IdCard className="w-3.5 h-3.5" /> },
+                  { label: 'National ID — Back Side', url: inspectRider.idBackUrl, icon: <IdCard className="w-3.5 h-3.5" /> },
+                  { label: 'Passport Portrait', url: inspectRider.passportPhotoUrl, icon: <UserCheck className="w-3.5 h-3.5" /> },
+                ].map((photo) => (
+                  <div
+                    key={photo.label}
+                    className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-950"
+                  >
+                    <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/80 text-[11px] font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5 w-full">
+                      {photo.icon}
+                      <span>{photo.label}</span>
+                    </div>
+                    <div className="aspect-[4/3] flex items-center justify-center bg-zinc-950">
+                      {photo.url ? (
+                        <img
+                          src={photo.url}
+                          alt={photo.label}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-xs text-zinc-400">Not uploaded</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-[10px] text-zinc-500">Primary Phone</div>
+                  <a
+                    href={`tel:${inspectRider.phoneNumber.replace(/\s+/g, '')}`}
+                    className="font-mono font-bold text-[#00B53F] hover:underline"
+                  >
+                    {inspectRider.phoneNumber || 'Missing'}
+                  </a>
+                </div>
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-[10px] text-zinc-500">Secondary / Emergency Phone</div>
+                  {inspectRider.secondaryPhone ? (
+                    <a
+                      href={`tel:${inspectRider.secondaryPhone.replace(/\s+/g, '')}`}
+                      className="font-mono font-bold text-zinc-900 dark:text-white hover:underline"
+                    >
+                      {inspectRider.secondaryPhone}
+                    </a>
+                  ) : (
+                    <span className="font-mono text-red-500">Missing</span>
+                  )}
+                </div>
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                  <div className="text-[10px] text-zinc-500">Last Recorded GPS</div>
+                  {typeof inspectRider.currentLat === 'number' &&
+                  typeof inspectRider.currentLng === 'number' ? (
+                    <a
+                      href={`https://www.google.com/maps?q=${inspectRider.currentLat},${inspectRider.currentLng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono font-bold text-[#0F6FFF] hover:underline inline-flex items-center gap-1"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>
+                        {inspectRider.currentLat.toFixed(5)}, {inspectRider.currentLng.toFixed(5)}
+                      </span>
+                    </a>
+                  ) : (
+                    <span className="text-zinc-400">No GPS yet</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  disabled={busyId === inspectRider.id}
+                  onClick={() => {
+                    setRiderRejectTarget(inspectRider);
+                    setRiderRejectReason(
+                      'ID or passport photo is blurry or unreadable. Please retake clear photos.'
+                    );
+                  }}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-red-400 text-xs font-semibold text-red-600 dark:text-red-400 transition cursor-pointer"
+                >
+                  Reject Rider
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    busyId === inspectRider.id ||
+                    !inspectRider.idFrontUrl ||
+                    !inspectRider.idBackUrl ||
+                    !inspectRider.passportPhotoUrl
+                  }
+                  onClick={() => handleVerifyRider(inspectRider, 'approved')}
+                  className="px-5 py-2 rounded-xl bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer"
+                >
+                  Approve Rider Account
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rider Rejection Reason Modal */}
+      {riderRejectTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setRiderRejectTarget(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleVerifyRider(riderRejectTarget, 'rejected', riderRejectReason);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 max-w-md w-full p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                Reject {riderRejectTarget.fullName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRiderRejectTarget(null)}
+                className="p-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                Reason shown to rider
+              </label>
+              <textarea
+                rows={3}
+                required
+                maxLength={300}
+                value={riderRejectReason}
+                onChange={(e) => setRiderRejectReason(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRiderRejectTarget(null)}
+                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === riderRejectTarget.id}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

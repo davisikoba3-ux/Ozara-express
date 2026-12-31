@@ -58,7 +58,7 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
   const [themeColor, setThemeColor] = useState<ShopThemeColor>(
     existingShop?.themeColor || 'blue'
   );
-  const [avatarUrl, setAvatarUrl] = useState(existingShop?.avatarUrl || '');
+  const [avatarUrl, setAvatarUrl] = useState(existingShop?.avatarUrl || profilePrefs.avatarUrl || '');
   const [bannerUrl, setBannerUrl] = useState(existingShop?.bannerUrl || '');
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);

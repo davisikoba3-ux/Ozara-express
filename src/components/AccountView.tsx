@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   User,
   ShieldCheck,
@@ -30,13 +30,42 @@ import {
   Printer,
   CheckCheck,
   DollarSign,
+  Camera,
+  Upload,
+  Image as ImageIcon,
+  Sparkles,
+  Coins,
+  Bell,
+  Star,
+  Smartphone,
+  ShieldCheck as ShieldCheckIcon,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ArrowRight,
+  Tag,
 } from 'lucide-react';
-import { Listing, UserProfilePrefs } from '../types';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { AppNotification, Listing, UserProfilePrefs } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
 import { formatUGX } from '../utils/format';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 import { isListingPendingReview, formatRemainingReviewTime } from '../utils/listingStatus';
 import { formatProductSpent } from '../utils/presence';
+import { compressShopImage } from '../data/shopThemes';
+import {
+  enableFcmPushNotifications,
+  isNativeAndroidApk,
+} from '../services/fcmNotifications';
 import { SmartImage } from './SmartImage';
 import { OzaraLoader } from './OzaraLoader';
 
@@ -51,6 +80,7 @@ interface AccountViewProps {
   onOpenChat: () => void;
   onOpenAdmin: () => void;
   onNavigateSaved: () => void;
+  userUid?: string | null;
   userEmail: string | null;
   isAdmin: boolean;
   onSignOut: () => void;
@@ -62,13 +92,49 @@ interface AccountViewProps {
   onOpenDropship: () => void;
   onOpenRiderSignup: () => void;
   onOpenRiderJobs: () => void;
+  onOpenBookRide?: () => void;
   onOpenMyShop: () => void;
   hasMyShop?: boolean;
+  coinsBalance?: number;
+  onOpenCoins?: () => void;
 }
 
 type ListingFilter = 'all' | 'live' | 'pending' | 'suspended';
 
 const EXPERIENCE_OPTIONS = ['5+ yrs', '3-4 yrs', '1-2 yrs', 'New'];
+
+const PRESET_DPS = [
+  {
+    id: 'payet_style',
+    label: 'Payet Merchant',
+    url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'kampala_trader',
+    label: 'Kampala Trader',
+    url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'female_founder',
+    label: 'Boutique Owner',
+    url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'tech_expert',
+    label: 'Electronics Pro',
+    url: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'corporate_exec',
+    label: 'Verified Seller',
+    url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80',
+  },
+  {
+    id: 'friendly_store',
+    label: 'Market Stylist',
+    url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80',
+  },
+];
 
 export const AccountView: React.FC<AccountViewProps> = ({
   userListings,
@@ -81,6 +147,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   onOpenChat,
   onOpenAdmin,
   onNavigateSaved,
+  userUid = null,
   userEmail,
   isAdmin,
   onSignOut,
@@ -92,15 +159,34 @@ export const AccountView: React.FC<AccountViewProps> = ({
   onOpenDropship,
   onOpenRiderSignup,
   onOpenRiderJobs,
+  onOpenBookRide,
   onOpenMyShop,
   hasMyShop = false,
+  coinsBalance = 0,
+  onOpenCoins,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [showAdsSection, setShowAdsSection] = useState(false);
+  const [showAllActions, setShowAllActions] = useState(false);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const [showApkModal, setShowApkModal] = useState(false);
   const [adsFilter, setAdsFilter] = useState<ListingFilter>('live');
   const [searchAdsQuery, setSearchAdsQuery] = useState('');
 
-  // Modals for Selling Tools (NatBuy style)
+  // Real FCM Push & Notification Inbox state
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [fcmStatus, setFcmStatus] = useState<'idle' | 'loading' | 'active' | 'notice' | 'error'>('idle');
+  const [fcmMessage, setFcmMessage] = useState<string>('');
+  const [fcmTokenPreview, setFcmTokenPreview] = useState<string | null>(null);
+
+  // DP (Display Picture) changer modal state
+  const [showDpModal, setShowDpModal] = useState(false);
+  const [selectedDp, setSelectedDp] = useState(profilePrefs.avatarUrl || '');
+  const [isCompressingDp, setIsCompressingDp] = useState(false);
+  const [customDpUrl, setCustomDpUrl] = useState('');
+  const dpFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Modals for Selling Tools
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showPerformanceModal, setShowPerformanceModal] = useState(false);
@@ -109,7 +195,6 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
   // Invoice form state
   const [invClientName, setInvClientName] = useState('');
-  const [invClientPhone, setInvClientPhone] = useState('');
   const [invItem, setInvItem] = useState('');
   const [invAmount, setInvAmount] = useState('');
   const [invDueDate, setInvDueDate] = useState('');
@@ -155,8 +240,101 @@ export const AccountView: React.FC<AccountViewProps> = ({
     setDraftCountry(profilePrefs.country || 'Uganda');
     setDraftDistrict(profilePrefs.district || 'Kampala');
     setDraftExp(profilePrefs.experience);
+    setSelectedDp(profilePrefs.avatarUrl || '');
     setIsEditing(false);
   }, [profilePrefs, userEmail]);
+
+  // Live Firestore notifications listener (powers Bell badge)
+  React.useEffect(() => {
+    if (!userUid) {
+      setNotifications([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'notifications'),
+      where('userId', 'in', [userUid, 'all']),
+      limit(25)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setNotifications(list);
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'notifications');
+      }
+    );
+    return () => unsub();
+  }, [userUid]);
+
+  // Check if user already has a saved FCM token
+  React.useEffect(() => {
+    if (!userUid) {
+      setFcmStatus('idle');
+      setFcmTokenPreview(null);
+      return;
+    }
+    const q = query(
+      collection(db, 'fcm_tokens'),
+      where('userId', '==', userUid),
+      limit(3)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        if (!snap.empty) {
+          const first = snap.docs[0].data();
+          if (first.enabled && typeof first.token === 'string') {
+            setFcmStatus('active');
+            setFcmTokenPreview(`${first.token.slice(0, 12)}...${first.token.slice(-6)}`);
+          }
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [userUid]);
+
+  const unreadNotifCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
+  const handleEnableFcm = async () => {
+    if (!userUid) {
+      onOpenAuth();
+      return;
+    }
+    setFcmStatus('loading');
+    setFcmMessage('');
+    const res = await enableFcmPushNotifications(userUid, (title, body) => {
+      showToast(`${title}: ${body}`);
+    });
+    if (res.ok) {
+      setFcmStatus('active');
+      setFcmMessage(res.message);
+      if (res.token) {
+        setFcmTokenPreview(`${res.token.slice(0, 12)}...${res.token.slice(-6)}`);
+      }
+      showToast(res.message);
+    } else if (res.reason === 'missing_vapid' || res.reason === 'unsupported') {
+      setFcmStatus('notice');
+      setFcmMessage(res.message);
+    } else {
+      setFcmStatus('error');
+      setFcmMessage(res.message);
+    }
+  };
+
+  const handleMarkNotifRead = async (notif: AppNotification) => {
+    if (notif.read || notif.userId === 'all' || !userUid) return;
+    try {
+      await updateDoc(doc(db, 'notifications', notif.id), { read: true });
+    } catch {}
+  };
 
   // Deterministic 4-digit Account ID (e.g. 8376)
   const userCode = useMemo(() => {
@@ -243,6 +421,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
       return;
     }
     onUpdateProfilePrefs({
+      ...profilePrefs,
       displayName: draftName.trim(),
       phone: normalizePhoneInput(draftPhone),
       whatsapp: normalizePhoneInput(draftWhatsapp),
@@ -252,6 +431,29 @@ export const AccountView: React.FC<AccountViewProps> = ({
     });
     setIsEditing(false);
     showToast('Profile updated successfully!');
+  };
+
+  const handleUploadDp = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setIsCompressingDp(true);
+      const compressed = await compressShopImage(file, 400, 400, 0.82);
+      setSelectedDp(compressed);
+    } catch {
+      showToast('Could not load image. Try another photo.');
+    } finally {
+      setIsCompressingDp(false);
+    }
+  };
+
+  const handleSaveDp = () => {
+    onUpdateProfilePrefs({
+      ...profilePrefs,
+      avatarUrl: selectedDp,
+    });
+    setShowDpModal(false);
+    showToast(selectedDp ? 'Display picture updated!' : 'Display picture removed');
   };
 
   const handleGenerateInvoice = (e: React.FormEvent) => {
@@ -296,7 +498,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto pb-12 animate-fade-in bg-zinc-100 dark:bg-zinc-950 md:bg-transparent md:dark:bg-transparent md:py-6 md:px-4 space-y-3.5">
+    <div className="max-w-lg mx-auto pb-16 animate-fade-in px-3.5 sm:px-4 pt-3 space-y-3.5">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-zinc-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg border border-zinc-700/80 backdrop-blur-md flex items-center gap-2 animate-fade-in">
@@ -305,141 +507,185 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
       )}
 
-      {/* SECTION 1: NatBuy-Inspired User Identity Card */}
-      <section className="bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200/80 md:dark:border-zinc-800 px-5 pt-6 pb-5 shadow-2xs">
-        <div className="flex items-start gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              if (userEmail) {
-                resetEditDraft();
-                setIsEditing((v) => !v);
-              } else {
-                onOpenAuth();
-              }
-            }}
-            className="w-16 h-16 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 flex items-center justify-center shrink-0 overflow-hidden border border-zinc-200 dark:border-zinc-700 hover:border-[#00B53F] transition cursor-pointer"
-            title="Tap photo to add or edit"
-          >
-            {userEmail && displayTitle ? (
-              <span className="w-full h-full flex items-center justify-center bg-[#00B53F] text-white font-display font-bold text-2xl">
+      {/* 1. CLEAN TOP HEADER (My Airtel style: Identity left, Action + Bell right) */}
+      <header className="flex items-center justify-between gap-3 pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            if (userEmail) {
+              setSelectedDp(profilePrefs.avatarUrl || '');
+              setShowDpModal(true);
+            } else {
+              onOpenAuth();
+            }
+          }}
+          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+        >
+          <div className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700 group-hover:border-[#00B53F] transition">
+            {profilePrefs.avatarUrl ? (
+              <img
+                src={profilePrefs.avatarUrl}
+                alt={displayTitle || 'Profile'}
+                className="w-full h-full object-cover"
+              />
+            ) : userEmail && displayTitle ? (
+              <span className="w-full h-full flex items-center justify-center bg-[#00B53F] text-white font-display font-bold text-base">
                 {displayTitle.charAt(0).toUpperCase()}
               </span>
             ) : (
-              <User className="w-8 h-8 fill-zinc-300 text-zinc-300 dark:fill-zinc-600 dark:text-zinc-600" />
-            )}
-          </button>
-
-          <div className="min-w-0 flex-1">
-            {userEmail ? (
-              <>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="font-display text-lg font-black text-zinc-950 dark:text-white truncate">
-                    {displayTitle}
-                  </h1>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
-                    {hasMyShop ? 'Seller' : 'Customer'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetEditDraft();
-                    setIsEditing((v) => !v);
-                  }}
-                  className="text-xs text-zinc-400 dark:text-zinc-500 hover:text-[#00B53F] dark:hover:text-[#00B53F] transition block mt-0.5 cursor-pointer"
-                >
-                  Tap photo to add
-                </button>
-
-                <div className="mt-2.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400 font-sans">
-                  <p className="truncate text-zinc-500 dark:text-zinc-400">{userEmail}</p>
-                  <p className="font-mono font-bold text-zinc-800 dark:text-zinc-200 tracking-wide">{userCode}</p>
-                  <p>{profilePrefs.district || 'Kampala'}</p>
-                  <p className="text-zinc-500 dark:text-zinc-400">free</p>
-                </div>
-              </>
-            ) : (
-              <div>
-                <button
-                  type="button"
-                  onClick={onOpenAuth}
-                  className="font-display text-lg font-black text-zinc-950 dark:text-white hover:text-[#00B53F] transition cursor-pointer text-left"
-                >
-                  Sign In <span className="text-zinc-300 dark:text-zinc-600 font-normal mx-1">/</span> Register
-                </button>
-                <p className="text-xs text-zinc-400 mt-1">Tap to sign in or register your account</p>
-              </div>
+              <User className="w-5 h-5 text-zinc-400" />
             )}
           </div>
+          <div className="min-w-0">
+            <h1 className="font-display text-lg font-extrabold text-zinc-950 dark:text-white tracking-tight truncate leading-tight">
+              {userEmail ? displayTitle : 'Sign in'}
+            </h1>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              {userEmail
+                ? `${profilePrefs.district || 'Kampala'} · ID ${userCode}`
+                : 'Tap to access your account'}
+            </p>
+          </div>
+        </button>
 
-          {userEmail && (
-            <button
-              type="button"
-              onClick={() => {
-                resetEditDraft();
-                setIsEditing((v) => !v);
-              }}
-              aria-label={isEditing ? 'Close edit profile' : 'Edit profile'}
-              className="p-2 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer shrink-0"
-            >
-              {isEditing ? <X className="w-5 h-5" /> : <Pencil className="w-4 h-4" />}
-            </button>
-          )}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowApkModal(true)}
+            aria-label="Android APK & Push Setup"
+            title="Android APK"
+            className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:border-[#00B53F]/60 transition cursor-pointer"
+          >
+            <Smartphone className="w-[18px] h-[18px] stroke-[1.9]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNotificationsModal(true)}
+            aria-label="Notifications & FCM Push"
+            className="relative w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200 hover:border-[#00B53F]/60 transition cursor-pointer"
+          >
+            <Bell className="w-[18px] h-[18px] stroke-[1.9] ozara-icon-wave" />
+            {(unreadNotifCount > 0 || fcmStatus !== 'active') && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#00B53F] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-zinc-950 font-mono">
+                {unreadNotifCount > 0 ? (unreadNotifCount > 9 ? '9+' : unreadNotifCount) : '!'}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* 2. SLIM DARK STRIP (mirrors "View your AM Global Pay Card >") */}
+      <button
+        type="button"
+        onClick={() => (onOpenCoins ? onOpenCoins() : onOpenMyShop())}
+        className="w-full h-11 px-3.5 rounded-xl bg-zinc-950 dark:bg-zinc-900 dark:border dark:border-zinc-800 text-white flex items-center justify-between gap-3 hover:opacity-95 active:scale-[0.99] transition cursor-pointer"
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <span className="inline-flex items-center shrink-0" aria-hidden="true">
+            <span className="w-5 h-5 rounded-full bg-[#00B53F]" />
+            <span className="w-5 h-5 rounded-full bg-amber-400/90 -ml-2" />
+          </span>
+          <span className="text-xs font-semibold truncate">
+            {coinsBalance > 0
+              ? `View your Ozara Coins · ${coinsBalance.toLocaleString()} Coins`
+              : hasMyShop
+              ? 'Open your Ozara Shop Storefront'
+              : 'Launch your Ozara Wallet & Shop'}
+          </span>
+        </span>
+        <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+      </button>
+
+      {/* 3. QUICK ACTIONS CARD (clean 4x2 grid mirroring My Airtel) */}
+      <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xs space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+            Quick Actions
+          </h2>
+          <button
+            type="button"
+            onClick={() => setShowAllActions((v) => !v)}
+            className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
+          >
+            {showAllActions ? 'Hide All' : 'View All'}
+          </button>
         </div>
 
-        {/* 3-Column Shortcuts (Saved / Shop / Messages) */}
-        <div className="grid grid-cols-3 gap-2 pt-5 pb-1 border-t border-zinc-100 dark:border-zinc-800/80 mt-5">
-          <button
-            type="button"
-            onClick={onNavigateSaved}
-            className="flex flex-col items-center gap-1.5 py-1 text-zinc-900 dark:text-zinc-100 hover:text-[#00B53F] transition cursor-pointer"
-          >
-            <div className="relative">
-              <Heart className="w-6 h-6 stroke-[1.75]" />
-              {savedIds.length > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#00B53F] text-white text-[10px] font-bold flex items-center justify-center">
-                  {savedIds.length}
-                </span>
-              )}
-            </div>
-            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              Saved
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMyShop}
-            className="flex flex-col items-center gap-1.5 py-1 text-zinc-900 dark:text-zinc-100 hover:text-[#0F6FFF] transition cursor-pointer"
-          >
-            <Store className="w-6 h-6 stroke-[1.75]" />
-            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              {hasMyShop ? 'My Shop' : 'Open Shop'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenChat}
-            className="flex flex-col items-center gap-1.5 py-1 text-zinc-900 dark:text-zinc-100 hover:text-[#00B53F] transition cursor-pointer"
-          >
-            <div className="relative">
-              <MessageSquare className="w-6 h-6 stroke-[1.75]" />
-              {chatCount > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center">
-                  {chatCount}
-                </span>
-              )}
-            </div>
-            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              Messages
-            </span>
-          </button>
+        <div className="grid grid-cols-4 gap-y-5 gap-x-2">
+          {[
+            {
+              label: 'My Ads',
+              icon: <Package className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100" />,
+              onClick: () => setShowAdsSection((v) => !v),
+            },
+            {
+              label: 'Order Ride',
+              badge: 'New',
+              icon: <Bike className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100 ozara-icon-cruise" />,
+              onClick: () => (onOpenBookRide ? onOpenBookRide() : onOpenRiderJobs()),
+            },
+            {
+              label: 'Dropship',
+              badge: 'New',
+              icon: <TrendingUp className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100 ozara-icon-lift" />,
+              onClick: onOpenDropship,
+            },
+            {
+              label: hasMyShop ? 'My Shop' : 'Open Shop',
+              icon: <Store className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100" />,
+              onClick: onOpenMyShop,
+            },
+            {
+              label: 'Rider Map',
+              icon: <Navigation className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100 ozara-icon-compass" />,
+              onClick: onOpenRiderJobs,
+            },
+            {
+              label: 'Rider KYC',
+              icon: <ShieldCheckIcon className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100" />,
+              onClick: onOpenRiderSignup,
+            },
+            {
+              label: 'Messages',
+              count: chatCount,
+              icon: <MessageSquare className="w-6 h-6 stroke-[1.6] text-zinc-800 dark:text-zinc-100" />,
+              onClick: onOpenChat,
+            },
+            {
+              label: 'Coins',
+              icon: <Coins className="w-6 h-6 stroke-[1.6] text-amber-500 ozara-icon-coin" />,
+              onClick: () => (onOpenCoins ? onOpenCoins() : undefined),
+            },
+          ].map((act) => (
+            <button
+              key={act.label}
+              type="button"
+              onClick={act.onClick}
+              className="group flex flex-col items-center justify-start gap-1.5 cursor-pointer"
+            >
+              <span className="relative h-9 flex items-center justify-center group-hover:scale-110 transition-transform duration-150">
+                {act.badge && (
+                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded-full bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-[8px] font-bold tracking-wide leading-tight whitespace-nowrap">
+                    {act.badge}
+                  </span>
+                )}
+                {act.count && act.count > 0 ? (
+                  <span className="absolute -top-1 -right-2 min-w-[15px] h-[15px] px-1 rounded-full bg-[#00B53F] text-white text-[9px] font-bold flex items-center justify-center font-mono">
+                    {act.count > 9 ? '9+' : act.count}
+                  </span>
+                ) : null}
+                {act.icon}
+              </span>
+              <span className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 text-center leading-tight">
+                {act.label}
+              </span>
+            </button>
+          ))}
         </div>
       </section>
 
-      {/* Inline Edit Profile Form */}
+      {/* Inline Edit Profile Form (when toggled from View All) */}
       {isEditing && userEmail && (
         <form
           onSubmit={handleSaveProfile}
@@ -582,84 +828,108 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </form>
       )}
 
-      {/* SECTION 2: NatBuy-Inspired SELLING Tools (2x2 Grid + Pay Invoice) */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
-          SELLING
-        </h2>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {/* 1. My Products */}
+      {/* 4. COMPACT PROMO BANNER (mirrors horizontal Airtel promo card) */}
+      <section className="relative overflow-hidden bg-gradient-to-r from-white via-emerald-50/70 to-emerald-100/70 dark:from-zinc-900 dark:via-emerald-950/35 dark:to-emerald-950/60 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-4 flex items-center justify-between gap-3 shadow-xs">
+        <div className="space-y-1.5 min-w-0">
+          <div className="font-display text-[15px] font-extrabold tracking-tight text-zinc-950 dark:text-white leading-tight">
+            EARN DAILY. <span className="text-[#00B53F]">ZERO STOCK.</span>
+          </div>
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-snug">
+            Share wholesale items &amp; keep your margin on every delivery.
+          </p>
           <button
             type="button"
-            onClick={() => setShowAdsSection((v) => !v)}
-            className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-left hover:border-blue-400 dark:hover:border-blue-500 transition shadow-2xs group cursor-pointer"
+            onClick={onOpenDropship}
+            className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#00B53F] hover:bg-[#009b35] text-white text-[11px] font-bold tracking-wide transition cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0F6FFF] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <Package className="w-5 h-5 stroke-[2]" />
-            </div>
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-white">My Products</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Manage your listings</p>
+            <span>START EARNING</span>
+            <ArrowRight className="w-3 h-3" />
           </button>
+        </div>
+        <div className="relative w-14 h-14 rounded-2xl bg-[#00B53F]/10 dark:bg-[#00B53F]/20 text-[#00B53F] flex items-center justify-center shrink-0 overflow-hidden">
+          <span className="ozara-tile-sheen" aria-hidden="true" />
+          <DollarSign className="w-7 h-7 stroke-[2.2] ozara-icon-glint" />
+        </div>
+      </section>
 
-          {/* 2. Performance */}
+      {/* 5. HIGHLIGHTS / BEST OFFERS CARD (mirrors Airtel "Best Offers" card) */}
+      <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+            Your Highlights
+          </h2>
           <button
             type="button"
             onClick={() => setShowPerformanceModal(true)}
-            className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-left hover:border-amber-400 dark:hover:border-amber-500 transition shadow-2xs group cursor-pointer"
+            className="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-[#F59E0B] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <TrendingUp className="w-5 h-5 stroke-[2]" />
-            </div>
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Performance</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Check seller stats</p>
-          </button>
-
-          {/* 3. Make Invoice */}
-          <button
-            type="button"
-            onClick={() => setShowInvoiceModal(true)}
-            className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-left hover:border-rose-400 dark:hover:border-rose-500 transition shadow-2xs group cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-[#E11D48] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <FileText className="w-5 h-5 stroke-[2]" />
-            </div>
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Make Invoice</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Send an invoice in seconds</p>
-          </button>
-
-          {/* 4. Make Receipt */}
-          <button
-            type="button"
-            onClick={() => setShowReceiptModal(true)}
-            className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-left hover:border-yellow-400 dark:hover:border-yellow-500 transition shadow-2xs group cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-xl bg-yellow-50 dark:bg-yellow-950/60 text-[#CA8A04] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <ClipboardList className="w-5 h-5 stroke-[2]" />
-            </div>
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Make Receipt</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Send a receipt in seconds</p>
+            View All
           </button>
         </div>
 
-        {/* Full-Width Pay Invoice Card */}
         <button
           type="button"
-          onClick={() => setShowPayInvoiceModal(true)}
-          className="w-full bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-left hover:border-emerald-400 dark:hover:border-emerald-500 transition shadow-2xs flex items-center gap-3.5 group cursor-pointer"
+          onClick={() => setShowAdsSection((v) => !v)}
+          className="w-full p-3.5 rounded-xl border border-zinc-200/90 dark:border-zinc-800 hover:border-[#00B53F]/50 flex items-center justify-between gap-3 text-left transition cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <LinkIcon className="w-5 h-5 stroke-[2]" />
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-full bg-zinc-800 dark:bg-zinc-100 text-white dark:text-zinc-950 flex items-center justify-center shrink-0">
+              <Tag className="w-4 h-4 stroke-[2]" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-zinc-950 dark:text-white truncate">
+                {liveCount} Live Ads
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {totalListingViews.toLocaleString()} total views · Tap to manage
+              </div>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Pay Invoice</h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-              If you requested to pay via Ozara Express, tap here to pay.
-            </p>
+          <div className="text-right shrink-0">
+            <div className="font-mono tabular-nums text-sm font-extrabold text-zinc-950 dark:text-white leading-tight">
+              {coinsBalance.toLocaleString()}
+            </div>
+            <div className="text-[10px] font-bold text-[#00B53F] tracking-wide">
+              COINS
+            </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
         </button>
       </section>
+
+      {/* 6. 2-COLUMN BOTTOM TILES (mirrors "Manage Your Favourites" | "Add HBB device") */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={onNavigateSaved}
+          className="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 p-3.5 flex items-center justify-between gap-2 text-left shadow-xs transition cursor-pointer"
+        >
+          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
+            Manage Saved
+            <span className="block text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {savedIds.length} items
+            </span>
+          </span>
+          <span className="w-9 h-9 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center shrink-0">
+            <Star className="w-4 h-4 text-[#00B53F] ozara-icon-pop" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowNotificationsModal(true)}
+          className="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 hover:border-[#00B53F]/50 p-3.5 flex items-center justify-between gap-2 text-left shadow-xs transition cursor-pointer"
+        >
+          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-snug">
+            FCM Push &amp; APK
+            <span className="block text-[10px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+              {fcmStatus === 'active' ? 'Alerts active' : 'Tap to enable'}
+            </span>
+          </span>
+          <span className="w-9 h-9 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center shrink-0">
+            <Bell className={`w-4 h-4 ${fcmStatus === 'active' ? 'text-[#00B53F]' : 'text-zinc-600 dark:text-zinc-300'} ozara-icon-wave`} />
+          </span>
+        </button>
+      </div>
 
       {/* SECTION 3: My Ads / Products Drawer (Screenshot 2) */}
       {showAdsSection && (
@@ -841,124 +1111,341 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </section>
       )}
 
-      {/* SECTION 4: Simple Clean Account Menu Rows */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
-          ACCOUNT
-        </h2>
+      {/* SECTION 4: Extra Tools & Account Rows (Cleanly collapsed under "View All") */}
+      {showAllActions && (
+        <section className="space-y-2.5 animate-fade-in">
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+            More Tools &amp; Account
+          </h2>
 
-        <div className="bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200/80 md:dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden shadow-2xs">
-          {isAdmin && (
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden shadow-xs">
+            {userEmail && (
+              <button
+                type="button"
+                onClick={() => {
+                  resetEditDraft();
+                  setIsEditing((v) => !v);
+                }}
+                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                  <Pencil className="w-4 h-4 text-zinc-500" />
+                  <span>Edit Profile &amp; Photo</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-zinc-400" />
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={onOpenAdmin}
-              className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
+              onClick={() => setShowInvoiceModal(true)}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2.5 text-[15px] font-medium text-[#00B53F]">
-                <Shield className="w-4 h-4" />
-                <span>Admin Console</span>
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <FileText className="w-4 h-4 text-zinc-500" />
+                <span>Make Invoice</span>
               </span>
               <ChevronRight className="w-4 h-4 text-zinc-400" />
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={onOpenDropship}
-            className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
-              <span className="w-5 h-5 rounded-full border border-zinc-800 dark:border-zinc-300 flex items-center justify-center shrink-0">
-                <DollarSign className="w-3.5 h-3.5" />
-              </span>
-              <span>Earn Money (Dropshipping)</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenRiderSignup}
-            className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
-              <Bike className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              <span>Become a Rider</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenRiderJobs}
-            className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
-              <Navigation className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-              <span>Rider Job Map</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
-          </button>
-
-          <a
-            href="https://www.facebook.com/profile.php?id=61597881557976"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-blue-50/50 dark:hover:bg-blue-950/25 transition cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
-              <span className="w-5 h-5 rounded-full bg-[#1877F2] text-white flex items-center justify-center shrink-0">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true">
-                  <path d="M13.5 22v-8.2h2.75l.41-3.2H13.5V8.56c0-.93.26-1.56 1.59-1.56h1.7V4.14c-.3-.04-1.3-.14-2.47-.14-2.44 0-4.12 1.49-4.12 4.23v2.37H7.43v3.2h2.77V22h3.3z" />
-                </svg>
-              </span>
-              <span>Follow us on Facebook</span>
-            </span>
-            <ChevronRight className="w-4 h-4 text-zinc-400" />
-          </a>
-
-          <div className="min-h-[54px] px-5 py-3.5 flex items-center justify-between">
-            <span className="inline-flex items-center gap-2.5 text-[15px] text-zinc-900 dark:text-zinc-100">
-              {isDark ? (
-                <Moon className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Sun className="w-4 h-4 text-zinc-500" />
-              )}
-              <span>Dark mode</span>
-            </span>
             <button
               type="button"
-              role="switch"
-              aria-checked={isDark}
-              aria-label="Toggle dark mode"
-              onClick={onToggleDark}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                isDark ? 'bg-[#00B53F]' : 'bg-zinc-300 dark:bg-zinc-700'
-              }`}
+              onClick={() => setShowReceiptModal(true)}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
             >
-              <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ${
-                  isDark ? 'translate-x-5' : 'translate-x-0'
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <ClipboardList className="w-4 h-4 text-zinc-500" />
+                <span>Make Receipt</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPayInvoiceModal(true)}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <LinkIcon className="w-4 h-4 text-zinc-500" />
+                <span>Pay Invoice</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-[#00B53F]">
+                  <Shield className="w-4 h-4" />
+                  <span>Admin Console</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-zinc-400" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowApkModal(true)}
+              className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <Smartphone className="w-4 h-4 text-[#00B53F]" />
+                <span>Get Native Android APK</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </button>
+
+            <a
+              href="https://www.facebook.com/profile.php?id=61597881557976"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-blue-50/50 dark:hover:bg-blue-950/25 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <span className="ozara-social-badge relative overflow-hidden w-5 h-5 rounded-full bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3" aria-hidden="true">
+                    <path d="M13.5 22v-8.2h2.75l.41-3.2H13.5V8.56c0-.93.26-1.56 1.59-1.56h1.7V4.14c-.3-.04-1.3-.14-2.47-.14-2.44 0-4.12 1.49-4.12 4.23v2.37H7.43v3.2h2.77V22h3.3z" />
+                  </svg>
+                </span>
+                <span>Facebook</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </a>
+
+            <a
+              href="https://www.whatsapp.com/channel/0029VbAKy7Z47Xe75NjSlE2P"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-emerald-50/50 dark:hover:bg-emerald-950/25 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <span className="ozara-social-badge relative overflow-hidden w-5 h-5 rounded-full bg-[#25D366] text-white flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 ozara-icon-wave" aria-hidden="true">
+                    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm5.79 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.93-4.38-.15-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .9 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.66-.15.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z" />
+                  </svg>
+                </span>
+                <span>WhatsApp Channel</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </a>
+
+            <a
+              href="https://www.tiktok.com/@ozaraexpress"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-zinc-100/80 dark:hover:bg-zinc-800/45 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                <span className="ozara-social-badge relative overflow-hidden w-5 h-5 rounded-full bg-zinc-950 text-white flex items-center justify-center shrink-0 ring-1 ring-zinc-200 dark:ring-zinc-700">
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 ozara-icon-tiktok" aria-hidden="true">
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                  </svg>
+                </span>
+                <span>TikTok @ozaraexpress</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-zinc-400" />
+            </a>
+
+            <div className="min-h-[50px] px-4 py-3 flex items-center justify-between">
+              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
+                {isDark ? (
+                  <Moon className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Sun className="w-4 h-4 text-zinc-500" />
+                )}
+                <span>Dark mode</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDark}
+                aria-label="Toggle dark mode"
+                onClick={onToggleDark}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                  isDark ? 'bg-[#00B53F]' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
-              />
-            </button>
-          </div>
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ${
+                    isDark ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
 
-          {userEmail && (
+            {userEmail && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="w-full min-h-[50px] px-4 py-3 flex items-center justify-between hover:bg-red-50/50 dark:hover:bg-red-950/20 transition cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5 text-sm text-red-600 dark:text-red-400">
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign out</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* MODAL 0: Change DP (Display Picture) Modal */}
+      {showDpModal && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center">
+                  <Camera className="w-5 h-5 stroke-[2]" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-zinc-950 dark:text-white">Change Display Picture</h3>
+                  <p className="text-xs text-zinc-500">Upload your photo or choose an avatar</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDpModal(false)}
+                className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Current DP Preview */}
+            <div className="flex flex-col items-center justify-center py-2 space-y-2">
+              <div className="relative">
+                <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-[#00B53F] shadow-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
+                  {selectedDp ? (
+                    <img src={selectedDp} alt="DP Preview" className="w-full h-full object-cover" />
+                  ) : displayTitle ? (
+                    <span className="font-display text-3xl font-black text-[#00B53F]">
+                      {displayTitle.charAt(0).toUpperCase()}
+                    </span>
+                  ) : (
+                    <User className="w-12 h-12 text-zinc-400" />
+                  )}
+                </div>
+                {isCompressingDp && (
+                  <div className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center text-white text-xs font-bold">
+                    Loading...
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                {selectedDp ? 'Display Picture Preview' : 'No photo selected'}
+              </p>
+            </div>
+
+            {/* Upload Button */}
+            <input
+              type="file"
+              ref={dpFileInputRef}
+              accept="image/*"
+              className="hidden"
+              onChange={handleUploadDp}
+            />
             <button
               type="button"
-              onClick={onSignOut}
-              className="w-full min-h-[54px] px-5 py-3.5 flex items-center justify-between hover:bg-red-50/50 dark:hover:bg-red-950/20 transition cursor-pointer"
+              onClick={() => dpFileInputRef.current?.click()}
+              disabled={isCompressingDp}
+              className="w-full py-3 px-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-2 border-dashed border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2.5 text-[15px] text-red-600 dark:text-red-400">
-                <LogOut className="w-4 h-4" />
-                <span>Sign out</span>
-              </span>
-              <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600" />
+              <Upload className="w-4 h-4 text-[#00B53F]" />
+              <span>Upload Photo from Camera or Gallery</span>
             </button>
-          )}
+
+            {/* Preset Avatars Grid */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#00B53F]" />
+                <span>Or Choose a Professional Style</span>
+              </span>
+              <div className="grid grid-cols-3 gap-2.5">
+                {PRESET_DPS.map((preset) => {
+                  const isSelected = selectedDp === preset.url;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setSelectedDp(preset.url)}
+                      className={`p-2 rounded-2xl border text-center transition flex flex-col items-center gap-1.5 cursor-pointer ${
+                        isSelected
+                          ? 'border-[#00B53F] bg-emerald-50/50 dark:bg-emerald-950/40 ring-2 ring-[#00B53F]'
+                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 bg-white dark:bg-zinc-950/50'
+                      }`}
+                    >
+                      <div className="w-12 h-12 rounded-full overflow-hidden border border-zinc-200 dark:border-zinc-700">
+                        <img src={preset.url} alt={preset.label} className="w-full h-full object-cover" />
+                      </div>
+                      <span className="text-[10px] font-semibold text-zinc-700 dark:text-zinc-300 truncate w-full">
+                        {preset.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom URL Input */}
+            <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5">
+              <label className="block text-[11px] font-medium text-zinc-500">Or paste image web link</label>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={customDpUrl}
+                  onChange={(e) => setCustomDpUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="flex-1 px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (customDpUrl.trim()) {
+                      setSelectedDp(customDpUrl.trim());
+                      setCustomDpUrl('');
+                    }
+                  }}
+                  className="px-3 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-xl text-xs font-bold text-zinc-800 dark:text-zinc-200 cursor-pointer"
+                >
+                  Use
+                </button>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2 pt-2">
+              {selectedDp && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDp('')}
+                  className="px-3.5 py-2.5 rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 text-xs font-bold hover:bg-red-50 dark:hover:bg-red-950/30 transition cursor-pointer"
+                >
+                  Remove
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowDpModal(false)}
+                className="flex-1 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer text-center"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDp}
+                className="flex-1 py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold transition shadow-xs cursor-pointer text-center"
+              >
+                Save DP
+              </button>
+            </div>
+          </div>
         </div>
-      </section>
+      )}
 
       {/* MODAL 1: Performance Stats */}
       {showPerformanceModal && (
@@ -1356,6 +1843,216 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Notifications & Real FCM Push Setup */}
+      {showNotificationsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowNotificationsModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-2xl max-w-md w-full p-5 space-y-4 border border-zinc-200 dark:border-zinc-800 shadow-2xl max-h-[88vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center">
+                  <Bell className="w-4 h-4 ozara-icon-wave" />
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                    Notifications &amp; Real FCM Push
+                  </h3>
+                  <p className="text-[11px] text-zinc-500">
+                    Outside-the-app alerts for orders, rides &amp; chats
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotificationsModal(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                aria-label="Close notifications"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Real FCM Registration Card */}
+            <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-zinc-900 dark:text-white">
+                  {isNativeAndroidApk() ? 'Android APK FCM' : 'Device Push (FCM)'}
+                </span>
+                <span
+                  className={`font-semibold text-[11px] ${
+                    fcmStatus === 'active'
+                      ? 'text-[#00B53F]'
+                      : fcmStatus === 'error'
+                      ? 'text-red-500'
+                      : 'text-zinc-500'
+                  }`}
+                >
+                  {fcmStatus === 'active' ? 'Connected' : fcmStatus === 'loading' ? 'Connecting...' : 'Off'}
+                </span>
+              </div>
+
+              {fcmTokenPreview && (
+                <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                  Token: {fcmTokenPreview}
+                </p>
+              )}
+
+              {fcmMessage && (
+                <div
+                  className={`flex items-start gap-2 text-[11px] p-2.5 rounded-lg ${
+                    fcmStatus === 'active'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200'
+                      : fcmStatus === 'error'
+                      ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  {fcmStatus === 'active' ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  )}
+                  <span>{fcmMessage}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={fcmStatus === 'loading'}
+                onClick={handleEnableFcm}
+                className="w-full py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+              >
+                {fcmStatus === 'loading' ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Registering FCM...</span>
+                  </>
+                ) : fcmStatus === 'active' ? (
+                  <span>Refresh Device FCM Token</span>
+                ) : (
+                  <span>Enable Outside Notifications (FCM)</span>
+                )}
+              </button>
+            </div>
+
+            {/* Live Notification Inbox */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                Recent Alerts ({notifications.length})
+              </div>
+              {notifications.length === 0 ? (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+                  No alerts yet. Order updates, rides, and rider KYC approvals will appear here.
+                </p>
+              ) : (
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => handleMarkNotifRead(n)}
+                      className={`w-full p-3 text-left transition cursor-pointer ${
+                        n.read
+                          ? 'bg-white dark:bg-zinc-900'
+                          : 'bg-emerald-50/50 dark:bg-emerald-950/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                          {n.title}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                          {new Date(n.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5 leading-snug">
+                        {n.body}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Native Android APK Build Info */}
+      {showApkModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowApkModal(false)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 rounded-2xl max-w-md w-full p-5 space-y-4 border border-zinc-200 dark:border-zinc-800 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-zinc-950 text-white flex items-center justify-center">
+                  <Smartphone className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                    Native Android APK (Capacitor)
+                  </h3>
+                  <p className="text-[11px] font-mono text-zinc-500">
+                    com.ozaraexpress.app
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowApkModal(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                aria-label="Close APK modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              <p>
+                This app is configured for a real native Android <strong>.apk</strong> with <strong>Capacitor + native FCM</strong> — not a PWA shortcut. Because Android SDK/Gradle cannot run inside the web sandbox, build the binary automatically with the included GitHub Actions workflow:
+              </p>
+              <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
+                <li>In Firebase Console, add an Android app using package <code className="font-mono font-semibold">com.ozaraexpress.app</code> and download <code className="font-mono font-semibold">google-services.json</code>.</li>
+                <li>Sync this project to GitHub and save that file as secret <code className="font-mono font-semibold">GOOGLE_SERVICES_JSON</code>.</li>
+                <li>Run <strong>Actions → Build Ozara Express Android APK</strong> to download <code className="font-mono font-semibold">app-debug.apk</code>.</li>
+              </ol>
+              <p className="text-[11px] text-zinc-500">
+                Full instructions are saved in <code className="font-mono">BUILD_APK.md</code> and <code className="font-mono">.github/workflows/build-apk.yml</code>.
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowApkModal(false);
+                  setShowNotificationsModal(true);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold cursor-pointer"
+              >
+                Configure FCM Alerts
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowApkModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
