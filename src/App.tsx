@@ -51,6 +51,7 @@ import { ConfirmDialog, ConfirmVariant } from './components/ConfirmDialog';
 import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './components/NotificationPopup';
 import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { ShelfSproutView } from './components/ShelfSproutView';
+import { CountryCurrencyBar } from './components/CountryCurrencyBar';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
@@ -85,6 +86,14 @@ import {
   buildMarketplaceStructuredData,
 } from './utils/seo';
 import { isListingLive, isListingPendingReview } from './utils/listingStatus';
+import {
+  CURRENCY_STORAGE_KEY,
+  CurrencyCode,
+  getCountryDisplayName,
+  getCountryFlag,
+  isLocalUganda,
+  normalizeCountryKey,
+} from './utils/shipping';
 
 const INITIAL_TZ_LOC = detectTimezoneLocation();
 
@@ -240,6 +249,26 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
     localStorage.setItem('ozara_dark_mode', String(isDark));
   }, [isDark]);
+
+  // Display currency toggle (persisted locally; database prices remain UGX)
+  const [currency, setCurrency] = useState<CurrencyCode>(() => {
+    try {
+      return localStorage.getItem(CURRENCY_STORAGE_KEY) === 'USD' ? 'USD' : 'UGX';
+    } catch {
+      return 'UGX';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CURRENCY_STORAGE_KEY, currency);
+    } catch {
+      // ignore storage errors
+    }
+  }, [currency]);
+
+  // Dedicated catalog origin filter ('all' | 'local' | canonical lowercase country name)
+  const [originFilter, setOriginFilter] = useState<string>('all');
 
   // Purge legacy un-scoped browser keys that could leak previous account details
   useEffect(() => {
@@ -1289,6 +1318,7 @@ export default function App() {
   };
 
   const resetFilters = () => {
+    setOriginFilter('all');
     setFilters({
       searchQuery: '',
       category: 'all',
@@ -1898,15 +1928,19 @@ export default function App() {
   }, [listings, suspendedSellers, userLat, userLng]);
 
   const filteredListings = useMemo(() => {
-    const effectiveCountry = isAdmin ? filters.country : detectedCountry;
+    const adminCountryFilter =
+      isAdmin && filters.country && filters.country !== 'All Countries'
+        ? normalizeCountryKey(filters.country)
+        : null;
 
     return publicListings
       .filter((item) => {
-        if (
-          effectiveCountry !== 'All Countries' &&
-          (item.country || 'Uganda').toLowerCase() !== effectiveCountry.toLowerCase()
-        ) {
-          return false;
+        if (originFilter === 'local') {
+          if (!isLocalUganda(item.country)) return false;
+        } else if (originFilter !== 'all') {
+          if (normalizeCountryKey(item.country) !== originFilter) return false;
+        } else if (adminCountryFilter) {
+          if (normalizeCountryKey(item.country) !== adminCountryFilter) return false;
         }
         if (
           filters.searchQuery.trim() &&
@@ -1935,7 +1969,7 @@ export default function App() {
         if (filters.sortBy === 'price_high') return b.price - a.price;
         return 0;
       });
-  }, [publicListings, filters, isAdmin, detectedCountry]);
+  }, [publicListings, filters, isAdmin, originFilter]);
 
   const filteredBuyerRequests = useMemo(() => {
     const q = filters.searchQuery.trim().toLowerCase();
@@ -2270,6 +2304,8 @@ export default function App() {
             currentUserUid={userUid}
             profilePrefs={profilePrefs}
             coinsBalance={coinWallet.coinsBalance}
+            currency={currency}
+            onChangeCurrency={setCurrency}
             activeDropshipCampaign={activeDropshipCampaign}
             onBack={() => navigateTo(returnPage === 'product' ? 'home' : returnPage)}
             onOpenAccount={() => navigateTo('account')}
@@ -2512,6 +2548,7 @@ export default function App() {
             savedListings={savedListings}
             savedIds={savedIds}
             currentUserUid={userUid}
+            currency={currency}
             onToggleSave={handleToggleSave}
             onSelectListing={handleSelectListing}
             onExplore={() => navigateTo('home')}
@@ -2721,6 +2758,16 @@ export default function App() {
                   </button>
                 </div>
 
+                {feedMode === 'items' && (
+                  <CountryCurrencyBar
+                    listings={publicListings}
+                    selectedOrigin={originFilter}
+                    currency={currency}
+                    onSelectOrigin={setOriginFilter}
+                    onChangeCurrency={setCurrency}
+                  />
+                )}
+
                 {feedMode === 'requests' ? (
                   <section className="space-y-3">
                     <BuyerRequestsFeed
@@ -2736,39 +2783,42 @@ export default function App() {
                     />
                   </section>
                 ) : (
-                  (isLoadingListings || filteredListings.length > 0) && (
-                    <section className="space-y-3">
-                      <div className="flex items-center justify-between px-0.5">
-                        <div className="flex items-baseline gap-2">
-                          <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
-                            Latest Listings
-                          </h2>
-                          {!isLoadingListings && (
-                            <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                              {filteredListings.length}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => navigateTo('shops')}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
-                        >
-                          <span>Explore Shops</span>
-                          <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
-                        </button>
+                  <section className="space-y-3">
+                    <div className="flex items-center justify-between px-0.5">
+                      <div className="flex items-baseline gap-2">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                          {originFilter === 'local'
+                            ? '🇺🇬 Local Items · Uganda (Ozara Ride)'
+                            : originFilter === 'all'
+                            ? 'Latest Listings'
+                            : `Global Items · ${getCountryFlag(originFilter)} ${getCountryDisplayName(originFilter)}`}
+                        </h2>
+                        {!isLoadingListings && (
+                          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                            {filteredListings.length}
+                          </span>
+                        )}
                       </div>
-                      <ProductGrid
-                        listings={filteredListings}
-                        isLoading={isLoadingListings}
-                        savedIds={savedIds}
-                        currentUserUid={userUid}
-                        onToggleSave={handleToggleSave}
-                        onSelectListing={handleSelectListing}
-                        onResetFilters={resetFilters}
-                      />
-                    </section>
-                  )
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('shops')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
+                      >
+                        <span>Explore Shops</span>
+                        <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
+                      </button>
+                    </div>
+                    <ProductGrid
+                      listings={filteredListings}
+                      isLoading={isLoadingListings}
+                      savedIds={savedIds}
+                      currentUserUid={userUid}
+                      currency={currency}
+                      onToggleSave={handleToggleSave}
+                      onSelectListing={handleSelectListing}
+                      onResetFilters={resetFilters}
+                    />
+                  </section>
                 )}
               </>
             ) : (
@@ -2826,6 +2876,14 @@ export default function App() {
                   />
                 ) : (
                   <>
+                    <CountryCurrencyBar
+                      listings={publicListings}
+                      selectedOrigin={originFilter}
+                      currency={currency}
+                      onSelectOrigin={setOriginFilter}
+                      onChangeCurrency={setCurrency}
+                    />
+
                     <FilterBar
                       filters={filters}
                       detectedCity={detectedCity}
@@ -2842,6 +2900,7 @@ export default function App() {
                       isLoading={isLoadingListings}
                       savedIds={savedIds}
                       currentUserUid={userUid}
+                      currency={currency}
                       onToggleSave={handleToggleSave}
                       onSelectListing={handleSelectListing}
                       onResetFilters={resetFilters}

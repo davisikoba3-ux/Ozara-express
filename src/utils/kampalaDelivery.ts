@@ -49,6 +49,9 @@ export const KAMPALA_AREAS: KampalaArea[] = [
   { name: 'Zana', lat: 0.2446, lng: 32.5608 },
   { name: 'Nansana', lat: 0.3647, lng: 32.5278 },
   { name: 'Busega', lat: 0.3106, lng: 32.5245 },
+  { name: 'Wakiso', lat: 0.4044, lng: 32.4594 },
+  { name: 'Mukono', lat: 0.3533, lng: 32.7553 },
+  { name: 'Entebbe', lat: 0.0512, lng: 32.4637 },
 ];
 
 export function resolveKampalaAreaCoords(areaName?: string): { lat: number; lng: number } {

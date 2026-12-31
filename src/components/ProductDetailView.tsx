@@ -27,13 +27,15 @@ import {
   Sparkles,
   X,
   Check,
+  Plane,
+  Zap,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DropshipCampaign, Listing, ShopProfile, UserProfilePrefs } from '../types';
 import { getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
-import { formatUGX } from '../utils/format';
+import { CurrencyCode, formatPrice, getShippingInfo } from '../utils/shipping';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import { ProductCard } from './ProductCard';
 import { CheckoutDeliveryModal } from './CheckoutDeliveryModal';
@@ -46,7 +48,9 @@ interface ProductDetailViewProps {
   currentUserUid?: string | null;
   profilePrefs?: UserProfilePrefs;
   coinsBalance?: number;
+  currency?: CurrencyCode;
   activeDropshipCampaign?: DropshipCampaign | null;
+  onChangeCurrency?: (currency: CurrencyCode) => void;
   onBack: () => void;
   onOpenAccount?: () => void;
   onOpenAuth?: () => void;
@@ -78,7 +82,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   currentUserUid,
   profilePrefs,
   coinsBalance = 0,
+  currency = 'UGX',
   activeDropshipCampaign = null,
+  onChangeCurrency,
   onBack,
   onOpenAccount,
   onOpenAuth,
@@ -193,6 +199,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
   const activeImage = images[activeIdx] || listing.imageUrl;
   const presence = formatLastSeen(listing.sellerLastSeen, listing.seller.isVerified);
   const spentLabel = formatProductSpent(listing.productAge, listing.condition);
+  const shipping = getShippingInfo(listing.country, listing.category);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 animate-fade-in">
@@ -400,19 +407,45 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               {listing.title}
             </h1>
 
-            <div className="flex flex-wrap items-baseline gap-3 py-1">
-              <span className="font-mono tabular-nums text-3xl sm:text-4xl font-black text-[#00B53F] tracking-tight">
-                {formatUGX(
-                  activeDropshipCampaign &&
-                    activeDropshipCampaign.status === 'active' &&
-                    activeDropshipCampaign.listingId === listing.id
-                    ? activeDropshipCampaign.resellPrice
-                    : listing.price
-                )}
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] border border-emerald-200 dark:border-emerald-800/80">
-                {listing.isNegotiable ? 'Negotiable Price' : 'Fixed Price'}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="font-mono tabular-nums text-3xl sm:text-4xl font-black text-[#00B53F] tracking-tight">
+                  {formatPrice(
+                    activeDropshipCampaign &&
+                      activeDropshipCampaign.status === 'active' &&
+                      activeDropshipCampaign.listingId === listing.id
+                      ? activeDropshipCampaign.resellPrice
+                      : listing.price,
+                    currency
+                  )}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] border border-emerald-200 dark:border-emerald-800/80">
+                  {listing.isNegotiable ? 'Negotiable Price' : 'Fixed Price'}
+                </span>
+              </div>
+
+              {onChangeCurrency && (
+                <div
+                  role="group"
+                  aria-label="Currency toggle"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700"
+                >
+                  {(['UGX', 'USD'] as CurrencyCode[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => onChangeCurrency(code)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition cursor-pointer ${
+                        currency === code
+                          ? 'bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {activeDropshipCampaign &&
               activeDropshipCampaign.status === 'active' &&
@@ -422,10 +455,60 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 </p>
               )}
 
+            {/* Seller Origin & Delivery Method Banner */}
+            <div
+              className={`rounded-2xl p-3.5 border space-y-2 ${
+                shipping.isLocal
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/90 dark:border-emerald-900/70'
+                  : 'bg-blue-50/70 dark:bg-blue-950/25 border-blue-200/90 dark:border-blue-900/70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-white">
+                  <span className="text-base leading-none" aria-hidden="true">
+                    {shipping.flag}
+                  </span>
+                  <span>
+                    Seller Origin: {shipping.countryLabel}
+                    {listing.district ? ` · ${listing.district}` : ''}
+                  </span>
+                </span>
+                {!shipping.isLocal && (
+                  <span className="text-[11px] font-mono font-bold text-blue-700 dark:text-blue-300">
+                    {shipping.etaLabel}
+                  </span>
+                )}
+              </div>
+
+              {shipping.isLocal ? (
+                <div className="flex items-start gap-2 text-xs text-emerald-800 dark:text-emerald-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#00B53F] text-white text-[11px] font-bold shrink-0">
+                    <Zap className="w-3 h-3 fill-current" />
+                    <span>Ozara Ride (Same-Day Local Delivery)</span>
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F6FFF] text-white text-[11px] font-bold">
+                    <Plane className="w-3.5 h-3.5 shrink-0" />
+                    <span>Global Shipping + Ozara Ride Final Drop-off</span>
+                  </span>
+                  <p className="text-[11px] text-blue-900/80 dark:text-blue-200/85 leading-relaxed">
+                    Est. international freight{' '}
+                    <span className="font-mono font-bold">
+                      {formatPrice(shipping.internationalFreightUgx, currency)}
+                    </span>{' '}
+                    + local Ozara Ride last-mile from{' '}
+                    <span className="font-mono font-bold">{formatPrice(5000, currency)}</span>.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400 pt-4 border-t border-zinc-100 dark:border-zinc-800">
               <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
                 <MapPin className="w-3.5 h-3.5 text-[#00B53F]" />
-                {listing.district}, {listing.country || 'Uganda'}
+                {listing.district}, {shipping.countryLabel}
                 {typeof listing.distanceKm === 'number' && (
                   <span className="text-[#00B53F] font-semibold">
                     · {listing.distanceKm < 15 ? 'Nearby' : `${listing.distanceKm} km`}
@@ -692,14 +775,32 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowDeliveryModal(true)}
-                    className="w-full py-3 px-4 rounded-xl border border-[#00B53F] bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-zinc-950 dark:text-white font-semibold text-xs sm:text-sm flex items-center justify-between gap-2 transition cursor-pointer"
+                    className={`w-full py-3 px-4 rounded-xl border font-semibold text-xs sm:text-sm flex items-center justify-between gap-2 transition cursor-pointer ${
+                      shipping.isLocal
+                        ? 'border-[#00B53F] bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-zinc-950 dark:text-white'
+                        : 'border-[#0F6FFF] bg-blue-50/60 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-zinc-950 dark:text-white'
+                    }`}
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Bike className="w-4 h-4 text-[#00B53F] shrink-0" />
-                      <span>Request Ozara Rider Delivery</span>
+                      {shipping.isLocal ? (
+                        <Bike className="w-4 h-4 text-[#00B53F] shrink-0" />
+                      ) : (
+                        <Plane className="w-4 h-4 text-[#0F6FFF] shrink-0" />
+                      )}
+                      <span>
+                        {shipping.isLocal
+                          ? 'Request Ozara Rider Delivery'
+                          : 'Order Global Shipping + Ozara Ride'}
+                      </span>
                     </span>
-                    <span className="font-mono text-[11px] font-bold text-[#00B53F]">
-                      From UGX 5,000
+                    <span
+                      className={`font-mono text-[11px] font-bold shrink-0 ${
+                        shipping.isLocal ? 'text-[#00B53F]' : 'text-[#0F6FFF]'
+                      }`}
+                    >
+                      {shipping.isLocal
+                        ? `From ${formatPrice(5000, currency)}`
+                        : `${shipping.etaShort}`}
                     </span>
                   </button>
 
@@ -731,6 +832,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 listing={item}
                 isSaved={savedIds.includes(item.id)}
                 isOwnListing={Boolean(currentUserUid && item.ownerId && item.ownerId === currentUserUid)}
+                currency={currency}
                 onToggleSave={onToggleSave}
                 onSelectListing={onSelectListing}
               />
@@ -743,6 +845,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
         <CheckoutDeliveryModal
           listing={listing}
           userUid={currentUserUid || null}
+          currency={currency}
           dropshipCampaign={
             activeDropshipCampaign &&
             activeDropshipCampaign.status === 'active' &&

@@ -1,12 +1,14 @@
 import React from 'react';
 import { ArrowLeft, Bookmark } from 'lucide-react';
 import { Listing } from '../types';
+import { CurrencyCode } from '../utils/shipping';
 import { ProductGrid } from './ProductGrid';
 
 interface SavedViewProps {
   savedListings: Listing[];
   savedIds: string[];
   currentUserUid?: string | null;
+  currency?: CurrencyCode;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onSelectListing: (listing: Listing) => void;
   onExplore: () => void;
@@ -16,6 +18,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
   savedListings,
   savedIds,
   currentUserUid,
+  currency = 'UGX',
   onToggleSave,
   onSelectListing,
   onExplore,
@@ -74,6 +77,7 @@ export const SavedView: React.FC<SavedViewProps> = ({
           listings={savedListings}
           savedIds={savedIds}
           currentUserUid={currentUserUid}
+          currency={currency}
           onToggleSave={onToggleSave}
           onSelectListing={onSelectListing}
         />

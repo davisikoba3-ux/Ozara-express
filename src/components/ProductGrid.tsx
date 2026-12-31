@@ -1,5 +1,6 @@
 import React from 'react';
 import { Listing } from '../types';
+import { CurrencyCode } from '../utils/shipping';
 import { ProductCard } from './ProductCard';
 import { OzaraLoader } from './OzaraLoader';
 import { ShoppingBag } from 'lucide-react';
@@ -9,6 +10,7 @@ interface ProductGridProps {
   savedIds: string[];
   currentUserUid?: string | null;
   isLoading?: boolean;
+  currency?: CurrencyCode;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onSelectListing: (listing: Listing) => void;
   onResetFilters?: () => void;
@@ -19,6 +21,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   savedIds,
   currentUserUid,
   isLoading = false,
+  currency = 'UGX',
   onToggleSave,
   onSelectListing,
   onResetFilters,
@@ -41,7 +44,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           No items found
         </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
-          Try another search or category.
+          Try another search, country, or category.
         </p>
         {onResetFilters && (
           <button
@@ -64,6 +67,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
           listing={listing}
           isSaved={savedIds.includes(listing.id)}
           isOwnListing={Boolean(currentUserUid && listing.ownerId && listing.ownerId === currentUserUid)}
+          currency={currency}
           onToggleSave={onToggleSave}
           onSelectListing={onSelectListing}
         />
