@@ -731,9 +731,9 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               ))}
             </div>
           ) : filteredBooks.length === 0 ? (
-            <div className="py-16 px-4 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 text-red-600 mx-auto flex items-center justify-center">
-                <BookOpen className="w-6 h-6" />
+            <div className="py-8 px-4 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-2.5 max-w-md mx-auto">
+              <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 mx-auto flex items-center justify-center">
+                <BookOpen className="w-5 h-5" />
               </div>
               <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                 {books.length === 0 ? 'Be the first writer on Shelf Sprout' : 'No matching books found'}

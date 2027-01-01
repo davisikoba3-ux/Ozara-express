@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -459,6 +460,125 @@ async function startServer() {
     const catalog = await getPublicCatalog();
     res.setHeader('Cache-Control', 'public, max-age=120');
     res.json({ items: catalog });
+  });
+
+  // EMMA AI Customer Support Agent (Google Gemini Free Tier via Interactions API)
+  app.post('/api/support/emma', async (req: Request, res: Response) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error:
+          'EMMA AI is not configured yet. Please check GEMINI_API_KEY in Settings > Secrets, or reach our team on +256 747 943247.',
+      });
+    }
+
+    const rawMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (!rawMessage) {
+      return res.status(400).json({ error: 'Please enter a message for EMMA AI.' });
+    }
+    const customerMessage = rawMessage.slice(0, 1500);
+    const customerName =
+      typeof req.body?.userName === 'string' && req.body.userName.trim()
+        ? req.body.userName.trim().slice(0, 60)
+        : 'Customer';
+    const customerCity =
+      typeof req.body?.city === 'string' && req.body.city.trim()
+        ? req.body.city.trim().slice(0, 60)
+        : 'Uganda';
+
+    const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
+    const transcriptLines = rawHistory
+      .filter(
+        (m: unknown): m is { role: string; text: string } =>
+          Boolean(m && typeof m === 'object' && 'text' in m && typeof (m as { text: unknown }).text === 'string')
+      )
+      .map((m) => {
+        const speaker = m.role === 'assistant' ? 'EMMA AI' : customerName;
+        return `${speaker}: ${m.text.trim().slice(0, 600)}`;
+      });
+
+    const [catalog, shops] = await Promise.all([getPublicCatalog(), getPublicShops()]);
+    const topCategories = Array.from(new Set(catalog.map((c) => c.category))).slice(0, 12);
+    const sampleListings = catalog
+      .slice(0, 10)
+      .map(
+        (item) =>
+          `- ${item.title} (${item.category}, UGX ${item.price.toLocaleString()}, ${item.district}, ${item.condition})`
+      )
+      .join('\n');
+    const sampleShops = shops
+      .slice(0, 8)
+      .map((s) => `- ${s.name} (@${s.handle}) in ${s.city}`)
+      .join('\n');
+
+    const systemInstruction = [
+      'You are EMMA AI, the official customer support agent for Ozara Express Marketplace.',
+      'Be warm, polite, clear, and concise (2 to 5 short sentences or clean bullet points).',
+      'Always reply in plain natural prose without markdown headers or robotic jargon.',
+      'Key Ozara Express facts you can help customers with:',
+      '- Buying & Selling: Users browse items by category/city or tap the blue Sell button to post a product ad for free with photos.',
+      '- Safety First: Always advise buyers to meet sellers in safe public places and inspect items before paying.',
+      '- Verified Shops: Sellers can open a free branded shop storefront under Shops in the Menu.',
+      '- Ozara Ride: Customers can book express delivery/boda/courier rides or view the live driver map in Menu.',
+      '- Shelf Sprout (Books): Readers and writers can browse or publish digital books.',
+      '- Dropshipping / Resell: Users can resell catalog products and earn commissions.',
+      '- Ozara Coins (OZC): Users earn +15 OZC per social platform followed (WhatsApp Channel, TikTok, Facebook = +45 OZC), +25 OZC for invites, and +10 OZC for sharing products/shops, and can gift Coins to sellers.',
+      `- Human Escalation: If the user needs urgent human/admin help, payment dispute assistance, or account recovery, share Ozara Support phone +256 747 943247 or WhatsApp Channel (${WHATSAPP_CHANNEL_URL}).`,
+      `Customer context: Name="${customerName}", City="${customerCity}".`,
+      topCategories.length ? `Available categories: ${topCategories.join(', ')}.` : '',
+      sampleShops ? `Sample verified shops:\n${sampleShops}` : '',
+      sampleListings ? `Sample live listings:\n${sampleListings}` : '',
+      'Never invent fake order tracking IDs, user passwords, or private account details.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const inputPrompt = transcriptLines.length
+      ? `Recent conversation:\n${transcriptLines.join('\n')}\n\nLatest message from ${customerName}:\n${customerMessage}`
+      : customerMessage;
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: inputPrompt,
+        system_instruction: systemInstruction,
+        store: false,
+      });
+
+      const reply = interaction.output_text?.trim();
+      if (!reply) {
+        return res.status(502).json({
+          error: 'EMMA AI did not return a response. Please try again or call +256 747 943247.',
+        });
+      }
+
+      return res.json({ reply, agent: 'EMMA AI', model: 'gemini-helium' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+
+      if (status === 403 || status === 400 || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
+        return res.status(status).json({
+          error: 'Please check the Gemini API key in Settings > Secrets so EMMA AI can reply.',
+        });
+      }
+      if (status === 429 || message.includes('RESOURCE_EXHAUSTED')) {
+        return res.status(429).json({
+          error: 'EMMA AI is busy right now. Please wait a moment and try again.',
+        });
+      }
+      return res.status(502).json({
+        error: 'EMMA AI could not reach support right now. Please try again shortly.',
+      });
+    }
   });
 
   // Search engine crawler directives

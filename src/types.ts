@@ -292,7 +292,7 @@ export interface CoinTransaction {
   senderName: string;
   recipientId: string;
   recipientName: string;
-  targetType: 'listing' | 'shop' | 'invite' | 'user';
+  targetType: 'listing' | 'shop' | 'invite' | 'user' | 'social';
   targetId: string;
   targetTitle: string;
   amount: number;

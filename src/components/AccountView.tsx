@@ -16,8 +16,6 @@ import {
   Clock,
   X,
   ArrowUpRight,
-  Moon,
-  Sun,
   LogOut,
   Bike,
   Navigation,
@@ -87,8 +85,6 @@ interface AccountViewProps {
   isAdmin: boolean;
   onSignOut: () => void;
   onOpenAuth: () => void;
-  isDark: boolean;
-  onToggleDark: () => void;
   profilePrefs: UserProfilePrefs;
   onUpdateProfilePrefs: (prefs: UserProfilePrefs) => void;
   onOpenDropship: () => void;
@@ -156,8 +152,6 @@ export const AccountView: React.FC<AccountViewProps> = ({
   isAdmin,
   onSignOut,
   onOpenAuth,
-  isDark,
-  onToggleDark,
   profilePrefs,
   onUpdateProfilePrefs,
   onOpenDropship,
@@ -1318,33 +1312,6 @@ export const AccountView: React.FC<AccountViewProps> = ({
               </span>
               <ChevronRight className="w-4 h-4 text-zinc-400" />
             </a>
-
-            <div className="min-h-[50px] px-4 py-3 flex items-center justify-between">
-              <span className="inline-flex items-center gap-2.5 text-sm text-zinc-900 dark:text-zinc-100">
-                {isDark ? (
-                  <Moon className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Sun className="w-4 h-4 text-zinc-500" />
-                )}
-                <span>Dark mode</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isDark}
-                aria-label="Toggle dark mode"
-                onClick={onToggleDark}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                  isDark ? 'bg-[#00B53F]' : 'bg-zinc-300 dark:bg-zinc-700'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-200 ${
-                    isDark ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
 
             {userEmail && (
               <button

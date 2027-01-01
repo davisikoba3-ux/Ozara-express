@@ -43,6 +43,8 @@ interface CoinsDashboardViewProps {
   }) => Promise<boolean>;
   onOpenShop: (shop: ShopProfile) => void;
   onSelectListing: (listing: Listing) => void;
+  onOpenFollowModal?: () => void;
+  followedPlatformsCount?: number;
 }
 
 type LedgerFilter = 'all' | 'earned' | 'received' | 'gifted';
@@ -72,6 +74,8 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
   onGiftCoins,
   onOpenShop,
   onSelectListing,
+  onOpenFollowModal,
+  followedPlatformsCount = 0,
 }) => {
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all');
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -333,14 +337,14 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
       </div>
 
       {!userUid ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-4">
-          <OzaraCoin size={72} animated className="mx-auto" />
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 text-center space-y-3.5 max-w-md mx-auto">
+          <OzaraCoin size={48} className="mx-auto" />
           <div className="space-y-1">
-            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+            <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
               Sign in for Ozara Coins
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Earn coins from shares. Gift them to any shop.
+              Earn coins when you share links and gift them to any shop.
             </p>
           </div>
           <button
@@ -354,56 +358,52 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
         </div>
       ) : (
         <>
-          {/* Premium Ozara Coin Wallet Card */}
+          {/* Compact Ozara Coin Wallet Summary */}
           <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-xs">
-            <div className="relative p-5 sm:p-7 bg-gradient-to-br from-zinc-950 via-zinc-900 to-emerald-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5 overflow-hidden">
-              <div
-                aria-hidden="true"
-                className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-amber-400/15 blur-3xl pointer-events-none"
-              />
-              <div className="flex items-center gap-4 relative z-10">
-                <OzaraCoin size={76} animated />
-                <div className="space-y-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90 block">
-                    Balance
+            <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <OzaraCoin size={46} />
+                <div>
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+                    Available Balance
                   </span>
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-mono tabular-nums text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-mono tabular-nums text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
                       {wallet.coinsBalance.toLocaleString()}
                     </span>
-                    <span className="text-sm font-bold text-amber-400">
+                    <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
                       OZC
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0 relative z-10">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleShareInvite}
-                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap cursor-pointer shadow-sm"
+                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                 >
-                  <Share2 className="w-4 h-4" />
+                  <Share2 className="w-3.5 h-3.5" />
                   <span>Share (+25)</span>
                 </button>
                 <a
                   href="#gift-coins-section"
-                  className="bg-amber-400 hover:bg-amber-300 text-zinc-950 px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap shadow-sm"
+                  className="bg-amber-400 hover:bg-amber-300 text-zinc-950 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-3.5 h-3.5" />
                   <span>Gift Coins</span>
                 </a>
               </div>
             </div>
 
             {/* 4-Column Metric Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
-              <div className="p-4 sm:p-5">
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
+            <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800 bg-zinc-50/60 dark:bg-zinc-950/40">
+              <div className="p-3 sm:p-4">
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                   Earned
                 </span>
-                <span className="font-mono tabular-nums text-xl font-extrabold text-[#00B53F] mt-1 block">
+                <span className="font-mono tabular-nums text-base sm:text-lg font-bold text-[#00B53F] mt-0.5 block">
                   +{wallet.totalEarned.toLocaleString()}
                 </span>
               </div>
@@ -438,13 +438,24 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left: Earn Coins */}
             <section className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
-              <div>
-                <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  Earn Coins
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Invite +25 · Product or Shop +10
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+                    Earn Coins
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Invite +25 · Follow +15 · Share +10
+                  </p>
+                </div>
+                {onOpenFollowModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenFollowModal}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F6FFF] hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition"
+                  >
+                    {followedPlatformsCount >= 3 ? 'Socials Followed' : 'Follow & Earn +45'}
+                  </button>
+                )}
               </div>
 
               {/* Invite Link Bar */}
@@ -809,7 +820,9 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
                         <div className="min-w-0">
                           <p className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white truncate">
                             {isEarned
-                              ? `Shared ${tx.targetTitle}`
+                              ? tx.targetType === 'social'
+                                ? tx.targetTitle
+                                : `Shared ${tx.targetTitle}`
                               : isReceived
                               ? `Gift from ${tx.senderName}`
                               : `Gifted to ${tx.recipientName}`}
@@ -817,7 +830,9 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
                           <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                             <span>
                               {isEarned
-                                ? 'Share Reward'
+                                ? tx.targetType === 'social'
+                                  ? 'Social Follow Reward'
+                                  : 'Share Reward'
                                 : isReceived
                                 ? `For ${tx.targetTitle}`
                                 : `For ${tx.targetTitle}`}

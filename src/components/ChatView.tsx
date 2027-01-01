@@ -1,5 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones, Search, MessageCircle, ShoppingBag } from 'lucide-react';
+import {
+  Send,
+  Phone,
+  MessageSquare,
+  ArrowLeft,
+  Video,
+  Lock,
+  Headphones,
+  Search,
+  MessageCircle,
+  ShoppingBag,
+  Bot,
+} from 'lucide-react';
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
@@ -22,6 +34,7 @@ interface ChatViewProps {
   allListings: Listing[];
   userUid: string | null;
   userEmail?: string | null;
+  userCity?: string;
   initialSupportMode?: boolean;
   onStartCall: (listing: Listing) => void;
   onOpenAuth: () => void;
@@ -67,6 +80,13 @@ const QUICK_SELLER_CHIPS = [
   'Still in great condition.',
 ];
 
+const QUICK_SUPPORT_CHIPS = [
+  'How do I sell an item?',
+  'How do I earn Ozara Coins?',
+  'How do I book an Ozara Ride?',
+  'Safety tips for buyers',
+];
+
 const formatUgx = (amount: number): string => {
   if (!amount || amount <= 0) return 'Contact for price';
   return `UGX ${Math.round(amount).toLocaleString()}`;
@@ -77,6 +97,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   allListings,
   userUid,
   userEmail,
+  userCity,
   initialSupportMode = false,
   onStartCall,
   onOpenAuth,
@@ -88,24 +109,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [createdChatIds, setCreatedChatIds] = useState<Set<string>>(() => new Set());
   const [threadMessages, setThreadMessages] = useState<FirestoreMsg[]>([]);
+  const [guestSupportMessages, setGuestSupportMessages] = useState<FirestoreMsg[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [isEmmaReplying, setIsEmmaReplying] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [searchChatQuery, setSearchChatQuery] = useState('');
   const [chatFilter, setChatFilter] = useState<'all' | 'buying' | 'selling'>('all');
   const [adminOnlineCount, setAdminOnlineCount] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Real-time check if any Admin is online (used only inside an explicit Support chat)
+  const supportThreadId = userUid
+    ? `chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_')
+    : 'chat_support_guest';
+
+  // Real-time check if any Admin is online (used inside Support chat)
   useEffect(() => {
     if (!initialSupportMode && !(selectedChatId && selectedChatId.startsWith('chat_support_'))) {
       return;
     }
-    const q = query(
-      collection(db, 'presence'),
-      where('isAdmin', '==', true),
-      limit(20)
-    );
+    const q = query(collection(db, 'presence'), where('isAdmin', '==', true), limit(20));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -124,7 +147,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const isAdminOnline = adminOnlineCount > 0;
   const currentUserName = userEmail ? userEmail.split('@')[0] : 'Customer';
 
-  // Keep buyer-seller inbox purely Jiji-style (support threads only shown if opened via Support)
+  // Keep buyer-seller inbox purely marketplace-focused (support threads shown in Support mode or via pinned EMMA AI card)
   const marketplaceThreads = useMemo(
     () => threads.filter((t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support'),
     [threads]
@@ -152,20 +175,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return list;
   }, [threads, marketplaceThreads, initialSupportMode, chatFilter, userUid, searchChatQuery]);
 
-  // Reset state immediately when account changes or signs out
+  // Reset state immediately when account or mode changes
   useEffect(() => {
     setThreads([]);
     setThreadMessages([]);
     setCreatedChatIds(new Set());
     setChatInput('');
     setChatError(null);
+    if (initialSupportMode) {
+      setSelectedChatId(userUid ? `chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_') : 'chat_support_guest');
+      return;
+    }
     if (!userUid) {
       setSelectedChatId(null);
       return;
     }
-    if (initialSupportMode) {
-      setSelectedChatId(`chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_'));
-    } else if (activeListing && activeListing.ownerId !== userUid) {
+    if (activeListing && activeListing.ownerId !== userUid) {
       const chatId = `chat_${activeListing.id}_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_');
       setSelectedChatId(chatId);
     } else {
@@ -225,9 +250,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   );
 
   // Attach messages listener ONLY once the parent /chats/{selectedChatId} doc exists
-  // (avoids permission-denied listener crash before the first message creates the thread)
   useEffect(() => {
-    if (!userUid || !selectedChatId || !threadDocReady) {
+    if (!userUid || !selectedChatId || !threadDocReady || selectedChatId === 'chat_support_guest') {
       setThreadMessages([]);
       return;
     }
@@ -269,49 +293,63 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return () => unsub();
   }, [selectedChatId, userUid, threadDocReady]);
 
+  const isSupportChat = Boolean(selectedChatId && selectedChatId.startsWith('chat_support_'));
+  const displayedMessages =
+    !userUid && isSupportChat ? guestSupportMessages : threadMessages;
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [threadMessages]);
+  }, [displayedMessages, isEmmaReplying]);
 
-  if (!userUid) {
+  // Require login ONLY for buyer-seller marketplace messages; EMMA AI Support works for everyone!
+  if (!userUid && !initialSupportMode && !isSupportChat) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-10 animate-fade-in">
-        <div className="mb-4">
+      <div className="max-w-lg mx-auto px-4 py-10 animate-fade-in space-y-4">
+        <div>
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition"
+            className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-[#00B53F] transition cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Marketplace</span>
           </button>
         </div>
 
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center mx-auto mb-4">
-            <Lock className="w-7 h-7" />
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 text-center shadow-2xs space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
           </div>
-          <h1 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-base font-bold text-zinc-950 dark:text-white">
             Sign In for Messages
           </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
-            Chat directly with buyers and sellers.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Chat directly with buyers and sellers, or ask EMMA AI Support right now.
           </p>
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs"
-          >
-            Sign In / Create Account
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedChatId('chat_support_guest')}
+              className="bg-[#0F6FFF] hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>Chat with EMMA AI</span>
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  const isSupportChat = Boolean(selectedChatId && selectedChatId.startsWith('chat_support_'));
   const targetListing: Listing | null = isSupportChat
     ? null
     : (activeThread ? allListings.find((l) => l.id === activeThread.listingId) || null : null) ||
@@ -324,13 +362,122 @@ export const ChatView: React.FC<ChatViewProps> = ({
         (activeThread?.sellerOwnerId && activeThread.sellerOwnerId === userUid))
   );
 
+  const askEmmaAiSupport = async (
+    customerText: string,
+    priorMessages: FirestoreMsg[],
+    activeThreadPayload?: Omit<ChatThread, 'id'>
+  ) => {
+    if (!selectedChatId) return;
+    setIsEmmaReplying(true);
+    try {
+      const history = priorMessages.slice(-8).map((m) => ({
+        role: m.senderId === 'emma_ai' ? 'assistant' : 'user',
+        text: m.text,
+      }));
+
+      const response = await fetch('/api/support/emma', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: customerText,
+          history,
+          userName: currentUserName,
+          city: userCity || 'Uganda',
+        }),
+      });
+
+      const data = (await response.json().catch(() => ({}))) as {
+        reply?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !data.reply) {
+        setChatError(data.error || 'EMMA AI could not reply right now.');
+        return;
+      }
+
+      const replyText = data.reply.trim();
+      const replyTime = Date.now();
+
+      if (userUid && auth.currentUser && selectedChatId !== 'chat_support_guest') {
+        const replyRef = await addDoc(collection(db, 'chats', selectedChatId, 'messages'), {
+          senderId: 'emma_ai',
+          senderName: 'EMMA AI',
+          text: replyText.slice(0, 2000),
+          createdAt: replyTime,
+        });
+
+        if (activeThreadPayload) {
+          await setDoc(
+            doc(db, 'chats', selectedChatId),
+            {
+              ...activeThreadPayload,
+              lastMessage: replyText.slice(0, 500),
+              updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+            { merge: true }
+          );
+        }
+
+        setThreadMessages((prev) =>
+          prev.some((m) => m.id === replyRef.id)
+            ? prev
+            : [
+                ...prev,
+                {
+                  id: replyRef.id,
+                  senderId: 'emma_ai',
+                  senderName: 'EMMA AI',
+                  text: replyText,
+                  createdAt: replyTime,
+                },
+              ]
+        );
+      } else {
+        setGuestSupportMessages((prev) => [
+          ...prev,
+          {
+            id: `emma_${replyTime}`,
+            senderId: 'emma_ai',
+            senderName: 'EMMA AI',
+            text: replyText,
+            createdAt: replyTime,
+          },
+        ]);
+      }
+    } catch {
+      setChatError('Unable to reach EMMA AI Support right now. Please check your connection.');
+    } finally {
+      setIsEmmaReplying(false);
+    }
+  };
+
   const sendCustomerText = async (textToSend: string) => {
     const trimmed = textToSend.trim();
-    if (!trimmed || !selectedChatId || !auth.currentUser || isSending) return;
+    if (!trimmed || !selectedChatId || isSending) return;
+
+    // Guest EMMA AI Support flow (no login required)
+    if (!userUid || !auth.currentUser) {
+      if (!isSupportChat) return;
+      const msgTime = Date.now();
+      const guestMsg: FirestoreMsg = {
+        id: `guest_${msgTime}`,
+        senderId: 'guest_customer',
+        senderName: 'You',
+        text: trimmed.slice(0, 1000),
+        createdAt: msgTime,
+      };
+      const nextHistory = [...guestSupportMessages, guestMsg];
+      setGuestSupportMessages(nextHistory);
+      setChatInput('');
+      setChatError(null);
+      await askEmmaAiSupport(trimmed, guestSupportMessages);
+      return;
+    }
 
     const uid = auth.currentUser.uid;
     const chatTitle = isSupportChat
-      ? 'Ozara Express Customer Support'
+      ? 'EMMA AI · Ozara Support'
       : targetListing?.title || activeThread?.listingTitle || 'Product Inquiry';
     const chatPrice = isSupportChat
       ? 0
@@ -339,7 +486,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ? ''
       : targetListing?.imageUrl || activeThread?.listingImage || '';
     const sellerName = isSupportChat
-      ? 'Ozara Support'
+      ? 'EMMA AI'
       : targetListing?.seller.name || activeThread?.sellerName || 'Seller';
     const listingId = isSupportChat
       ? 'support'
@@ -393,20 +540,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
         createdAt: msgTime,
       });
 
-      // Immediately reflect the message & updated thread locally while live listener syncs
+      const newUserMsg: FirestoreMsg = {
+        id: msgRef.id,
+        senderId: uid,
+        senderName: currentUserName.slice(0, 100),
+        text: trimmed.slice(0, 1000),
+        createdAt: msgTime,
+      };
+
       setThreadMessages((prev) =>
-        prev.some((m) => m.id === msgRef.id)
-          ? prev
-          : [
-              ...prev,
-              {
-                id: msgRef.id,
-                senderId: uid,
-                senderName: currentUserName.slice(0, 100),
-                text: trimmed.slice(0, 1000),
-                createdAt: msgTime,
-              },
-            ]
+        prev.some((m) => m.id === msgRef.id) ? prev : [...prev, newUserMsg]
       );
       setThreads((prev) => {
         const updated: ChatThread = { id: selectedChatId, ...threadPayload };
@@ -417,9 +560,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
         return next;
       });
       setChatInput('');
+      setIsSending(false);
+
+      if (isSupportChat) {
+        await askEmmaAiSupport(trimmed, threadMessages, threadPayload);
+      }
     } catch {
       setChatError('Message could not be sent. Please check your connection and try again.');
-    } finally {
       setIsSending(false);
     }
   };
@@ -429,7 +576,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
     sendCustomerText(chatInput);
   };
 
-  const activeChips = isSellerInThread ? QUICK_SELLER_CHIPS : QUICK_BUYER_CHIPS;
+  const activeChips = isSupportChat
+    ? QUICK_SUPPORT_CHIPS
+    : isSellerInThread
+    ? QUICK_SELLER_CHIPS
+    : QUICK_BUYER_CHIPS;
+
+  const isInputDisabled = isSending || isEmmaReplying;
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 animate-fade-in">
@@ -446,10 +599,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
           <span className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" aria-hidden="true" />
           <h1 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-1.5 truncate">
-            {initialSupportMode ? (
+            {isSupportChat || initialSupportMode ? (
               <>
-                <Headphones className="w-4 h-4 text-[#00B53F] shrink-0" />
-                <span>Ozara Support</span>
+                <Bot className="w-4 h-4 text-[#0F6FFF] shrink-0" />
+                <span>EMMA AI Support</span>
               </>
             ) : (
               <>
@@ -460,7 +613,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </h1>
         </div>
 
-        {!initialSupportMode && (
+        {!isSupportChat && !initialSupportMode && (
           <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
             Buyer &amp; Seller Chats
           </span>
@@ -470,63 +623,91 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Main Container */}
       <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800 flex flex-col h-[calc(100dvh-210px)] min-h-[460px] max-h-[680px]">
         <div className="flex-1 flex overflow-hidden">
-          {/* Left Inbox List (Jiji-style Buyer / Seller threads) */}
+          {/* Left Inbox List */}
           <div
             className={`w-full md:w-80 border-r border-zinc-200 dark:border-zinc-800 flex-col overflow-hidden bg-zinc-50/50 dark:bg-zinc-950/30 ${
               selectedChatId ? 'hidden md:flex' : 'flex'
             }`}
           >
-            {/* Search & Real Working Buyer/Seller Filters */}
+            {/* Search & Filters */}
             <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2.5">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchChatQuery}
-                  onChange={(e) => setSearchChatQuery(e.target.value)}
-                  placeholder="Search sellers, buyers, or items..."
-                  className="w-full pl-8 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-full text-xs text-zinc-950 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#00B53F]"
-                />
-                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
-              </div>
-
-              {!initialSupportMode && (
-                <div className="flex items-center gap-1.5">
-                  {(['all', 'buying', 'selling'] as const).map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setChatFilter(chip)}
-                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer capitalize ${
-                        chatFilter === chip
-                          ? 'bg-[#00B53F] text-white shadow-2xs'
-                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-                      }`}
-                    >
-                      {chip === 'all' ? 'All' : chip === 'buying' ? 'Buying' : 'Selling'}
-                    </button>
-                  ))}
+              {/* Pinned EMMA AI Support Shortcut */}
+              <button
+                type="button"
+                onClick={() => {
+                  setChatError(null);
+                  setSelectedChatId(supportThreadId);
+                }}
+                className={`w-full p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer ${
+                  isSupportChat
+                    ? 'bg-blue-50/80 dark:bg-blue-950/40 border-[#0F6FFF]'
+                    : 'bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 hover:border-[#0F6FFF]'
+                }`}
+              >
+                <span className="w-9 h-9 rounded-xl bg-[#0F6FFF] text-white flex items-center justify-center shrink-0">
+                  <Bot className="w-4 h-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                    EMMA AI Support
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    Ask EMMA AI anytime
+                  </div>
                 </div>
+              </button>
+
+              {userUid && !initialSupportMode && (
+                <>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={searchChatQuery}
+                      onChange={(e) => setSearchChatQuery(e.target.value)}
+                      placeholder="Search sellers, buyers, or items..."
+                      className="w-full pl-8 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-full text-xs text-zinc-950 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#00B53F]"
+                    />
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {(['all', 'buying', 'selling'] as const).map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setChatFilter(chip)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer capitalize ${
+                          chatFilter === chip
+                            ? 'bg-[#00B53F] text-white shadow-2xs'
+                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        }`}
+                      >
+                        {chip === 'all' ? 'All' : chip === 'buying' ? 'Buying' : 'Selling'}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
               {filteredThreads.length === 0 ? (
-                <div className="text-center py-12 px-4 space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-500">
-                    <MessageCircle className="w-7 h-7 stroke-[1.75]" />
+                <div className="text-center py-10 px-4 space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-500">
+                    <MessageCircle className="w-6 h-6 stroke-[1.75]" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">
+                    <h4 className="text-xs font-bold text-zinc-900 dark:text-white mb-1">
                       {chatFilter === 'selling'
                         ? 'No buyer inquiries yet'
                         : chatFilter === 'buying'
                         ? 'No seller chats yet'
-                        : 'No messages yet'}
+                        : 'No seller messages yet'}
                     </h4>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 max-w-[210px] mx-auto">
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mb-3 max-w-[210px] mx-auto">
                       {searchChatQuery.trim()
                         ? 'No matching chats.'
-                        : 'Tap Message Seller on any item.'}
+                        : 'Tap EMMA AI above for help or message any seller.'}
                     </p>
                   </div>
                   <button
@@ -542,7 +723,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 filteredThreads.map((t) => {
                   const amSeller = Boolean(userUid && t.sellerOwnerId === userUid);
                   const otherName = t.id.startsWith('chat_support_')
-                    ? 'Ozara Support'
+                    ? 'EMMA AI Support'
                     : amSeller
                     ? t.buyerName
                     : t.sellerName;
@@ -610,12 +791,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             {selectedChatId ? (
               <>
                 {/* Subheader */}
-                <div className="px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="px-4 py-3 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setSelectedChatId(null)}
-                      className="md:hidden p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300"
+                      className="md:hidden p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
                       title="Back to Inbox"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -627,47 +808,39 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         className="w-10 h-10 rounded-lg object-cover shrink-0"
                       />
                     ) : (
-                      <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center shrink-0">
-                        <Headphones className="w-5 h-5" />
+                      <div className="w-10 h-10 rounded-xl bg-[#0F6FFF] text-white flex items-center justify-center shrink-0">
+                        {isSupportChat ? (
+                          <Bot className="w-5 h-5" />
+                        ) : (
+                          <Headphones className="w-5 h-5" />
+                        )}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white truncate">
+                      <h4 className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white truncate">
                         {isSupportChat
-                          ? 'Ozara Express Customer Support'
+                          ? 'EMMA AI · Customer Support Agent'
                           : targetListing?.title || activeThread?.listingTitle || 'Customer Chat'}
                       </h4>
-                      <p className="text-[11px] text-[#00B53F] font-semibold truncate flex items-center gap-1.5">
+                      <p className="text-[11px] font-semibold truncate flex items-center gap-1.5">
                         {isSupportChat ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                isAdminOnline ? 'bg-[#00B53F] animate-pulse' : 'bg-zinc-400'
-                              }`}
-                            />
-                            <span
-                              className={
-                                isAdminOnline
-                                  ? 'text-[#00B53F]'
-                                  : 'text-zinc-500 dark:text-zinc-400 font-normal'
-                              }
-                            >
-                              {isAdminOnline
-                                ? 'Admin Online · Live replies'
-                                : 'Admin Away · Leave a message'}
-                            </span>
+                          <span className="text-[#0F6FFF] dark:text-blue-400">
+                            Powered by Google Gemini
+                            {isAdminOnline ? ' · Human Admin Online' : ''}
                           </span>
                         ) : isSellerInThread ? (
-                          <span>Buyer: {activeThread?.buyerName || 'Customer'}</span>
+                          <span className="text-[#00B53F]">
+                            Buyer: {activeThread?.buyerName || 'Customer'}
+                          </span>
                         ) : (
                           <>
-                            <span>
+                            <span className="text-[#00B53F]">
                               {targetListing?.seller.name || activeThread?.sellerName || 'Verified Seller'}
                             </span>
                             {targetListing && (
                               <>
-                                <span aria-hidden="true" className="text-gray-400">·</span>
-                                <span className="text-gray-500 dark:text-gray-400 font-normal">
+                                <span aria-hidden="true" className="text-zinc-400">·</span>
+                                <span className="text-zinc-500 dark:text-zinc-400 font-normal">
                                   {formatLastSeen(targetListing.sellerLastSeen, targetListing.seller.isVerified).label}
                                   {' · '}
                                   {formatProductSpent(targetListing.productAge, targetListing.condition)}
@@ -686,7 +859,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     {isSupportChat ? (
                       <a
                         href="tel:+256747943247"
-                        className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 transition"
+                        className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
                         title="Call Ozara Support"
                       >
                         <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
@@ -699,7 +872,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onStartCall(targetListing)}
-                            className="bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+                            className="bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                             title="Start Voice or Video Call"
                           >
                             <Video className="w-3.5 h-3.5" />
@@ -707,7 +880,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           </button>
                           <a
                             href={`tel:${targetListing.seller.phone.replace(/\s+/g, '')}`}
-                            className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-gray-700 transition"
+                            className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
                             title={`Call ${targetListing.seller.phone}`}
                           >
                             <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
@@ -719,7 +892,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
                 </div>
 
-                {/* Jiji-style Pinned Item Summary Strip (buyer-seller chats only) */}
+                {/* Pinned Item Summary Strip (buyer-seller chats only) */}
                 {!isSupportChat && (targetListing || activeThread) && (
                   <div className="px-4 py-2 bg-zinc-50 dark:bg-zinc-950/70 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -754,17 +927,30 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 {/* Messages */}
                 <div
                   ref={scrollRef}
-                  className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50/50 dark:bg-gray-950/50"
+                  className="flex-1 overflow-y-auto p-4 space-y-3 bg-zinc-50/50 dark:bg-zinc-950/50"
                 >
-                  {threadMessages.length === 0 ? (
+                  {isSupportChat && displayedMessages.length === 0 && (
+                    <div className="flex flex-col items-start">
+                      <span className="text-[10px] text-[#0F6FFF] dark:text-blue-400 font-semibold mb-0.5 px-1">
+                        EMMA AI
+                      </span>
+                      <div className="max-w-[85%] rounded-2xl rounded-bl-xs px-4 py-2.5 text-xs bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-blue-200/80 dark:border-blue-900/60 shadow-2xs leading-relaxed">
+                        Hi {currentUserName}! I am <strong>EMMA AI</strong>, your Ozara Express support agent. Ask me anything about buying, selling, verified shops, Ozara Ride delivery, or earning Ozara Coins.
+                      </div>
+                    </div>
+                  )}
+
+                  {!isSupportChat && displayedMessages.length === 0 ? (
                     <div className="text-center py-10 px-4">
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         Start the conversation below. Messages sync directly with this thread.
                       </p>
                     </div>
                   ) : (
-                    threadMessages.map((m) => {
-                      const isMe = m.senderId === userUid;
+                    displayedMessages.map((m) => {
+                      const isMe =
+                        m.senderId === userUid || m.senderId === 'guest_customer';
+                      const isEmma = m.senderId === 'emma_ai';
                       const timeLabel = m.createdAt
                         ? new Date(m.createdAt).toLocaleTimeString([], {
                             hour: '2-digit',
@@ -776,15 +962,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           key={m.id}
                           className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                         >
-                          <span className="text-[10px] text-gray-400 mb-0.5 px-1">
+                          <span
+                            className={`text-[10px] mb-0.5 px-1 ${
+                              isEmma
+                                ? 'text-[#0F6FFF] dark:text-blue-400 font-semibold'
+                                : 'text-zinc-400'
+                            }`}
+                          >
                             {isMe ? 'You' : m.senderName}
-                            {timeLabel ? ` • ${timeLabel}` : ''}
+                            {timeLabel ? ` · ${timeLabel}` : ''}
                           </span>
                           <div
-                            className={`max-w-[85%] rounded-2xl px-4 py-2 text-xs shadow-2xs leading-relaxed ${
+                            className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-xs shadow-2xs leading-relaxed whitespace-pre-wrap ${
                               isMe
                                 ? 'bg-[#00B53F] text-white rounded-br-xs'
-                                : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-bl-xs'
+                                : isEmma
+                                ? 'bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-blue-200/80 dark:border-blue-900/60 rounded-bl-xs'
+                                : 'bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 rounded-bl-xs'
                             }`}
                           >
                             {m.text}
@@ -793,17 +987,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       );
                     })
                   )}
+
+                  {isEmmaReplying && (
+                    <div className="flex flex-col items-start">
+                      <span className="text-[10px] text-[#0F6FFF] dark:text-blue-400 font-semibold mb-0.5 px-1">
+                        EMMA AI
+                      </span>
+                      <div className="w-44 h-9 rounded-2xl rounded-bl-xs ozara-shimmer border border-blue-100 dark:border-blue-900/40" />
+                    </div>
+                  )}
                 </div>
 
                 {/* Context-aware Quick Chips */}
-                <div className="px-3 py-2 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex items-center gap-1.5 overflow-x-auto">
+                <div className="px-3 py-2 bg-white dark:bg-zinc-900 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
                   {activeChips.map((chip) => (
                     <button
                       key={chip}
                       type="button"
-                      disabled={isSending}
+                      disabled={isInputDisabled}
                       onClick={() => sendCustomerText(chip)}
-                      className="text-[11px] bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 hover:text-[#00B53F] text-gray-700 dark:text-gray-200 px-2.5 py-1 rounded-full whitespace-nowrap transition border border-gray-200 dark:border-gray-700 disabled:opacity-50"
+                      className="text-[11px] bg-zinc-100 dark:bg-zinc-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-[#0F6FFF] text-zinc-700 dark:text-zinc-200 px-2.5 py-1 rounded-full whitespace-nowrap transition border border-zinc-200 dark:border-zinc-700 disabled:opacity-50 cursor-pointer"
                     >
                       {chip}
                     </button>
@@ -813,20 +1016,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 {/* Input */}
                 <form
                   onSubmit={handleSendCustomerMessage}
-                  className="p-3 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 flex items-center gap-2"
+                  className="p-3 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2"
                 >
                   <input
                     type="text"
-                    placeholder="Write a message..."
+                    placeholder={isSupportChat ? 'Ask EMMA AI anything...' : 'Write a message...'}
                     value={chatInput}
-                    disabled={isSending}
+                    disabled={isInputDisabled}
                     onChange={(e) => setChatInput(e.target.value)}
-                    className="flex-1 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl px-3.5 py-2.5 text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#00B53F] disabled:opacity-60"
+                    className="flex-1 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#0F6FFF] disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    disabled={!chatInput.trim() || isSending}
-                    className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-50 text-white p-2.5 rounded-xl transition shadow-2xs"
+                    disabled={!chatInput.trim() || isInputDisabled}
+                    className={`disabled:opacity-50 text-white p-2.5 rounded-xl transition shadow-2xs cursor-pointer ${
+                      isSupportChat
+                        ? 'bg-[#0F6FFF] hover:bg-blue-700'
+                        : 'bg-[#00B53F] hover:bg-[#009b35]'
+                    }`}
                     aria-label="Send message"
                   >
                     <Send className="w-4 h-4" />
@@ -840,16 +1047,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   Select a conversation
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs mb-4">
-                  Pick a chat on the left.
+                  Pick a chat on the left, or open EMMA AI Support for instant help.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => (onBrowseMarketplace ? onBrowseMarketplace() : onBack())}
-                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>Browse Marketplace</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChatId(supportThreadId)}
+                    className="bg-[#0F6FFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Bot className="w-3.5 h-3.5" />
+                    <span>Ask EMMA AI</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (onBrowseMarketplace ? onBrowseMarketplace() : onBack())}
+                    className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Browse Marketplace</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

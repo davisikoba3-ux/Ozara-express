@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { CATEGORY_LIST, CategoryMeta } from '../data/categories';
 import { CategoryGlyph } from '../utils/categoryIcons';
 import { getCategoryPicture } from '../utils/categoryImages';
@@ -199,9 +199,8 @@ export const CategorySlider: React.FC<CategorySliderProps> = ({
     >
       {isCompact && (
         <div className="flex items-center justify-between px-1">
-          <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white inline-flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-[#00B53F] ozara-cat-spark" />
-            <span>Categories</span>
+          <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white tracking-tight">
+            Categories
           </h2>
           {onSeeAll && (
             <button

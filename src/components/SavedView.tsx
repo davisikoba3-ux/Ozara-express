@@ -54,20 +54,20 @@ export const SavedView: React.FC<SavedViewProps> = ({
       </div>
 
       {savedListings.length === 0 ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-10 text-center my-4 shadow-xs max-w-md mx-auto space-y-3">
-          <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] rounded-2xl flex items-center justify-center mx-auto">
-            <Bookmark className="w-7 h-7" />
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 text-center my-4 shadow-xs max-w-sm mx-auto space-y-3">
+          <div className="w-11 h-11 bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] rounded-xl flex items-center justify-center mx-auto">
+            <Bookmark className="w-5 h-5" />
           </div>
-          <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
+          <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white">
             No saved ads yet
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            Tap the bookmark icon on any listing to save it here for quick access.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Tap the bookmark icon on any item to save it here.
           </p>
           <button
             type="button"
             onClick={onExplore}
-            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
           >
             Explore Marketplace
           </button>

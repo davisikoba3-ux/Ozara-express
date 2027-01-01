@@ -9,7 +9,6 @@ import {
   MapPin,
   BadgeCheck,
   ArrowLeft,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Listing, ShopProfile } from '../types';
@@ -106,41 +105,25 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
         )}
       </div>
 
-      {/* Vibrant Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0F6FFF] via-[#2563EB] to-[#00B53F] text-white p-5 sm:p-7 shadow-md">
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5 max-w-xl">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/90">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Ozara Shops</span>
-            </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-              Discover trusted local stores &amp; brands
-            </h1>
-            <p className="text-xs sm:text-sm text-white/90">
-              Follow your favorite sellers, leave reviews, and launch your own branded shop in seconds.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onCreateOrEditShop}
-            className="self-start sm:self-center shrink-0 inline-flex items-center gap-2 bg-white text-[#0F6FFF] hover:bg-blue-50 px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold shadow-sm transition active:scale-[0.98] cursor-pointer"
-          >
-            <Store className="w-4 h-4" />
-            <span>{myShop ? 'Manage My Shop' : 'Open Free Shop'}</span>
-          </button>
+      {/* Clean Compact Header */}
+      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="space-y-0.5 min-w-0">
+          <h1 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white tracking-tight">
+            Trusted Shops
+          </h1>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Browse local stores or open your own shop in seconds.
+          </p>
         </div>
 
-        {/* Decorative subtle color orbs */}
-        <div
-          aria-hidden="true"
-          className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/15 blur-2xl pointer-events-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute -left-10 -bottom-14 w-44 h-44 rounded-full bg-amber-300/25 blur-2xl pointer-events-none"
-        />
+        <button
+          type="button"
+          onClick={onCreateOrEditShop}
+          className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 bg-[#0F6FFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition active:scale-[0.98] cursor-pointer"
+        >
+          <Store className="w-4 h-4" />
+          <span>{myShop ? 'Manage My Shop' : 'Open Free Shop'}</span>
+        </button>
       </section>
 
       {/* Search + Sort Toolbar */}

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   TrendingUp,
   Package,
-  Lock,
   X,
   Search,
   Copy,
@@ -464,91 +463,76 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
 
       {/* State 1: Signed Out */}
       {!userUid ? (
-        <div className="space-y-6">
-          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-10 text-center space-y-5">
-            <div className="relative w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center mx-auto overflow-hidden">
-              <Lock className="w-7 h-7 ozara-icon-pop" />
-            </div>
-            <div className="space-y-1.5 max-w-lg mx-auto">
-              <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4 max-w-2xl mx-auto">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
                 Resell &amp; Earn Daily
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Pick a product, set your price, share the link.
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Pick a product, set your price, and share your link.
               </p>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto pt-2 text-left">
-              {[
-                {
-                  icon: <ShieldCheck className="w-4 h-4 text-[#00B53F] ozara-icon-breathe" />,
-                  step: '01',
-                  title: 'Instant Start',
-                  desc: 'Activate in one tap.',
-                },
-                {
-                  icon: <SlidersHorizontal className="w-4 h-4 text-amber-500 ozara-icon-tilt" />,
-                  step: '02',
-                  title: 'Set Price',
-                  desc: 'Add your profit margin.',
-                },
-                {
-                  icon: <MousePointerClick className="w-4 h-4 text-sky-500 ozara-icon-compass" />,
-                  step: '03',
-                  title: 'Track Sales',
-                  desc: 'Live clicks and orders.',
-                },
-              ].map((col) => (
-                <div
-                  key={col.step}
-                  className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
-                      {col.icon}
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-zinc-400">
-                      {col.step}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">{col.title}</h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">{col.desc}</p>
-                </div>
-              ))}
-            </div>
-
             <button
               type="button"
               onClick={onOpenAuth}
-              className="bg-[#00B53F] hover:bg-[#009b35] text-white px-6 py-3 rounded-xl text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer"
+              className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
             >
-              Sign In / Create Account
+              Sign In
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
+            {[
+              {
+                icon: <ShieldCheck className="w-4 h-4 text-[#00B53F]" />,
+                title: '1. Activate',
+                desc: 'Start in one tap.',
+              },
+              {
+                icon: <SlidersHorizontal className="w-4 h-4 text-amber-500" />,
+                title: '2. Set Price',
+                desc: 'Add your profit.',
+              },
+              {
+                icon: <MousePointerClick className="w-4 h-4 text-sky-500" />,
+                title: '3. Track Sales',
+                desc: 'Live clicks & orders.',
+              },
+            ].map((col) => (
+              <div
+                key={col.title}
+                className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 flex items-start gap-2.5"
+              >
+                <span className="mt-0.5 shrink-0">{col.icon}</span>
+                <div>
+                  <h3 className="text-xs font-bold text-zinc-950 dark:text-white">{col.title}</h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{col.desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ) : appLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-24 rounded-2xl ozara-shimmer" />
+            <div key={i} className="h-20 rounded-2xl ozara-shimmer" />
           ))}
         </div>
       ) : status !== 'approved' ? (
         /* Instant 1-Click Activation — Zero ID Verification */
-        <div className="max-w-xl mx-auto bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] flex items-center justify-center mx-auto">
-            <Sparkles className="w-7 h-7" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white">
-              Start in One Tap
+        <div className="max-w-lg mx-auto bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 text-center space-y-4">
+          <div className="space-y-1">
+            <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+              Start Reselling in One Tap
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               No waiting. Pick products and share links right away.
             </p>
           </div>
 
           {submitError && (
-            <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 text-left">
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 text-left">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{submitError}</span>
             </div>
@@ -558,14 +542,14 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             type="button"
             disabled={isSubmitting}
             onClick={handleActivateInstant}
-            className="w-full sm:w-auto px-8 bg-[#00B53F] hover:bg-[#009b35] text-white py-3 rounded-xl font-bold text-sm transition disabled:opacity-50 cursor-pointer"
+            className="w-full sm:w-auto px-6 bg-[#00B53F] hover:bg-[#009b35] text-white py-2.5 rounded-xl font-bold text-xs sm:text-sm transition disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? 'Activating...' : 'Activate Reseller Account — Free'}
           </button>
         </div>
       ) : (
         /* Approved Real-Logic Dropshipping Studio */
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Active Agent Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
             <div className="inline-flex items-center gap-2">
@@ -579,61 +563,54 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             </span>
           </div>
 
-          {/* Single-Elevation KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Compact Metric Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             {[
               {
                 label: 'Active Campaigns',
                 value: String(stats.activeCount),
-                sub: `${campaigns.length} total saved`,
-                icon: <Package className="w-4 h-4 text-[#00B53F] ozara-icon-breathe" />,
-                bg: 'bg-emerald-50 dark:bg-emerald-950/50',
+                sub: `${campaigns.length} saved`,
+                icon: <Package className="w-4 h-4 text-[#00B53F]" />,
               },
               {
-                label: 'Real Link Clicks',
+                label: 'Link Clicks',
                 value: stats.totalClicks.toLocaleString(),
-                sub: 'Unique buyer visits',
-                icon: <MousePointerClick className="w-4 h-4 text-sky-600 dark:text-sky-400 ozara-icon-compass" />,
-                bg: 'bg-sky-50 dark:bg-sky-950/50',
+                sub: 'Buyer visits',
+                icon: <MousePointerClick className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
               },
               {
-                label: 'Attributed Orders',
+                label: 'Orders',
                 value: stats.totalOrders.toLocaleString(),
-                sub: `${orders.length} delivery logs`,
-                icon: <ShoppingBag className="w-4 h-4 text-violet-600 dark:text-violet-400 ozara-icon-pop" />,
-                bg: 'bg-violet-50 dark:bg-violet-950/50',
+                sub: `${orders.length} logs`,
+                icon: <ShoppingBag className="w-4 h-4 text-violet-600 dark:text-violet-400" />,
               },
               {
                 label: 'Profit Earned',
                 value: formatUGX(stats.totalEarned),
-                sub: 'From tracked orders',
-                icon: <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400 ozara-icon-coin" />,
-                bg: 'bg-amber-50 dark:bg-amber-950/50',
+                sub: 'Tracked orders',
+                icon: <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
                 accent: true,
               },
             ].map((kpi) => (
               <div
                 key={kpi.label}
-                className="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 flex flex-col justify-between gap-3 hover:border-zinc-300 dark:hover:border-zinc-700 transition"
+                className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 flex flex-col justify-between gap-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                     {kpi.label}
                   </span>
-                  <span className={`relative w-8 h-8 rounded-xl ${kpi.bg} flex items-center justify-center overflow-hidden shrink-0`}>
-                    <span className="ozara-tile-sheen" aria-hidden="true" />
-                    {kpi.icon}
-                  </span>
+                  <span className="shrink-0">{kpi.icon}</span>
                 </div>
                 <div>
                   <div
-                    className={`font-mono tabular-nums text-lg sm:text-xl font-bold leading-tight ${
+                    className={`font-mono tabular-nums text-base sm:text-lg font-bold leading-tight ${
                       kpi.accent ? 'text-[#00B53F]' : 'text-zinc-950 dark:text-white'
                     }`}
                   >
                     {kpi.value}
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                     {kpi.sub}
                   </div>
                 </div>

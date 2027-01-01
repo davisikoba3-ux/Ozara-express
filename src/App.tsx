@@ -33,7 +33,6 @@ import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { CategorySlider } from './components/CategorySlider';
 import { CategoryGlyph } from './utils/categoryIcons';
-import { QuickLinksBar } from './components/QuickLinksBar';
 import { TermsView } from './components/TermsView';
 import { CoinsDashboardView } from './components/CoinsDashboardView';
 import { DropshippingView } from './components/DropshippingView';
@@ -53,7 +52,12 @@ import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { ShelfSproutView } from './components/ShelfSproutView';
 import { CountryCurrencyBar } from './components/CountryCurrencyBar';
 import { MenuDrawer } from './components/MenuDrawer';
-import { FeaturedHubGrid } from './components/FeaturedHubGrid';
+import {
+  SocialFollowModal,
+  SocialPlatformId,
+  SocialPlatformOption,
+  OZARA_SOCIAL_PLATFORMS,
+} from './components/SocialFollowModal';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 import { useUserPresence } from './hooks/useUserPresence';
 
@@ -133,6 +137,10 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
   const [chatCount, setChatCount] = useState<number>(0);
+  const [headerNotifications, setHeaderNotifications] = useState<AppNotification[]>([]);
+  const [callAlerts, setCallAlerts] = useState<
+    Array<{ id: string; listingId: string; listingTitle?: string; callerName: string; status: string; createdAt?: number }>
+  >([]);
   const [popups, setPopups] = useState<NotificationPopupItem[]>([]);
   const seenNotifIdsRef = React.useRef<Set<string> | null>(null);
   const [confirmState, setConfirmState] = useState<{
@@ -162,6 +170,19 @@ export default function App() {
   const [coinTransactions, setCoinTransactions] = useState<CoinTransaction[]>([]);
   const [isLoadingCoins, setIsLoadingCoins] = useState<boolean>(false);
   const claimingGiftsRef = React.useRef<boolean>(false);
+  const [showFollowPrompt, setShowFollowPrompt] = useState<boolean>(false);
+  const [followedPlatforms, setFollowedPlatforms] = useState<SocialPlatformId[]>(() => {
+    try {
+      const raw = localStorage.getItem('ozara_social_followed_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as SocialPlatformId[];
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
 
   // Automatic location & country discovery state
   const [detectedCountry, setDetectedCountry] = useState<string>(INITIAL_TZ_LOC.country);
@@ -635,21 +656,26 @@ export default function App() {
     new URLSearchParams(window.location.search).get('call')
   );
 
-  // Live incoming notifications listener -> pops up a sleek banner when a new alert arrives
+  // Live incoming notifications + calls listeners -> feed Red Bell, BottomNav Menu dot & popups
   useEffect(() => {
     if (!userUid) {
       seenNotifIdsRef.current = null;
+      setHeaderNotifications([]);
+      setCallAlerts([]);
       return;
     }
     const q = query(
       collection(db, 'notifications'),
       where('userId', 'in', [userUid, 'all']),
-      limit(15)
+      limit(20)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }));
+        const docs = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<AppNotification, 'id'>) }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setHeaderNotifications(docs);
         if (seenNotifIdsRef.current === null) {
           seenNotifIdsRef.current = new Set(docs.map((d) => d.id));
           return;
@@ -672,7 +698,35 @@ export default function App() {
       },
       () => {}
     );
-    return () => unsub();
+
+    const callsQuery = query(
+      collection(db, 'calls'),
+      where('status', '==', 'ringing'),
+      limit(10)
+    );
+    const unsubCalls = onSnapshot(
+      callsQuery,
+      (snap) => {
+        const list = snap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            listingId: typeof data.listingId === 'string' ? data.listingId : '',
+            listingTitle: typeof data.listingTitle === 'string' ? data.listingTitle : undefined,
+            callerName: typeof data.callerName === 'string' ? data.callerName : 'Buyer',
+            status: typeof data.status === 'string' ? data.status : 'ringing',
+            createdAt: typeof data.createdAt === 'number' ? data.createdAt : undefined,
+          };
+        });
+        setCallAlerts(list);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsub();
+      unsubCalls();
+    };
   }, [userUid, showToast]);
 
   // Confirm-to-exit guard when pressing back button from the Home screen
@@ -1801,6 +1855,188 @@ export default function App() {
     }
   };
 
+  const creditSocialFollowReward = React.useCallback(
+    async (
+      uid: string,
+      platform: SocialPlatformOption,
+      silentIfAlreadyClaimed = false
+    ): Promise<boolean> => {
+      const claimKey = `ozara_social_claimed_${uid}`;
+      let claimedIds: string[] = [];
+      try {
+        const raw = localStorage.getItem(claimKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) claimedIds = parsed;
+        }
+      } catch {
+        claimedIds = [];
+      }
+
+      if (claimedIds.includes(platform.id)) {
+        if (!silentIfAlreadyClaimed) {
+          showToast(`You already earned +${platform.rewardCoins} Coins for ${platform.name}!`);
+        }
+        return false;
+      }
+
+      try {
+        const walletRef = doc(db, 'wallets', uid);
+        const walletSnap = await getDoc(walletRef);
+        const w = walletSnap.exists() ? walletSnap.data() : {};
+        const currentEarned = Math.max(0, Math.round(Number(w.totalEarned) || 0));
+        const currentReceived = Math.max(0, Math.round(Number(w.totalReceived) || 0));
+        const currentGifted = Math.max(0, Math.round(Number(w.totalGifted) || 0));
+        const currentShares = Math.max(0, Math.round(Number(w.sharesCount) || 0));
+
+        const nextEarned = currentEarned + platform.rewardCoins;
+        const nextBalance = Math.max(0, nextEarned + currentReceived - currentGifted);
+
+        const senderName = (
+          profilePrefs.displayName ||
+          (userEmail ? userEmail.split('@')[0] : '') ||
+          'Ozara Member'
+        ).slice(0, 100);
+        const txId = `social_${platform.id}_${uid.slice(0, 8)}_${Date.now()}`;
+
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'coinTransactions', txId), {
+          type: 'share_reward',
+          senderId: uid,
+          senderName,
+          recipientId: uid,
+          recipientName: senderName,
+          targetType: 'social',
+          targetId: `social_${platform.id}`,
+          targetTitle: `Followed Ozara on ${platform.name}`,
+          amount: platform.rewardCoins,
+          claimed: true,
+          createdAt: Date.now(),
+        });
+        batch.set(walletRef, {
+          userId: uid,
+          coinsBalance: nextBalance,
+          totalEarned: nextEarned,
+          totalReceived: currentReceived,
+          totalGifted: currentGifted,
+          sharesCount: currentShares,
+          updatedAt: Date.now(),
+        });
+        await batch.commit();
+
+        try {
+          localStorage.setItem(claimKey, JSON.stringify([...claimedIds, platform.id]));
+        } catch {
+          // non-blocking
+        }
+
+        showToast(`Thanks for following ${platform.name}! +${platform.rewardCoins} Ozara Coins added`);
+        return true;
+      } catch {
+        if (!silentIfAlreadyClaimed) {
+          showToast('Could not credit follow Coins right now. Please try again.');
+        }
+        return false;
+      }
+    },
+    [profilePrefs.displayName, userEmail, showToast]
+  );
+
+  // Auto-show Follow Platforms & Earn Coins prompt gently if not disabled with "Never ask again"
+  useEffect(() => {
+    if (activePage !== 'home') return;
+    if (followedPlatforms.length >= OZARA_SOCIAL_PLATFORMS.length) return;
+    try {
+      if (localStorage.getItem('ozara_follow_prompt_never_ask') === 'true') return;
+      if (sessionStorage.getItem('ozara_follow_prompt_seen_session') === 'true') return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowFollowPrompt(true);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [activePage, followedPlatforms.length]);
+
+  // Auto-credit any pending social follow Coins once a guest signs in
+  useEffect(() => {
+    if (!userUid || !auth.currentUser) return;
+    let pending: SocialPlatformId[] = [];
+    try {
+      const raw = localStorage.getItem('ozara_pending_social_claims');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) pending = parsed;
+      }
+    } catch {
+      pending = [];
+    }
+    if (pending.length === 0) return;
+
+    (async () => {
+      for (const pid of pending) {
+        const plat = OZARA_SOCIAL_PLATFORMS.find((p) => p.id === pid);
+        if (plat) {
+          await creditSocialFollowReward(userUid, plat, true);
+        }
+      }
+      try {
+        localStorage.removeItem('ozara_pending_social_claims');
+      } catch {
+        // ignore
+      }
+    })();
+  }, [userUid, creditSocialFollowReward]);
+
+  const handleFollowSocialPlatform = (platform: SocialPlatformOption) => {
+    setFollowedPlatforms((prev) => {
+      const next = prev.includes(platform.id) ? prev : [...prev, platform.id];
+      try {
+        localStorage.setItem('ozara_social_followed_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+
+    if (userUid && auth.currentUser) {
+      void creditSocialFollowReward(userUid, platform);
+    } else {
+      try {
+        const raw = localStorage.getItem('ozara_pending_social_claims');
+        const current: SocialPlatformId[] = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(current) && !current.includes(platform.id)) {
+          localStorage.setItem(
+            'ozara_pending_social_claims',
+            JSON.stringify([...current, platform.id])
+          );
+        }
+      } catch {
+        // ignore
+      }
+      showToast(`Followed ${platform.name}! Sign in anytime to receive +${platform.rewardCoins} Coins.`);
+    }
+  };
+
+  const handleContinueFollowPrompt = () => {
+    try {
+      sessionStorage.setItem('ozara_follow_prompt_seen_session', 'true');
+    } catch {
+      // ignore
+    }
+    setShowFollowPrompt(false);
+  };
+
+  const handleNeverAskFollowPrompt = () => {
+    try {
+      localStorage.setItem('ozara_follow_prompt_never_ask', 'true');
+      sessionStorage.setItem('ozara_follow_prompt_seen_session', 'true');
+    } catch {
+      // ignore
+    }
+    setShowFollowPrompt(false);
+  };
+
   const handleGiftCoins = async ({
     recipientId,
     recipientName,
@@ -2239,6 +2475,52 @@ export default function App() {
 
   const isFullPageMap = activePage === 'rider_jobs' || activePage === 'book_ride';
 
+  const unreadNotifCount = useMemo(
+    () => headerNotifications.filter((n) => !n.read).length,
+    [headerNotifications]
+  );
+  const hasAnyAlert = unreadNotifCount > 0 || chatCount > 0 || callAlerts.length > 0;
+
+  const handleMarkNotificationsRead = async () => {
+    const unread = headerNotifications.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    setHeaderNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    await Promise.all(
+      unread.map((n) => updateDoc(doc(db, 'notifications', n.id), { read: true }).catch(() => {}))
+    );
+  };
+
+  const handleOpenNotification = (notif: AppNotification) => {
+    if (!notif.read) {
+      setHeaderNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+      );
+      updateDoc(doc(db, 'notifications', notif.id), { read: true }).catch(() => {});
+    }
+    if (notif.type === 'chat') {
+      setChatListing(null);
+      setOpenSupportChat(false);
+      navigateTo('chats');
+    } else if (notif.type === 'ride') {
+      navigateTo('book_ride');
+    } else if (notif.type === 'dropship') {
+      navigateTo('dropship');
+    } else {
+      navigateTo('account');
+    }
+  };
+
+  const handleOpenCallAlert = (call: { id: string; listingId: string }) => {
+    const match = listings.find((l) => l.id === call.listingId) || listings[0] || null;
+    if (match) {
+      setSelectedListing(match);
+      setPendingCallId(call.id);
+      navigateTo('call');
+    } else {
+      navigateTo('chats');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#00B53F] selection:text-white transition-colors">
       {/* Sticky Top Header */}
@@ -2261,7 +2543,6 @@ export default function App() {
           onDetectGps={handleDetectGps}
           isLocating={isLocating}
           onOpenSell={() => navigateTo('sell')}
-          onOpenPostRequest={() => navigateTo('post_request', 'home')}
           onNavigatePage={(page) => navigateTo(page)}
           activePage={activePage}
           onOpenChat={() => {
@@ -2270,13 +2551,17 @@ export default function App() {
             navigateTo('chats');
           }}
           chatCount={chatCount}
+          notifications={headerNotifications}
+          unreadNotifCount={unreadNotifCount}
+          callAlerts={callAlerts}
+          onMarkNotificationsRead={handleMarkNotificationsRead}
+          onOpenNotification={handleOpenNotification}
+          onOpenCallAlert={handleOpenCallAlert}
+          onToggleMenu={() => setMenuOpen((prev) => !prev)}
+          hasMenuNotification={hasAnyAlert}
           userEmail={userEmail}
           isAdmin={isAdmin}
           onOpenAuth={() => navigateTo('auth')}
-          isDark={isDark}
-          onToggleDark={() => setIsDark((prev) => !prev)}
-          coinsBalance={coinWallet.coinsBalance}
-          onOpenCoins={() => navigateTo('coins', activePage)}
         />
       )}
 
@@ -2372,6 +2657,8 @@ export default function App() {
             onGiftCoins={handleGiftCoins}
             onOpenShop={handleOpenShop}
             onSelectListing={handleSelectListing}
+            onOpenFollowModal={() => setShowFollowPrompt(true)}
+            followedPlatformsCount={followedPlatforms.length}
           />
         ) : activePage === 'dropship' ? (
           <DropshippingView
@@ -2488,6 +2775,7 @@ export default function App() {
             allListings={publicListings}
             userUid={userUid}
             userEmail={userEmail}
+            userCity={detectedCity}
             initialSupportMode={openSupportChat}
             onStartCall={handleStartCall}
             onOpenAuth={() => navigateTo('auth', 'chats')}
@@ -2597,8 +2885,6 @@ export default function App() {
             onSignOut={handleRequestSignOut}
             onShowToast={showToast}
             onOpenAuth={() => navigateTo('auth', 'account')}
-            isDark={isDark}
-            onToggleDark={() => setIsDark((prev) => !prev)}
             profilePrefs={profilePrefs}
             onUpdateProfilePrefs={handleUpdateProfilePrefs}
             onOpenDropship={() => navigateTo('dropship', 'account')}
@@ -2641,18 +2927,6 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
             {filters.category === 'all' && !filters.searchQuery.trim() && (
               <>
-                <QuickLinksBar
-                  activePage={activePage}
-                  hasMyShop={Boolean(myShop)}
-                  onNavigate={(page) => {
-                    if (page === 'shop_create' && myShop) {
-                      handleOpenShop(myShop);
-                    } else {
-                      navigateTo(page, 'home');
-                    }
-                  }}
-                />
-
                 <HomeBannerSlider
                   onInternalAction={(path) => {
                     const clean = path.toLowerCase();
@@ -2665,10 +2939,6 @@ export default function App() {
                     else if (clean.includes('coin')) navigateTo('coins', 'home');
                     else if (clean.includes('shelf') || clean.includes('book')) navigateTo('shelf_sprout', 'home');
                   }}
-                />
-
-                <FeaturedHubGrid
-                  onNavigate={(page) => navigateTo(page, 'home')}
                 />
 
                 {/* Mobile & Tablet Category Slider (Desktop uses persistent sidebar below) */}
@@ -3037,6 +3307,7 @@ export default function App() {
           }}
           onToggleMenu={() => setMenuOpen((prev) => !prev)}
           savedCount={savedIds.length}
+          hasNotification={hasAnyAlert}
         />
       )}
 
@@ -3050,6 +3321,7 @@ export default function App() {
         hasMyShop={Boolean(myShop)}
         savedCount={savedIds.length}
         chatCount={chatCount}
+        unreadNotifCount={unreadNotifCount}
         coinsBalance={coinWallet.coinsBalance}
         currency={currency}
         isDark={isDark}
@@ -3116,6 +3388,17 @@ export default function App() {
           if (!confirmLoading) setConfirmState(null);
         }}
         onConfirm={handleRunConfirm}
+      />
+
+      {/* Follow Platforms & Earn Ozara Coins Prompt */}
+      <SocialFollowModal
+        open={showFollowPrompt}
+        followedPlatforms={followedPlatforms}
+        coinsBalance={coinWallet.coinsBalance}
+        isSignedIn={Boolean(userUid)}
+        onFollowPlatform={handleFollowSocialPlatform}
+        onContinue={handleContinueFollowPrompt}
+        onNeverAskAgain={handleNeverAskFollowPrompt}
       />
     </div>
   );

@@ -2,13 +2,8 @@ import React, { useEffect } from 'react';
 import {
   X,
   User,
-  Bike,
   Map,
-  DollarSign,
-  BookOpen,
-  Store,
   HandCoins,
-  MessageSquare,
   Bookmark,
   Headphones,
   FileText,
@@ -25,6 +20,13 @@ import {
 import { PageView } from '../types';
 import { CurrencyCode } from '../utils/shipping';
 import { OzaraCoin } from './OzaraCoin';
+import {
+  BooksAppIcon,
+  RideAppIcon,
+  ResellAppIcon,
+  ShopsAppIcon,
+  MessengerAppIcon,
+} from './ServiceIcons';
 
 interface MenuDrawerProps {
   open: boolean;
@@ -35,6 +37,7 @@ interface MenuDrawerProps {
   hasMyShop: boolean;
   savedCount: number;
   chatCount: number;
+  unreadNotifCount?: number;
   coinsBalance: number;
   currency: CurrencyCode;
   isDark: boolean;
@@ -68,6 +71,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   hasMyShop,
   savedCount,
   chatCount,
+  unreadNotifCount = 0,
   coinsBalance,
   currency,
   isDark,
@@ -112,7 +116,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   }> = [
     {
       id: 'account',
-      label: 'My Profile',
+      label: 'Profile & Alerts',
+      badge: unreadNotifCount > 0 ? String(unreadNotifCount) : undefined,
       icon: <User className="w-[18px] h-[18px] text-[#00B53F]" />,
       active: activePage === 'account',
       onClick: () => go(() => onNavigate('account')),
@@ -120,7 +125,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
     {
       id: 'book_ride',
       label: 'Order a Ride',
-      icon: <Bike className="w-[18px] h-[18px] text-[#00B53F]" />,
+      icon: <RideAppIcon className="w-5 h-5" />,
       active: activePage === 'book_ride',
       onClick: () => go(() => onNavigate('book_ride')),
     },
@@ -142,21 +147,21 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       id: 'shelf_sprout',
       label: 'Shelf Sprout',
       badge: 'NEW',
-      icon: <BookOpen className="w-[18px] h-[18px] text-red-600 dark:text-red-400" />,
+      icon: <BooksAppIcon className="w-5 h-5" />,
       active: activePage === 'shelf_sprout',
       onClick: () => go(() => onNavigate('shelf_sprout')),
     },
     {
       id: 'dropship',
       label: 'Dropshipping',
-      icon: <DollarSign className="w-[18px] h-[18px] text-amber-500" />,
+      icon: <ResellAppIcon className="w-5 h-5" />,
       active: activePage === 'dropship',
       onClick: () => go(() => onNavigate('dropship')),
     },
     {
       id: 'shops',
       label: hasMyShop ? 'My Shop' : 'Shops',
-      icon: <Store className="w-[18px] h-[18px] text-[#0F6FFF]" />,
+      icon: <ShopsAppIcon className="w-5 h-5" />,
       active: activePage === 'shops' || activePage === 'shop_profile' || activePage === 'shop_create',
       onClick: () => go(() => (hasMyShop ? onOpenMyShop() : onNavigate('shops'))),
     },
@@ -187,14 +192,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       id: 'chats',
       label: 'Messages',
       meta: chatCount > 0 ? String(chatCount) : undefined,
-      icon: <MessageSquare className="w-[18px] h-[18px] text-[#00B53F]" />,
+      icon: <MessengerAppIcon className="w-5 h-5" />,
       active: activePage === 'chats',
       onClick: () => go(() => onNavigate('chats')),
     },
     {
       id: 'support',
-      label: 'Live Support',
-      icon: <Headphones className="w-[18px] h-[18px] text-[#00B53F]" />,
+      label: 'EMMA AI Support',
+      meta: 'AI',
+      icon: <Headphones className="w-[18px] h-[18px] text-[#0F6FFF]" />,
       onClick: () => go(onOpenSupport),
     },
     {
@@ -313,13 +319,14 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               type="button"
               onClick={onToggleDark}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="w-11 h-11 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-[#00B53F] text-zinc-800 dark:text-zinc-100 flex items-center justify-center transition cursor-pointer"
+              className="h-11 px-4 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-[#00B53F] text-xs font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-2 transition cursor-pointer"
             >
               {isDark ? (
-                <Sun className="w-[18px] h-[18px] text-amber-400" />
+                <Sun className="w-4 h-4 text-amber-400" />
               ) : (
-                <Moon className="w-[18px] h-[18px] text-zinc-700" />
+                <Moon className="w-4 h-4 text-zinc-700" />
               )}
+              <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
           </div>
 

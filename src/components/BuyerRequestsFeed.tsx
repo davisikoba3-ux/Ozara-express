@@ -101,13 +101,13 @@ export const BuyerRequestsFeed: React.FC<BuyerRequestsFeedProps> = ({
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-52 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 animate-pulse"
+              className="h-36 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 ozara-shimmer"
             />
           ))}
         </div>
       ) : visibleRequests.length === 0 ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-3">
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#0F6FFF] flex items-center justify-center mx-auto">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 text-center space-y-2.5 max-w-md mx-auto">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-[#0F6FFF] flex items-center justify-center mx-auto">
             <Search className="w-5 h-5" />
           </div>
           <div className="space-y-1">
