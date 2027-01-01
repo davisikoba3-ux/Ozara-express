@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowLeft, PlusCircle, Upload, Trash2, Lock, Clock, CheckCircle2, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, PlusCircle, Upload, Trash2, Lock, Clock, CheckCircle2, ImagePlus, AlertCircle } from 'lucide-react';
 import { CategoryId, Condition, Listing, ShopProfile, UserProfilePrefs } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
@@ -39,6 +39,17 @@ const EXPERIENCE_OPTIONS = [
   'New Member',
 ];
 
+interface PhotoDraft {
+  id: string;
+  localPreviewUrl: string;
+  remoteUrl?: string;
+  uploading: boolean;
+  error?: string;
+  remoteLoadFailed?: boolean;
+}
+
+const MAX_LISTING_PHOTOS = 4;
+
 async function compressAndUploadProductImage(file: File): Promise<string> {
   const blob = await compressImageFileToBlob(file, 1000, 1000, 0.8);
   return uploadImageToR2(blob, file.name);
@@ -77,11 +88,8 @@ export const SellView: React.FC<SellViewProps> = ({
   const [condition, setCondition] = useState<Condition>('New');
   const [productAge, setProductAge] = useState('Brand New');
   const [isNegotiable, setIsNegotiable] = useState(true);
-  const [images, setImages] = useState<string[]>([
-    'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
-  ]);
-  const [hasCustomUpload, setHasCustomUpload] = useState(false);
-  const [uploadingImages, setUploadingImages] = useState(false);
+  const [photos, setPhotos] = useState<PhotoDraft[]>([]);
+  const activeObjectUrlsRef = useRef<Set<string>>(new Set());
   const [description, setDescription] = useState('');
   const [sellerName, setSellerName] = useState(
     myShop?.name || profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller')
@@ -92,6 +100,16 @@ export const SellView: React.FC<SellViewProps> = ({
     profilePrefs.experience || '5+ yrs on Ozara'
   );
   const [formError, setFormError] = useState('');
+
+  const uploadingImages = photos.some((p) => p.uploading);
+
+  useEffect(() => {
+    const urls = activeObjectUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   React.useEffect(() => {
     setSellerName((prev) => myShop?.name || profilePrefs.displayName || prev || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller'));
@@ -122,35 +140,71 @@ export const SellView: React.FC<SellViewProps> = ({
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    setUploadingImages(true);
-    setFormError('');
-    try {
-      const selected = Array.from(files).slice(0, 4);
-      const uploadedUrls = await Promise.all(selected.map((f) => compressAndUploadProductImage(f)));
-      if (!hasCustomUpload) {
-        setImages(uploadedUrls);
-        setHasCustomUpload(true);
-      } else {
-        setImages((prev) => [...prev, ...uploadedUrls].slice(0, 4));
-      }
-      setFormError('');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not upload the selected images. Please try again.';
-      setFormError(msg);
-    } finally {
-      setUploadingImages(false);
+
+    const remainingSlots = MAX_LISTING_PHOTOS - photos.length;
+    if (remainingSlots <= 0) {
+      setFormError(`You can attach up to ${MAX_LISTING_PHOTOS} photos per ad.`);
       e.target.value = '';
+      return;
     }
+
+    const selected = Array.from(files)
+      .filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(f.name))
+      .slice(0, remainingSlots);
+
+    if (selected.length === 0) {
+      setFormError('Please select valid image files (JPG, PNG, or WebP).');
+      e.target.value = '';
+      return;
+    }
+
+    setFormError('');
+
+    const newDrafts: Array<{ draft: PhotoDraft; file: File }> = selected.map((file, i) => {
+      const localPreviewUrl = URL.createObjectURL(file);
+      activeObjectUrlsRef.current.add(localPreviewUrl);
+      return {
+        file,
+        draft: {
+          id: `photo_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          localPreviewUrl,
+          uploading: true,
+        },
+      };
+    });
+
+    setPhotos((prev) => [...prev, ...newDrafts.map((item) => item.draft)].slice(0, MAX_LISTING_PHOTOS));
+    e.target.value = '';
+
+    await Promise.all(
+      newDrafts.map(async ({ draft, file }) => {
+        try {
+          const uploadedUrl = await compressAndUploadProductImage(file);
+          setPhotos((prev) =>
+            prev.map((p) =>
+              p.id === draft.id ? { ...p, remoteUrl: uploadedUrl, uploading: false, error: undefined } : p
+            )
+          );
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : 'Could not upload photo. Please remove and try again.';
+          setPhotos((prev) =>
+            prev.map((p) => (p.id === draft.id ? { ...p, uploading: false, error: msg } : p))
+          );
+          setFormError(msg);
+        }
+      })
+    );
   };
 
-  const removeImage = (idx: number) => {
-    setImages((prev) => {
-      const next = prev.filter((_, i) => i !== idx);
-      if (next.length === 0) {
-        setHasCustomUpload(false);
-        return ['https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80'];
+  const removeImage = (id: string) => {
+    setPhotos((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target?.localPreviewUrl && activeObjectUrlsRef.current.has(target.localPreviewUrl)) {
+        URL.revokeObjectURL(target.localPreviewUrl);
+        activeObjectUrlsRef.current.delete(target.localPreviewUrl);
       }
-      return next;
+      return prev.filter((p) => p.id !== id);
     });
   };
 
@@ -163,6 +217,22 @@ export const SellView: React.FC<SellViewProps> = ({
     }
     if (!title.trim() || !price || !description.trim()) {
       setFormError('Please fill in all required fields.');
+      return;
+    }
+    if (uploadingImages) {
+      setFormError('Please wait for your photos to finish uploading.');
+      return;
+    }
+    const failedPhoto = photos.find((p) => p.error || !p.remoteUrl);
+    if (failedPhoto) {
+      setFormError(failedPhoto.error || 'One of your photos failed to upload. Please remove it and try again.');
+      return;
+    }
+    const uploadedImageUrls = photos
+      .map((p) => p.remoteUrl)
+      .filter((u): u is string => Boolean(u && u.startsWith('http')));
+    if (uploadedImageUrls.length === 0) {
+      setFormError('Please add at least 1 clear photo of your item.');
       return;
     }
 
@@ -195,8 +265,8 @@ export const SellView: React.FC<SellViewProps> = ({
       isNegotiable,
       status: goesLiveImmediately ? 'active' : 'pending',
       autoApproveAt: goesLiveImmediately ? undefined : Date.now() + REVIEW_WINDOW_MS,
-      imageUrl: images[0],
-      additionalImages: images.slice(1),
+      imageUrl: uploadedImageUrls[0],
+      additionalImages: uploadedImageUrls.slice(1),
       description: description.trim().slice(0, 1000),
       isTopAd: false,
       createdAt: createPostedDateLabel(),
@@ -441,47 +511,113 @@ export const SellView: React.FC<SellViewProps> = ({
             </h2>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">
-                Photos from gallery (up to 4)
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Photos from gallery (up to {MAX_LISTING_PHOTOS}) *
+                </label>
+                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {photos.length}/{MAX_LISTING_PHOTOS} selected
+                </span>
+              </div>
+
               <div className="flex flex-wrap items-center gap-3">
-                {images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    className="relative w-20 h-20 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 shrink-0"
-                  >
-                    <img src={img} alt="Preview" className="w-full h-full object-cover" />
-                    {hasCustomUpload && (
+                {photos.map((photo, idx) => {
+                  const previewSrc =
+                    photo.remoteUrl && !photo.remoteLoadFailed
+                      ? photo.remoteUrl
+                      : photo.localPreviewUrl;
+                  return (
+                    <div
+                      key={photo.id}
+                      className={`relative w-20 h-20 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border shrink-0 ${
+                        photo.error
+                          ? 'border-red-500 dark:border-red-500'
+                          : 'border-zinc-300 dark:border-zinc-700'
+                      }`}
+                    >
+                      <img
+                        src={previewSrc}
+                        alt={`Product photo ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          if (photo.remoteUrl && !photo.remoteLoadFailed) {
+                            setPhotos((prev) =>
+                              prev.map((p) =>
+                                p.id === photo.id ? { ...p, remoteLoadFailed: true } : p
+                              )
+                            );
+                          }
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+
+                      {photo.uploading && (
+                        <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] flex flex-col items-center justify-center px-1 text-center">
+                          <div className="w-10 h-1.5 rounded-full overflow-hidden bg-white/30">
+                            <div className="w-full h-full ozara-shimmer" />
+                          </div>
+                          <span className="mt-1 text-[10px] font-bold text-white">Saving</span>
+                        </div>
+                      )}
+
+                      {photo.error && (
+                        <div
+                          className="absolute inset-x-0 bottom-0 bg-red-600/90 text-white text-[10px] font-semibold py-0.5 px-1 flex items-center justify-center gap-1"
+                          title={photo.error}
+                        >
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>Retry</span>
+                        </div>
+                      )}
+
+                      {idx === 0 && !photo.error && (
+                        <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/65 text-[9px] font-bold text-white">
+                          Cover
+                        </span>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => removeImage(idx)}
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
+                        onClick={() => removeImage(photo.id)}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
                         title="Remove photo"
+                        aria-label={`Remove photo ${idx + 1}`}
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
 
-                <label className={`flex-1 min-w-[160px] h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-950/60 transition text-center ${uploadingImages ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
-                  {uploadingImages ? (
-                    <Loader2 className="w-5 h-5 text-[#00B53F] mb-1 animate-spin" />
-                  ) : (
-                    <Upload className="w-5 h-5 text-[#00B53F] mb-1" />
-                  )}
-                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    {uploadingImages ? 'Uploading photos...' : 'Add photos'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingImages}
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                </label>
+                {photos.length < MAX_LISTING_PHOTOS && (
+                  <label
+                    className={`flex-1 min-w-[160px] h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center transition text-center ${
+                      uploadingImages
+                        ? 'ozara-shimmer'
+                        : 'bg-zinc-50 dark:bg-zinc-950/60 cursor-pointer'
+                    }`}
+                  >
+                    {photos.length === 0 ? (
+                      <ImagePlus className="w-5 h-5 text-[#00B53F] mb-1" />
+                    ) : (
+                      <Upload className={`w-5 h-5 text-[#00B53F] mb-1 ${uploadingImages ? 'animate-pulse' : ''}`} />
+                    )}
+                    <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      {uploadingImages
+                        ? 'Uploading photos...'
+                        : photos.length === 0
+                        ? 'Add photos'
+                        : 'Add more photos'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
             </div>
 

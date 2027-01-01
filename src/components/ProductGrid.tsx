@@ -2,7 +2,6 @@ import React from 'react';
 import { Listing } from '../types';
 import { CurrencyCode } from '../utils/shipping';
 import { ProductCard } from './ProductCard';
-import { OzaraLoader } from './OzaraLoader';
 import { ShoppingBag } from 'lucide-react';
 
 interface ProductGridProps {
@@ -14,6 +13,7 @@ interface ProductGridProps {
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onSelectListing: (listing: Listing) => void;
   onResetFilters?: () => void;
+  columnsClassName?: string;
 }
 
 export const ProductGrid: React.FC<ProductGridProps> = ({
@@ -25,11 +25,25 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onToggleSave,
   onSelectListing,
   onResetFilters,
+  columnsClassName = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4',
 }) => {
   if (isLoading) {
     return (
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 my-2">
-        <OzaraLoader variant="section" size="md" showWordmark={true} />
+      <div className={`grid ${columnsClassName} gap-3.5 sm:gap-5`} aria-busy="true" aria-label="Loading products">
+        {Array.from({ length: 8 }).map((_, idx) => (
+          <div
+            key={idx}
+            className="bg-white dark:bg-zinc-900 rounded-2xl p-2.5 sm:p-3 border border-zinc-200/80 dark:border-zinc-800 space-y-2.5"
+          >
+            <div className="aspect-square w-full rounded-xl ozara-shimmer" />
+            <div className="space-y-2 px-0.5">
+              <div className="h-3.5 w-4/5 rounded-md ozara-shimmer" />
+              <div className="h-3.5 w-3/5 rounded-md ozara-shimmer" />
+              <div className="h-5 w-1/2 rounded-md ozara-shimmer mt-1" />
+              <div className="h-4 w-2/3 rounded-md ozara-shimmer" />
+            </div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -60,7 +74,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+    <div className={`grid ${columnsClassName} gap-3.5 sm:gap-5`}>
       {listings.map((listing) => (
         <ProductCard
           key={listing.id}

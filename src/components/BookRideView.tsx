@@ -389,7 +389,7 @@ export const BookRideView: React.FC<BookRideViewProps> = ({
           title="Set pickup to my current GPS"
           className="w-10 h-10 rounded-full bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-700 shadow-lg flex items-center justify-center text-[#00B53F] cursor-pointer"
         >
-          <LocateFixed className={`w-4 h-4 ${isLocating ? 'animate-spin' : ''}`} />
+          <LocateFixed className={`w-4 h-4 ${isLocating ? 'animate-pulse' : ''}`} />
         </button>
       </div>
 

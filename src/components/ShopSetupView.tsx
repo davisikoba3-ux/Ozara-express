@@ -60,6 +60,10 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
   );
   const [avatarUrl, setAvatarUrl] = useState(existingShop?.avatarUrl || profilePrefs.avatarUrl || '');
   const [bannerUrl, setBannerUrl] = useState(existingShop?.bannerUrl || '');
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState('');
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -79,24 +83,44 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
   const handlePickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl);
+    const localPreview = URL.createObjectURL(file);
+    setAvatarPreviewUrl(localPreview);
+    setUploadingAvatar(true);
+    setError('');
     try {
       const compressed = await compressShopImage(file, 360, 360, 0.78);
       setAvatarUrl(compressed);
       setError('');
     } catch {
+      setAvatarPreviewUrl('');
+      URL.revokeObjectURL(localPreview);
       setError('Could not load profile picture. Try a different image.');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
     }
   };
 
   const handlePickBanner = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl);
+    const localPreview = URL.createObjectURL(file);
+    setBannerPreviewUrl(localPreview);
+    setUploadingBanner(true);
+    setError('');
     try {
       const compressed = await compressShopImage(file, 960, 360, 0.74);
       setBannerUrl(compressed);
       setError('');
     } catch {
+      setBannerPreviewUrl('');
+      URL.revokeObjectURL(localPreview);
       setError('Could not load cover banner. Try a different image.');
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = '';
     }
   };
 
@@ -162,12 +186,21 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
       {/* Live Preview Card */}
       <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden shadow-sm">
         <div className={`relative h-28 sm:h-36 bg-gradient-to-r ${activeTheme.gradientClass} overflow-hidden`}>
-          {bannerUrl && (
+          {(bannerUrl || bannerPreviewUrl) && (
             <img
-              src={bannerUrl}
+              src={bannerUrl || bannerPreviewUrl}
               alt="Shop banner preview"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (bannerPreviewUrl && e.currentTarget.src !== bannerPreviewUrl) {
+                  e.currentTarget.src = bannerPreviewUrl;
+                }
+              }}
               className="w-full h-full object-cover"
             />
+          )}
+          {uploadingBanner && (
+            <div className="absolute inset-0 bg-black/40 ozara-shimmer" />
           )}
           <div className="absolute top-3 right-3 flex items-center gap-1.5">
             <button
@@ -178,10 +211,16 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
               <ImageIcon className="w-3.5 h-3.5" />
               <span>{bannerUrl ? 'Change Cover' : 'Add Cover'}</span>
             </button>
-            {bannerUrl && (
+            {(bannerUrl || bannerPreviewUrl) && (
               <button
                 type="button"
-                onClick={() => setBannerUrl('')}
+                onClick={() => {
+                  setBannerUrl('');
+                  if (bannerPreviewUrl) {
+                    URL.revokeObjectURL(bannerPreviewUrl);
+                    setBannerPreviewUrl('');
+                  }
+                }}
                 className="p-1.5 rounded-full bg-zinc-950/60 hover:bg-red-600 text-white transition cursor-pointer"
                 aria-label="Remove cover"
               >
@@ -204,14 +243,23 @@ export const ShopSetupView: React.FC<ShopSetupViewProps> = ({
               <div
                 className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-4 border-white dark:border-zinc-900 shadow-md overflow-hidden bg-gradient-to-br ${activeTheme.gradientClass} text-white flex items-center justify-center font-display font-extrabold text-3xl`}
               >
-                {avatarUrl ? (
+                {avatarUrl || avatarPreviewUrl ? (
                   <img
-                    src={avatarUrl}
+                    src={avatarUrl || avatarPreviewUrl}
                     alt="Shop DP preview"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (avatarPreviewUrl && e.currentTarget.src !== avatarPreviewUrl) {
+                        e.currentTarget.src = avatarPreviewUrl;
+                      }
+                    }}
                     className="w-full h-full object-cover"
                   />
                 ) : (
                   (name.trim().charAt(0) || 'S').toUpperCase()
+                )}
+                {uploadingAvatar && (
+                  <div className="absolute inset-0 bg-black/40 ozara-shimmer" />
                 )}
               </div>
               <button

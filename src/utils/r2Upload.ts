@@ -2,6 +2,7 @@ const DEFAULT_R2_WORKER_URL = 'https://ozara.mobilabs-tech.workers.dev';
 
 /**
  * Compresses an image File on canvas into a JPEG Blob while keeping sharp quality.
+ * Uses URL.createObjectURL for lower memory pressure on mobile browsers, with FileReader fallback.
  */
 export async function compressImageFileToBlob(
   file: File,
@@ -9,43 +10,105 @@ export async function compressImageFileToBlob(
   maxHeight = 1000,
   quality = 0.8
 ): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read selected image file.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file.'));
-      img.onload = () => {
-        let { width, height } = img;
-        const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
-        width = Math.max(1, Math.round(width * ratio));
-        height = Math.max(1, Math.round(height * ratio));
+  if (!file || file.size === 0) {
+    throw new Error('Selected image file is empty.');
+  }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
+  const loadImageElement = (src: string): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not decode selected image file.'));
+      img.src = src;
+    });
+
+  let objectUrl: string | null = null;
+  let img: HTMLImageElement;
+
+  try {
+    objectUrl = URL.createObjectURL(file);
+    img = await loadImageElement(objectUrl);
+  } catch {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read selected image file.'));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+    img = await loadImageElement(dataUrl);
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  const naturalWidth = img.naturalWidth || img.width;
+  const naturalHeight = img.naturalHeight || img.height;
+  if (!naturalWidth || !naturalHeight) {
+    return file;
+  }
+
+  const ratio = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight, 1);
+  const width = Math.max(1, Math.round(naturalWidth * ratio));
+  const height = Math.max(1, Math.round(naturalHeight * ratio));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return file;
+  }
+
+  ctx.drawImage(img, 0, 0, width, height);
+
+  return new Promise((resolve) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob && blob.size > 0) {
+          resolve(blob);
+        } else {
           resolve(file);
-          return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              resolve(blob);
-            } else {
-              resolve(file);
-            }
-          },
-          'image/jpeg',
-          quality
-        );
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+      },
+      'image/jpeg',
+      quality
+    );
   });
+}
+
+function normalizeUploadedImageUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('Cloudflare R2 worker returned an empty image URL.');
+  }
+
+  // Only fix a literal missing slash right after `https://r2.dev` (e.g. `https://r2.dev1798...jpg`)
+  let fixed = trimmed;
+  if (/^https:\/\/r2\.dev(?![/.])/i.test(fixed)) {
+    fixed = fixed.replace(/^https:\/\/r2\.dev/i, 'https://r2.dev/');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(fixed);
+  } catch {
+    throw new Error('Cloudflare R2 worker returned an invalid image URL.');
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Cloudflare R2 worker returned an unsupported URL protocol.');
+  }
+
+  if (!parsed.pathname || parsed.pathname === '/') {
+    throw new Error('Cloudflare R2 worker URL is missing the uploaded file path.');
+  }
+
+  return parsed.toString();
 }
 
 /**
@@ -57,11 +120,12 @@ export async function uploadImageToR2(
   fileName?: string
 ): Promise<string> {
   let blobToUpload: Blob;
-  let resolvedName = fileName || (fileOrBlob instanceof File ? fileOrBlob.name : `ozara-${Date.now()}.jpg`);
+  let resolvedName =
+    fileName || (fileOrBlob instanceof File ? fileOrBlob.name : `ozara-${Date.now()}.jpg`);
 
   if (typeof fileOrBlob === 'string') {
     if (fileOrBlob.startsWith('http://') || fileOrBlob.startsWith('https://')) {
-      return fileOrBlob;
+      return normalizeUploadedImageUrl(fileOrBlob);
     }
     if (fileOrBlob.startsWith('data:')) {
       const res = await fetch(fileOrBlob);
@@ -73,7 +137,15 @@ export async function uploadImageToR2(
     blobToUpload = fileOrBlob;
   }
 
-  if (!resolvedName.includes('.')) {
+  if (!blobToUpload || blobToUpload.size === 0) {
+    throw new Error('Selected image could not be processed (0 bytes).');
+  }
+
+  if (blobToUpload.type === 'image/jpeg' && !/\.(jpe?g)$/i.test(resolvedName)) {
+    resolvedName = resolvedName.includes('.')
+      ? resolvedName.replace(/\.[^.]+$/, '.jpg')
+      : `${resolvedName}.jpg`;
+  } else if (!resolvedName.includes('.')) {
     resolvedName = `${resolvedName}.jpg`;
   }
 
@@ -102,7 +174,5 @@ export async function uploadImageToR2(
     throw new Error(data?.error || 'Cloudflare R2 worker did not return an image URL.');
   }
 
-  // Normalize missing slash safeguard if worker returned https://r2.dev<key>
-  const normalizedUrl = data.url.replace(/^(https:\/\/[^/]+)(?!\/)(.+)$/, '$1/$2');
-  return normalizedUrl;
+  return normalizeUploadedImageUrl(data.url);
 }

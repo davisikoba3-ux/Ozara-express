@@ -72,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4 lg:gap-6">
         {/* Official Ozara Express Logo */}
         <button
           type="button"
@@ -84,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Unified Search + Location Omnibar (Desktop & Tablet) */}
-        <div className="flex-1 max-w-xl hidden md:flex items-center bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-full overflow-hidden focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:border-[#00B53F] focus-within:ring-2 focus-within:ring-[#00B53F]/15 transition-all">
+        <div className="flex-1 max-w-2xl md:min-w-[240px] lg:min-w-[340px] hidden md:flex items-center bg-zinc-100/90 dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-full overflow-hidden focus-within:bg-white dark:focus-within:bg-zinc-900 focus-within:border-[#00B53F] focus-within:ring-2 focus-within:ring-[#00B53F]/15 transition-all">
           {isAdmin && (
             <div className="relative shrink-0 border-r border-zinc-200 dark:border-zinc-800">
               <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#00B53F]">
@@ -161,7 +161,7 @@ export const Header: React.FC<HeaderProps> = ({
               disabled={isLocating}
               title="Use my current location"
               className={`px-3 py-2 text-zinc-400 hover:text-[#00B53F] transition shrink-0 cursor-pointer ${
-                isLocating ? 'animate-spin text-[#00B53F]' : ''
+                isLocating ? 'animate-pulse text-[#00B53F]' : ''
               }`}
             >
               <LocateFixed className="w-4 h-4" />
@@ -193,14 +193,14 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenCoins}
               title="My Coins"
               aria-label={`Coins balance: ${coinsBalance.toLocaleString()}`}
-              className="hidden lg:inline-flex h-9 px-2.5 rounded-xl text-xs font-bold font-mono tabular-nums text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
+              className="hidden xl:inline-flex h-9 px-2.5 rounded-xl text-xs font-bold font-mono tabular-nums text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
             >
               <OzaraCoin size={18} />
               <span>{coinsBalance.toLocaleString()}</span>
             </button>
           )}
 
-          <div className="hidden lg:inline-flex">
+          <div className="hidden xl:inline-flex">
             <PWAInstallButton variant="header" />
           </div>
 
@@ -294,14 +294,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenPostRequest}
-            className={`hidden md:inline-flex h-9 px-3.5 rounded-full text-xs sm:text-sm font-semibold border transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] cursor-pointer ${
+            className={`hidden xl:inline-flex h-9 px-3.5 rounded-full text-xs sm:text-sm font-semibold border transition items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-[0.98] cursor-pointer ${
               activePage === 'post_request'
                 ? 'bg-[#0F6FFF] border-[#0F6FFF] text-white shadow-sm shadow-[#0F6FFF]/25'
                 : 'border-[#0F6FFF]/35 bg-blue-50/80 dark:bg-blue-950/45 text-[#0F6FFF] dark:text-blue-300 hover:bg-[#0F6FFF] hover:text-white'
             }`}
           >
             <HandCoins className="w-4 h-4 shrink-0" />
-            <span>Post a Request</span>
+            <span>Post Request</span>
           </button>
 
           <button
@@ -383,7 +383,7 @@ export const Header: React.FC<HeaderProps> = ({
             disabled={isLocating}
             title="Use my current location"
             className={`px-2.5 text-zinc-400 hover:text-[#00B53F] shrink-0 cursor-pointer ${
-              isLocating ? 'animate-spin text-[#00B53F]' : ''
+              isLocating ? 'animate-pulse text-[#00B53F]' : ''
             }`}
           >
             <LocateFixed className="w-3.5 h-3.5" />

@@ -77,6 +77,8 @@ export const MakeOfferModal: React.FC<MakeOfferModalProps> = ({
   const [offerPrice, setOfferPrice] = useState(String(request.maxBudget || request.minBudget || ''));
   const [deliveryFee, setDeliveryFee] = useState(String(estimatedDelivery.feeUgx));
   const [photoUrl, setPhotoUrl] = useState('');
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [note, setNote] = useState('');
   const [sellerPhone, setSellerPhone] = useState(profilePrefs.phone || '');
   const [sellerWhatsapp, setSellerWhatsapp] = useState(profilePrefs.whatsapp || profilePrefs.phone || '');
@@ -126,14 +128,31 @@ export const MakeOfferModal: React.FC<MakeOfferModalProps> = ({
     return () => unsub();
   }, [request.id, currentUserUid]);
 
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    const localPreview = URL.createObjectURL(file);
+    setPhotoPreviewUrl(localPreview);
+    setUploadingPhoto(true);
+    setError('');
     try {
-      const compressed = await compressOfferPhoto(file);
-      setPhotoUrl(compressed);
-    } catch {
-      setError('Could not read the selected image.');
+      const uploadedUrl = await compressOfferPhoto(file);
+      setPhotoUrl(uploadedUrl);
+    } catch (err) {
+      setPhotoPreviewUrl('');
+      setPhotoUrl('');
+      URL.revokeObjectURL(localPreview);
+      setError(err instanceof Error ? err.message : 'Could not upload the selected image.');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
     }
   };
 
@@ -362,16 +381,35 @@ export const MakeOfferModal: React.FC<MakeOfferModalProps> = ({
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Photo of Your Item (Recommended)
                 </label>
-                {photoUrl ? (
-                  <div className="relative w-32 h-32 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700">
+                {photoUrl || photoPreviewUrl ? (
+                  <div className="relative w-32 h-32 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800">
                     <img
-                      src={photoUrl}
+                      src={photoUrl || photoPreviewUrl}
                       alt="Offered item preview"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (photoPreviewUrl && e.currentTarget.src !== photoPreviewUrl) {
+                          e.currentTarget.src = photoPreviewUrl;
+                        }
+                      }}
                       className="w-full h-full object-cover"
                     />
+                    {uploadingPhoto && (
+                      <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
+                        <span className="px-2 py-0.5 rounded bg-black/70 text-[10px] font-bold text-white">
+                          Uploading...
+                        </span>
+                      </div>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setPhotoUrl('')}
+                      onClick={() => {
+                        setPhotoUrl('');
+                        if (photoPreviewUrl) {
+                          URL.revokeObjectURL(photoPreviewUrl);
+                          setPhotoPreviewUrl('');
+                        }
+                      }}
                       aria-label="Remove photo"
                       className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-red-600 transition cursor-pointer"
                     >

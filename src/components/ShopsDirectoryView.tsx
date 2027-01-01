@@ -16,7 +16,6 @@ import { Listing, ShopProfile } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
 import { getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
-import { OzaraLoader } from './OzaraLoader';
 
 interface ShopsDirectoryViewProps {
   shops: ShopProfile[];
@@ -88,7 +87,7 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
   }, []);
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 space-y-5 animate-fade-in">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-7 space-y-5 animate-fade-in">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3">
         <button
@@ -218,8 +217,26 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
 
       {/* Shop Grid */}
       {isLoading ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800">
-          <OzaraLoader variant="section" size="md" showWordmark={true} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5" aria-busy="true" aria-label="Loading shops">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden"
+            >
+              <div className="h-20 ozara-shimmer" />
+              <div className="px-4 pb-4 space-y-3">
+                <div className="-mt-8 flex items-end justify-between">
+                  <div className="w-16 h-16 rounded-2xl border-4 border-white dark:border-zinc-900 ozara-shimmer" />
+                  <div className="w-14 h-6 rounded-full ozara-shimmer" />
+                </div>
+                <div className="space-y-2">
+                  <div className="h-4 w-2/3 rounded-md ozara-shimmer" />
+                  <div className="h-3 w-1/2 rounded-md ozara-shimmer" />
+                </div>
+                <div className="h-8 w-full rounded-lg ozara-shimmer" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : filteredShops.length === 0 ? (
         <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 p-10 text-center space-y-3 max-w-md mx-auto">

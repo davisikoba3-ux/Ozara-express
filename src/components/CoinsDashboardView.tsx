@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { CoinTransaction, CoinWallet, Listing, ShopProfile } from '../types';
 import { SmartImage } from './SmartImage';
-import { OzaraLoader } from './OzaraLoader';
 import { OzaraCoin } from './OzaraCoin';
 
 interface CoinsDashboardViewProps {
@@ -747,7 +746,20 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
             </div>
 
             {isLoading ? (
-              <OzaraLoader variant="section" size="sm" className="py-8" />
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border-t border-zinc-100 dark:border-zinc-800 py-2">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 flex-1">
+                      <div className="w-9 h-9 rounded-xl ozara-shimmer shrink-0" />
+                      <div className="space-y-1.5 flex-1 max-w-xs">
+                        <div className="h-3.5 w-3/4 rounded ozara-shimmer" />
+                        <div className="h-3 w-1/2 rounded ozara-shimmer" />
+                      </div>
+                    </div>
+                    <div className="h-4 w-16 rounded ozara-shimmer" />
+                  </div>
+                ))}
+              </div>
             ) : filteredTransactions.length === 0 ? (
               <div className="py-10 text-center space-y-3 border-t border-zinc-100 dark:border-zinc-800">
                 <OzaraCoin size={48} className="mx-auto" />

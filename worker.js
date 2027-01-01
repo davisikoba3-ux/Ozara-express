@@ -21,7 +21,7 @@ export default {
         await env.R2_BUCKET.put(key, await file.arrayBuffer(), {
           httpMetadata: { contentType: file.type || "image/jpeg" },
         });
-        const publicDomain = env.PUBLIC_R2_DOMAIN || "https://r2.dev";
+        const publicDomain = (env.PUBLIC_R2_DOMAIN || "https://r2.dev").replace(/\/+$/, "");
         return Response.json(
           { url: `${publicDomain}/${key}` },
           { headers: { "Access-Control-Allow-Origin": "*" } }

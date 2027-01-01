@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Package } from 'lucide-react';
-import { OzaraSpinnerRing } from './OzaraLoader';
 
 interface SmartImageProps {
   src?: string | null;
@@ -13,7 +12,7 @@ interface SmartImageProps {
 }
 
 /**
- * Image component with a clean centered emerald arc spinner while loading,
+ * Image component with a subtle skeleton shimmer while loading,
  * instant cache detection, smooth fade-in, and graceful error fallback.
  */
 export const SmartImage: React.FC<SmartImageProps> = ({
@@ -60,10 +59,8 @@ export const SmartImage: React.FC<SmartImageProps> = ({
       {!loaded && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center bg-zinc-100/80 dark:bg-zinc-800/80"
-        >
-          <OzaraSpinnerRing size="sm" />
-        </div>
+          className="absolute inset-0 ozara-shimmer"
+        />
       )}
       <img
         ref={imgRef}
@@ -76,7 +73,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
           setFailed(true);
           setLoaded(false);
         }}
-        className={`${className} ${imgClassName} transition-opacity duration-300 ${
+        className={`${className} ${imgClassName} transition-opacity duration-200 ${
           loaded ? 'opacity-100' : 'opacity-0'
         }`}
       />

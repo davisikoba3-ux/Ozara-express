@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Box, Layers, Radio, Loader2 } from 'lucide-react';
+import { Box, Layers, Radio } from 'lucide-react';
 import { doc, onSnapshot, updateDoc } from '../firebase';
 import { db } from '../firebase';
 import { formatUGX } from '../utils/format';
@@ -1067,7 +1067,7 @@ export const DeliveryMap: React.FC<DeliveryMapProps> = ({
             }`}
           >
             {is3DLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Box className="w-3.5 h-3.5 animate-pulse" />
             ) : is3D ? (
               <Box className="w-3.5 h-3.5" />
             ) : (

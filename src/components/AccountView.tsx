@@ -41,7 +41,6 @@ import {
   ShieldCheck as ShieldCheckIcon,
   CheckCircle2,
   AlertCircle,
-  Loader2,
   ArrowRight,
   Tag,
   BookOpen,
@@ -71,7 +70,6 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PopupTone } from './NotificationPopup';
 import { SmartImage } from './SmartImage';
-import { OzaraLoader } from './OzaraLoader';
 
 interface AccountViewProps {
   userListings: Listing[];
@@ -544,7 +542,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
   };
 
   return (
-    <div className="max-w-lg mx-auto pb-16 animate-fade-in px-3.5 sm:px-4 pt-3 space-y-3.5">
+    <div className="max-w-7xl mx-auto pb-16 animate-fade-in px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-6">
+      <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start space-y-3.5 lg:space-y-0">
+        <div className="lg:col-span-5 space-y-3.5">
 
       {/* 1. CLEAN TOP HEADER (My Airtel style: Identity left, Action + Bell right) */}
       <header className="flex items-center justify-between gap-3 pt-1">
@@ -969,10 +969,15 @@ export const AccountView: React.FC<AccountViewProps> = ({
           </span>
         </button>
       </div>
+        </div>
 
-      {/* SECTION 3: My Ads / Products Drawer (Screenshot 2) */}
-      {showAdsSection && (
-        <section className="bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200/80 md:dark:border-zinc-800 p-4 sm:p-5 space-y-4 shadow-2xs animate-fade-in">
+        <div className="lg:col-span-7 space-y-4">
+      {/* SECTION 3: My Ads / Products Drawer */}
+      <section
+        className={`${
+          showAdsSection ? 'block' : 'hidden lg:block'
+        } bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-4 sm:p-5 space-y-4 shadow-2xs animate-fade-in`}
+      >
           {/* Vivid Blue Top Banner */}
           <div className="bg-gradient-to-r from-[#0F6FFF] to-[#2563EB] text-white rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3 shadow-sm">
             <div>
@@ -1044,7 +1049,18 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
           {/* Ads List or Empty State */}
           {isLoading ? (
-            <OzaraLoader variant="section" size="sm" className="py-8" />
+            <div className="divide-y divide-zinc-100 dark:divide-zinc-800 py-1" aria-busy="true" aria-label="Loading ads">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="py-3 flex items-center gap-3">
+                  <div className="w-14 h-14 rounded-xl ozara-shimmer shrink-0" />
+                  <div className="flex-1 space-y-2 max-w-sm">
+                    <div className="h-3.5 w-3/4 rounded ozara-shimmer" />
+                    <div className="h-3.5 w-1/3 rounded ozara-shimmer" />
+                    <div className="h-3 w-1/2 rounded ozara-shimmer" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : filteredListings.length === 0 ? (
             <div className="py-10 text-center space-y-3">
               <p className="text-sm font-semibold text-zinc-500 dark:text-zinc-400">
@@ -1148,11 +1164,9 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
           )}
         </section>
-      )}
 
-      {/* SECTION 4: Extra Tools & Account Rows (Cleanly collapsed under "View All") */}
-      {showAllActions && (
-        <section className="space-y-2.5 animate-fade-in">
+      {/* SECTION 4: Extra Tools & Account Rows */}
+        <section className={`${showAllActions ? 'block' : 'hidden lg:block'} space-y-2.5 animate-fade-in`}>
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
             More Tools &amp; Account
           </h2>
@@ -1347,7 +1361,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
             )}
           </div>
         </section>
-      )}
+        </div>
+      </div>
 
       {/* MODAL 0: Change DP (Display Picture) Modal */}
       {showDpModal && (
@@ -1377,7 +1392,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <div className="relative">
                 <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-[#00B53F] shadow-md bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
                   {selectedDp ? (
-                    <img src={selectedDp} alt="DP Preview" className="w-full h-full object-cover" />
+                    <img src={selectedDp} alt="DP Preview" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                   ) : displayTitle ? (
                     <span className="font-display text-3xl font-black text-[#00B53F]">
                       {displayTitle.charAt(0).toUpperCase()}
@@ -1387,9 +1402,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                   )}
                 </div>
                 {isCompressingDp && (
-                  <div className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center text-white text-xs font-bold">
-                    Loading...
-                  </div>
+                  <div className="absolute inset-0 rounded-full bg-black/45 ozara-shimmer" />
                 )}
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
@@ -2031,10 +2044,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 className="w-full py-2.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
               >
                 {fcmStatus === 'loading' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Turning on alerts...</span>
-                  </>
+                  <span className="animate-pulse">Turning on alerts...</span>
                 ) : fcmStatus === 'active' ? (
                   <span>Keep Alerts Active</span>
                 ) : (

@@ -14,7 +14,6 @@ import {
   EyeOff,
   Image as ImageIcon,
   Link as LinkIcon,
-  Loader2,
   Plus,
   Trash2,
   Upload,
@@ -268,6 +267,7 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
               <img
                 src={previewSrc}
                 alt="Banner preview"
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center"
               />
               {(title.trim() || subtitle.trim()) && (
@@ -302,11 +302,7 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
               disabled={processingImg}
               className="flex flex-col items-center justify-center gap-2 text-center px-4 cursor-pointer"
             >
-              {processingImg ? (
-                <Loader2 className="w-6 h-6 text-[#00B53F] animate-spin" />
-              ) : (
-                <Upload className="w-6 h-6 text-[#00B53F]" />
-              )}
+              <Upload className={`w-6 h-6 text-[#00B53F] ${processingImg ? 'animate-pulse' : ''}`} />
               <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
                 {processingImg ? 'Fitting image to 2048 × 683...' : 'Tap to upload banner image (2048 × 683 px)'}
               </span>
@@ -399,7 +395,7 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
             disabled={saving || processingImg || !previewSrc}
             className="h-10 px-5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
           >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            {!saving && <Plus className="w-4 h-4" />}
             <span>{saving ? 'Publishing...' : 'Publish to Home Page'}</span>
           </button>
         </div>
@@ -417,9 +413,8 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
         </div>
 
         {loading ? (
-          <div className="py-10 flex items-center justify-center text-xs text-zinc-500 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Loading banners...</span>
+          <div className="space-y-3" aria-busy="true" aria-label="Loading banners">
+            <div className="w-full aspect-[3/1] rounded-xl ozara-shimmer" />
           </div>
         ) : banners.length === 0 ? (
           <p className="text-xs text-zinc-500 text-center py-8 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">

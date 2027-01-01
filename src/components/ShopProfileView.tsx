@@ -33,7 +33,6 @@ import { Listing, ShopProfile, ShopReview } from '../types';
 import { getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
 import { ProductGrid } from './ProductGrid';
-import { OzaraLoader } from './OzaraLoader';
 import { GiftCoinsModal } from './GiftCoinsModal';
 
 interface ShopProfileViewProps {
@@ -834,8 +833,22 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
 
           {/* Reviews List */}
           {loadingReviews ? (
-            <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800">
-              <OzaraLoader variant="section" size="sm" />
+            <div className="space-y-3">
+              {Array.from({ length: 2 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl ozara-shimmer shrink-0" />
+                    <div className="space-y-1.5 flex-1 max-w-[180px]">
+                      <div className="h-3.5 w-3/4 rounded ozara-shimmer" />
+                      <div className="h-3 w-1/2 rounded ozara-shimmer" />
+                    </div>
+                  </div>
+                  <div className="h-3.5 w-full rounded ozara-shimmer" />
+                </div>
+              ))}
             </div>
           ) : reviews.length === 0 ? (
             <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 p-10 text-center space-y-2">

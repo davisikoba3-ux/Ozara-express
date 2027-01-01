@@ -58,7 +58,7 @@ export const HomeBannerSlider: React.FC<HomeBannerSliderProps> = ({ onInternalAc
       aria-label="Featured Home Banner"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative w-full aspect-[3/1] rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-sm group"
+      className="relative w-full aspect-[3/1] lg:aspect-auto lg:h-[240px] xl:h-[270px] rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-sm group"
     >
       {/* Active 2048x683 (3:1) Banner Image */}
       <div

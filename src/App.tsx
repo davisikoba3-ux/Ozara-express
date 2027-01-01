@@ -27,12 +27,12 @@ import { CallView } from './components/CallView';
 import { ReportView } from './components/ReportView';
 import { SavedView } from './components/SavedView';
 import { AccountView } from './components/AccountView';
-import { OzaraLoader } from './components/OzaraLoader';
 import { AuthView } from './components/AuthView';
 import { AdminView, PRIMARY_ADMIN_EMAIL, emailToAdminDocId } from './components/AdminView';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { CategorySlider } from './components/CategorySlider';
+import { CategoryGlyph } from './utils/categoryIcons';
 import { QuickLinksBar } from './components/QuickLinksBar';
 import { TermsView } from './components/TermsView';
 import { CoinsDashboardView } from './components/CoinsDashboardView';
@@ -116,8 +116,6 @@ const createCleanProfilePrefs = (
 export default function App() {
   const [listings, setListings] = useState<Listing[]>(INITIAL_LISTINGS);
   const [isLoadingListings, setIsLoadingListings] = useState<boolean>(true);
-  const [showSplash, setShowSplash] = useState<boolean>(true);
-  const [splashMounted, setSplashMounted] = useState<boolean>(true);
   const [shops, setShops] = useState<ShopProfile[]>([]);
   const [isLoadingShops, setIsLoadingShops] = useState<boolean>(true);
   const [selectedShop, setSelectedShop] = useState<ShopProfile | null>(null);
@@ -2239,31 +2237,10 @@ export default function App() {
     });
   };
 
-  useEffect(() => {
-    if (!showSplash) {
-      const unmountTimer = setTimeout(() => setSplashMounted(false), 320);
-      return () => clearTimeout(unmountTimer);
-    }
-  }, [showSplash]);
-
-  useEffect(() => {
-    const maxTimer = setTimeout(() => setShowSplash(false), 1600);
-    if (!isLoadingListings) {
-      const minTimer = setTimeout(() => setShowSplash(false), 550);
-      return () => {
-        clearTimeout(maxTimer);
-        clearTimeout(minTimer);
-      };
-    }
-    return () => clearTimeout(maxTimer);
-  }, [isLoadingListings]);
-
   const isFullPageMap = activePage === 'rider_jobs' || activePage === 'book_ride';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col font-sans selection:bg-[#00B53F] selection:text-white transition-colors">
-      {splashMounted && <OzaraLoader variant="splash" visible={showSplash} />}
-      
       {/* Sticky Top Header */}
       {!isFullPageMap && (
         <Header
@@ -2641,7 +2618,7 @@ export default function App() {
             onOpenCoins={() => navigateTo('coins', 'account')}
           />
         ) : activePage === 'categories' ? (
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">
             <div className="mb-4 pb-3 border-b border-zinc-200 dark:border-zinc-800 flex items-baseline justify-between gap-2">
               <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
                 All Categories
@@ -2661,8 +2638,8 @@ export default function App() {
             />
           </div>
         ) : (
-          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
-            {filters.category === 'all' && !filters.searchQuery.trim() ? (
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
+            {filters.category === 'all' && !filters.searchQuery.trim() && (
               <>
                 <QuickLinksBar
                   activePage={activePage}
@@ -2694,225 +2671,305 @@ export default function App() {
                   onNavigate={(page) => navigateTo(page, 'home')}
                 />
 
-                <CategorySlider
-                  variant="slider"
-                  listings={publicListings}
-                  selectedCategory={filters.category}
-                  onSelectCategory={(cat) => handleFilterChange({ category: cat })}
-                  onSeeAll={() => navigateTo('categories')}
-                />
+                {/* Mobile & Tablet Category Slider (Desktop uses persistent sidebar below) */}
+                <div className="lg:hidden">
+                  <CategorySlider
+                    variant="slider"
+                    listings={publicListings}
+                    selectedCategory={filters.category}
+                    onSelectCategory={(cat) => handleFilterChange({ category: cat })}
+                    onSeeAll={() => navigateTo('categories')}
+                  />
+                </div>
+              </>
+            )}
 
-                {/* Main Feed Mode Toggle: Items for Sale vs Buyer Requests */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  <div
-                    role="tablist"
-                    aria-label="Marketplace Feed Mode"
-                    className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={feedMode === 'items'}
-                      onClick={() => setFeedMode('items')}
-                      className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
-                        feedMode === 'items'
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      <span>
-                        <ShoppingBag className="w-3.5 h-3.5 text-[#00B53F] ozara-icon-float inline mr-1.5 -mt-0.5" />
-                        Items for Sale
-                      </span>
-                      {!isLoadingListings && (
-                        <span className="font-mono tabular-nums text-[11px] text-[#00B53F]">
-                          {filteredListings.length}
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={feedMode === 'requests'}
-                      onClick={() => setFeedMode('requests')}
-                      className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
-                        feedMode === 'requests'
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      <span>
-                        <HandCoins className="w-3.5 h-3.5 text-[#0F6FFF] ozara-icon-coin inline mr-1.5 -mt-0.5" />
-                        Buyer Requests
-                      </span>
-                      {!isLoadingRequests && (
-                        <span className="font-mono tabular-nums text-[11px] text-[#0F6FFF]">
-                          {activeBuyerRequestsCount}
-                        </span>
-                      )}
-                    </button>
-                  </div>
-
+            {/* Desktop Split Workspace: Sticky Left Category Sidebar + Main Marketplace Feed */}
+            <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
+              <aside
+                aria-label="Desktop Categories"
+                className="hidden lg:block lg:col-span-3 sticky top-20 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-3 shadow-xs space-y-2"
+              >
+                <div className="flex items-center justify-between px-2 pt-1 pb-1.5 border-b border-zinc-100 dark:border-zinc-800">
+                  <h2 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Categories
+                  </h2>
                   <button
                     type="button"
-                    onClick={() => navigateTo('post_request', 'home')}
-                    className="md:hidden h-9 px-3.5 rounded-xl bg-[#0F6FFF] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    onClick={() => navigateTo('categories')}
+                    className="text-[11px] font-semibold text-[#00B53F] hover:underline cursor-pointer"
                   >
-                    + Post Request
+                    See all
                   </button>
                 </div>
 
-                {feedMode === 'items' && (
-                  <CountryCurrencyBar
-                    listings={publicListings}
-                    selectedOrigin={originFilter}
-                    currency={currency}
-                    onSelectOrigin={setOriginFilter}
-                    onChangeCurrency={setCurrency}
-                  />
-                )}
+                <div className="space-y-0.5 max-h-[calc(100vh-180px)] overflow-y-auto pr-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleFilterChange({ category: 'all' })}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                      filters.category === 'all'
+                        ? 'bg-[#00B53F] text-white shadow-xs'
+                        : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                    }`}
+                  >
+                    <span className="truncate">All Categories</span>
+                    <span
+                      className={`font-mono tabular-nums text-[11px] ${
+                        filters.category === 'all' ? 'text-emerald-100' : 'text-zinc-400 dark:text-zinc-500'
+                      }`}
+                    >
+                      {publicListings.length}
+                    </span>
+                  </button>
 
-                {feedMode === 'requests' ? (
-                  <section className="space-y-3">
-                    <BuyerRequestsFeed
-                      requests={filteredBuyerRequests}
-                      isLoading={isLoadingRequests}
-                      userLat={userLat}
-                      userLng={userLng}
-                      currentUserUid={userUid}
-                      onPostRequest={() => navigateTo('post_request', 'home')}
-                      onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
-                      onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
-                      onUpdateStatus={handleUpdateRequestStatus}
-                    />
-                  </section>
-                ) : (
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between px-0.5">
-                      <div className="flex items-baseline gap-2">
-                        <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
-                          {originFilter === 'local'
-                            ? '🇺🇬 Local Items · Uganda (Ozara Ride)'
-                            : originFilter === 'all'
-                            ? 'Latest Listings'
-                            : `Global Items · ${getCountryFlag(originFilter)} ${getCountryDisplayName(originFilter)}`}
-                        </h2>
-                        {!isLoadingListings && (
-                          <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                            {filteredListings.length}
+                  {CATEGORY_LIST.map((cat) => {
+                    const isSelected = filters.category === cat.id;
+                    const count = publicListings.filter((l) => l.category === cat.id).length;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleFilterChange({ category: isSelected ? 'all' : cat.id })}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] font-semibold'
+                            : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className={`w-6 h-6 rounded-lg ${cat.tintBg} flex items-center justify-center shrink-0`}>
+                            <CategoryGlyph categoryId={cat.id} className="w-3.5 h-3.5" selected={isSelected} />
+                          </span>
+                          <span className="truncate">{cat.name}</span>
+                        </span>
+                        {count > 0 && (
+                          <span className="font-mono tabular-nums text-[10px] text-zinc-400 dark:text-zinc-500 shrink-0">
+                            {count}
                           </span>
                         )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              <div className="lg:col-span-9 min-w-0 space-y-4">
+                {filters.category === 'all' && !filters.searchQuery.trim() ? (
+                  <>
+                    {/* Main Feed Mode Toggle: Items for Sale vs Buyer Requests */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 lg:pt-0">
+                      <div
+                        role="tablist"
+                        aria-label="Marketplace Feed Mode"
+                        className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={feedMode === 'items'}
+                          onClick={() => setFeedMode('items')}
+                          className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                            feedMode === 'items'
+                              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <span>
+                            <ShoppingBag className="w-3.5 h-3.5 text-[#00B53F] ozara-icon-float inline mr-1.5 -mt-0.5" />
+                            Items for Sale
+                          </span>
+                          {!isLoadingListings && (
+                            <span className="font-mono tabular-nums text-[11px] text-[#00B53F]">
+                              {filteredListings.length}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={feedMode === 'requests'}
+                          onClick={() => setFeedMode('requests')}
+                          className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                            feedMode === 'requests'
+                              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          <span>
+                            <HandCoins className="w-3.5 h-3.5 text-[#0F6FFF] ozara-icon-coin inline mr-1.5 -mt-0.5" />
+                            Buyer Requests
+                          </span>
+                          {!isLoadingRequests && (
+                            <span className="font-mono tabular-nums text-[11px] text-[#0F6FFF]">
+                              {activeBuyerRequestsCount}
+                            </span>
+                          )}
+                        </button>
                       </div>
+
                       <button
                         type="button"
-                        onClick={() => navigateTo('shops')}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
+                        onClick={() => navigateTo('post_request', 'home')}
+                        className="md:hidden h-9 px-3.5 rounded-xl bg-[#0F6FFF] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                       >
-                        <span>Explore Shops</span>
-                        <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
+                        + Post Request
                       </button>
                     </div>
-                    <ProductGrid
-                      listings={filteredListings}
-                      isLoading={isLoadingListings}
-                      savedIds={savedIds}
-                      currentUserUid={userUid}
-                      currency={currency}
-                      onToggleSave={handleToggleSave}
-                      onSelectListing={handleSelectListing}
-                      onResetFilters={resetFilters}
-                    />
-                  </section>
-                )}
-              </>
-            ) : (
-              <div className="space-y-4 animate-fade-in">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
-                  >
-                    ← Back
-                  </button>
-                  <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
-                    <button
-                      type="button"
-                      onClick={() => setFeedMode('items')}
-                      className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        feedMode === 'items'
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      Items ({filteredListings.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFeedMode('requests')}
-                      className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        feedMode === 'requests'
-                          ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      Requests ({activeBuyerRequestsCount})
-                    </button>
-                  </div>
-                  <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
-                    {filters.category !== 'all'
-                      ? CATEGORY_LIST.find((c) => c.id === filters.category)?.name || 'Category'
-                      : `"${filters.searchQuery}"`}
-                  </h2>
-                </div>
 
-                {feedMode === 'requests' ? (
-                  <BuyerRequestsFeed
-                    requests={filteredBuyerRequests}
-                    isLoading={isLoadingRequests}
-                    userLat={userLat}
-                    userLng={userLng}
-                    currentUserUid={userUid}
-                    onPostRequest={() => navigateTo('post_request', 'home')}
-                    onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
-                    onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
-                    onUpdateStatus={handleUpdateRequestStatus}
-                  />
-                ) : (
-                  <>
-                    <CountryCurrencyBar
-                      listings={publicListings}
-                      selectedOrigin={originFilter}
-                      currency={currency}
-                      onSelectOrigin={setOriginFilter}
-                      onChangeCurrency={setCurrency}
-                    />
+                    {feedMode === 'items' && (
+                      <CountryCurrencyBar
+                        listings={publicListings}
+                        selectedOrigin={originFilter}
+                        currency={currency}
+                        onSelectOrigin={setOriginFilter}
+                        onChangeCurrency={setCurrency}
+                      />
+                    )}
 
-                    <FilterBar
-                      filters={filters}
-                      detectedCity={detectedCity}
-                      isAdmin={isAdmin}
-                      isLocating={isLocating}
-                      onDetectGps={handleDetectGps}
-                      onFilterChange={handleFilterChange}
-                      onResetFilters={resetFilters}
-                      totalCount={filteredListings.length}
-                    />
-
-                    <ProductGrid
-                      listings={filteredListings}
-                      isLoading={isLoadingListings}
-                      savedIds={savedIds}
-                      currentUserUid={userUid}
-                      currency={currency}
-                      onToggleSave={handleToggleSave}
-                      onSelectListing={handleSelectListing}
-                      onResetFilters={resetFilters}
-                    />
+                    {feedMode === 'requests' ? (
+                      <section className="space-y-3">
+                        <BuyerRequestsFeed
+                          requests={filteredBuyerRequests}
+                          isLoading={isLoadingRequests}
+                          userLat={userLat}
+                          userLng={userLng}
+                          currentUserUid={userUid}
+                          onPostRequest={() => navigateTo('post_request', 'home')}
+                          onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
+                          onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
+                          onUpdateStatus={handleUpdateRequestStatus}
+                        />
+                      </section>
+                    ) : (
+                      <section className="space-y-3">
+                        <div className="flex items-center justify-between px-0.5">
+                          <div className="flex items-baseline gap-2">
+                            <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950 dark:text-white">
+                              {originFilter === 'local'
+                                ? '🇺🇬 Local Items · Uganda (Ozara Ride)'
+                                : originFilter === 'all'
+                                ? 'Latest Listings'
+                                : `Global Items · ${getCountryFlag(originFilter)} ${getCountryDisplayName(originFilter)}`}
+                            </h2>
+                            {!isLoadingListings && (
+                              <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                                {filteredListings.length}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigateTo('shops')}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F6FFF] hover:underline cursor-pointer"
+                          >
+                            <span>Explore Shops</span>
+                            <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
+                          </button>
+                        </div>
+                        <ProductGrid
+                          listings={filteredListings}
+                          isLoading={isLoadingListings}
+                          savedIds={savedIds}
+                          currentUserUid={userUid}
+                          currency={currency}
+                          onToggleSave={handleToggleSave}
+                          onSelectListing={handleSelectListing}
+                          onResetFilters={resetFilters}
+                        />
+                      </section>
+                    )}
                   </>
+                ) : (
+                  <div className="space-y-4 animate-fade-in">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:text-[#00B53F] transition cursor-pointer"
+                      >
+                        ← Back
+                      </button>
+                      <div className="inline-flex p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => setFeedMode('items')}
+                          className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            feedMode === 'items'
+                              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          Items ({filteredListings.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeedMode('requests')}
+                          className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            feedMode === 'requests'
+                              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-xs'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          Requests ({activeBuyerRequestsCount})
+                        </button>
+                      </div>
+                      <h2 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white truncate">
+                        {filters.category !== 'all'
+                          ? CATEGORY_LIST.find((c) => c.id === filters.category)?.name || 'Category'
+                          : `"${filters.searchQuery}"`}
+                      </h2>
+                    </div>
+
+                    {feedMode === 'requests' ? (
+                      <BuyerRequestsFeed
+                        requests={filteredBuyerRequests}
+                        isLoading={isLoadingRequests}
+                        userLat={userLat}
+                        userLng={userLng}
+                        currentUserUid={userUid}
+                        onPostRequest={() => navigateTo('post_request', 'home')}
+                        onMakeOffer={(req) => setOfferModalState({ request: req, mode: 'offer' })}
+                        onViewOffers={(req) => setOfferModalState({ request: req, mode: 'view' })}
+                        onUpdateStatus={handleUpdateRequestStatus}
+                      />
+                    ) : (
+                      <>
+                        <CountryCurrencyBar
+                          listings={publicListings}
+                          selectedOrigin={originFilter}
+                          currency={currency}
+                          onSelectOrigin={setOriginFilter}
+                          onChangeCurrency={setCurrency}
+                        />
+
+                        <FilterBar
+                          filters={filters}
+                          detectedCity={detectedCity}
+                          isAdmin={isAdmin}
+                          isLocating={isLocating}
+                          onDetectGps={handleDetectGps}
+                          onFilterChange={handleFilterChange}
+                          onResetFilters={resetFilters}
+                          totalCount={filteredListings.length}
+                        />
+
+                        <ProductGrid
+                          listings={filteredListings}
+                          isLoading={isLoadingListings}
+                          savedIds={savedIds}
+                          currentUserUid={userUid}
+                          currency={currency}
+                          onToggleSave={handleToggleSave}
+                          onSelectListing={handleSelectListing}
+                          onResetFilters={resetFilters}
+                        />
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
+            </div>
           </div>
         )}
       </main>

@@ -8,7 +8,6 @@ import {
   Eye,
   FileText,
   Image as ImageIcon,
-  Loader2,
   Plus,
   Search,
   ShoppingCart,
@@ -719,9 +718,17 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
           </div>
 
           {loadingBooks ? (
-            <div className="py-16 flex items-center justify-center gap-2 text-xs text-zinc-500">
-              <Loader2 className="w-5 h-5 animate-spin text-[#00B53F]" />
-              <span>Loading Shelf Sprout...</span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4" aria-busy="true" aria-label="Loading Shelf Sprout">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-2.5"
+                >
+                  <div className="aspect-[2/3] w-full rounded-xl ozara-shimmer" />
+                  <div className="h-3.5 w-4/5 rounded ozara-shimmer" />
+                  <div className="h-3 w-1/2 rounded ozara-shimmer" />
+                </div>
+              ))}
             </div>
           ) : filteredBooks.length === 0 ? (
             <div className="py-16 px-4 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-3">
@@ -1132,10 +1139,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               className="w-full h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               {placingOrder ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Placing Order...</span>
-                </>
+                <span>Placing Order...</span>
               ) : (
                 <span>{userUid ? 'Place Order' : 'Sign In to Checkout'}</span>
               )}
@@ -1193,7 +1197,9 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                   {coverUrl ? (
                     <img src={coverUrl} alt="Book cover" className="w-full h-full object-cover" />
                   ) : uploadingCover ? (
-                    <Loader2 className="w-5 h-5 text-[#00B53F] animate-spin" />
+                    <div className="w-full h-full ozara-shimmer flex items-center justify-center">
+                      <span className="text-[10px] font-bold text-zinc-600 dark:text-zinc-300">Uploading...</span>
+                    </div>
                   ) : (
                     <>
                       <ImageIcon className="w-5 h-5 text-[#00B53F]" />
@@ -1345,10 +1351,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 className="flex-1 h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {publishing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Publishing...</span>
-                  </>
+                  <span>Publishing...</span>
                 ) : (
                   <span>Publish Book</span>
                 )}
@@ -1406,10 +1409,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
 
             {/* PDF Page Switcher */}
             {loadingPages ? (
-              <div className="py-16 flex items-center justify-center gap-2 text-xs text-zinc-500">
-                <Loader2 className="w-5 h-5 animate-spin text-[#00B53F]" />
-                <span>Opening PDF pages...</span>
-              </div>
+              <div className="h-64 rounded-2xl ozara-shimmer" aria-busy="true" aria-label="Loading PDF preview" />
             ) : activePages.length === 0 ? (
               <p className="text-xs text-zinc-500 text-center py-10 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
                 No preview pages available for this book yet.

@@ -20,7 +20,6 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { doc, onSnapshot, setDoc, updateDoc } from '../firebase';
 import { formatUGX } from '../utils/format';
-import { OzaraLoader } from './OzaraLoader';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 import { KAMPALA_CENTER } from '../utils/kampalaDelivery';
 import { detectGpsLocation } from '../utils/locationDetect';
@@ -291,8 +290,16 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
           </button>
         </div>
       ) : loading ? (
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-          <OzaraLoader variant="section" size="sm" />
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl ozara-shimmer shrink-0" />
+            <div className="space-y-2 flex-1 max-w-xs">
+              <div className="h-4 w-2/3 rounded ozara-shimmer" />
+              <div className="h-3 w-1/2 rounded ozara-shimmer" />
+            </div>
+          </div>
+          <div className="h-10 w-full rounded-xl ozara-shimmer" />
+          <div className="h-10 w-full rounded-xl ozara-shimmer" />
         </div>
       ) : (
         <>
