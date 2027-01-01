@@ -544,7 +544,7 @@ async function startServer() {
       });
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: 'gemini-3.5-flash-lite',
         input: inputPrompt,
         system_instruction: systemInstruction,
         store: false,
@@ -557,9 +557,10 @@ async function startServer() {
         });
       }
 
-      return res.json({ reply, agent: 'EMMA AI', model: 'gemini-helium' });
+      return res.json({ reply, agent: 'EMMA AI', model: 'gemini-3.5-flash-lite' });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      console.error('EMMA AI support error:', message);
       const status =
         typeof (err as { status?: unknown })?.status === 'number'
           ? (err as { status: number }).status

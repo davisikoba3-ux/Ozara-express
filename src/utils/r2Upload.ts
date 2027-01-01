@@ -176,3 +176,61 @@ export async function uploadImageToR2(
 
   return normalizeUploadedImageUrl(data.url);
 }
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 1 : 2)} MB`;
+}
+
+/**
+ * Uploads a PDF File directly to the Cloudflare R2 Worker via POST FormData
+ * (field name 'file') and returns the public R2 https:// PDF URL.
+ */
+export async function uploadPdfToR2(file: File, maxSizeBytes = 25 * 1024 * 1024): Promise<string> {
+  if (!file || file.size === 0) {
+    throw new Error('Selected PDF file is empty.');
+  }
+  const isPdf =
+    file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  if (!isPdf) {
+    throw new Error('Please choose a valid PDF (.pdf) file.');
+  }
+  if (file.size > maxSizeBytes) {
+    throw new Error(`PDF file is too large. Maximum size is ${formatFileSize(maxSizeBytes)}.`);
+  }
+
+  const safeName = file.name.toLowerCase().endsWith('.pdf')
+    ? file.name
+    : `${file.name}.pdf`;
+
+  const workerUrl = (import.meta.env.VITE_R2_UPLOAD_URL || DEFAULT_R2_WORKER_URL).trim();
+  const formData = new FormData();
+  formData.append('file', file, safeName);
+
+  const response = await fetch(workerUrl, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let errText = `PDF upload failed (HTTP ${response.status})`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.error) errText = String(errJson.error);
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(errText);
+  }
+
+  const data = (await response.json()) as { url?: string; error?: string };
+  if (!data?.url || typeof data.url !== 'string') {
+    throw new Error(data?.error || 'Cloudflare R2 worker did not return a PDF URL.');
+  }
+
+  return normalizeUploadedImageUrl(data.url);
+}
+

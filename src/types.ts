@@ -462,6 +462,15 @@ export interface ShelfBookPage {
   createdAt: number;
 }
 
+export interface ShelfBookMeta {
+  pdfUrl?: string;
+  pdfName?: string;
+  pdfSizeBytes?: number;
+  accessMode: 'free' | 'paid';
+  paymentPhone?: string;
+  paymentInstructions?: string;
+}
+
 export interface ShelfCartItem {
   bookId: string;
   title: string;
@@ -469,6 +478,8 @@ export interface ShelfCartItem {
   authorName: string;
   coverUrl: string;
   priceUgx: number;
+  approvalStatus?: 'pending' | 'approved' | 'declined';
+  paymentRef?: string;
 }
 
 export interface ShelfOrder {
@@ -482,5 +493,3 @@ export interface ShelfOrder {
   status: 'pending' | 'confirmed' | 'delivered';
   createdAt: number;
 }
-
-

@@ -756,3 +756,22 @@
   }
 }
 
+/* Classic 12-blade iOS Activity Indicator fade animation */
+@keyframes ozaraIosBladeFade {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.16;
+  }
+}
+
+.ozara-ios-blade {
+  animation: ozaraIosBladeFade 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ozara-ios-blade {
+    animation-duration: 2.2s;
+  }
+}

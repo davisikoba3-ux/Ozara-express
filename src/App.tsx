@@ -47,7 +47,13 @@ import { MakeOfferModal } from './components/MakeOfferModal';
 import { BookRideView } from './components/BookRideView';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ConfirmDialog, ConfirmVariant } from './components/ConfirmDialog';
-import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './components/NotificationPopup';
+import {
+  NotificationPopupStack,
+  NotificationPopupItem,
+  PopupTone,
+  inferPopupTone,
+} from './components/NotificationPopup';
+import { playNotificationSound } from './utils/sound';
 import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { ShelfSproutView } from './components/ShelfSproutView';
 import { CountryCurrencyBar } from './components/CountryCurrencyBar';
@@ -210,14 +216,16 @@ export default function App() {
       }
     ) => {
       const id = `pop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const durationMs = opts?.durationMs ?? (opts?.tone === 'alert' ? 6000 : 3800);
+      const tone = opts?.tone ?? inferPopupTone(msg);
+      const durationMs = opts?.durationMs ?? (tone === 'alert' ? 6000 : 3800);
+      playNotificationSound(tone);
       setPopups((prev) => [
         ...prev.slice(-2),
         {
           id,
           title: opts?.title,
           message: msg,
-          tone: opts?.tone,
+          tone,
           durationMs,
           actionLabel: opts?.actionLabel,
           onAction: opts?.onAction,
@@ -257,10 +265,10 @@ export default function App() {
     }
   };
 
-  // Light mode by default (users can toggle Dark mode anytime)
+  // Light mode by default (Dark mode stays available deep inside Menu)
   const [isDark, setIsDark] = useState<boolean>(() => {
-    if (!localStorage.getItem('ozara_light_default_v1')) {
-      localStorage.setItem('ozara_light_default_v1', '1');
+    if (!localStorage.getItem('ozara_light_default_v2')) {
+      localStorage.setItem('ozara_light_default_v2', '1');
       localStorage.setItem('ozara_dark_mode', 'false');
       return false;
     }

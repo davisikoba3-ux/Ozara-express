@@ -15,6 +15,7 @@ import {
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
+import { OzaraSpinnerRing } from './OzaraLoader';
 import { formatLastSeen, formatProductSpent } from '../utils/presence';
 import { isPresenceOnline, UserPresenceRecord } from '../hooks/useUserPresence';
 import {
@@ -398,34 +399,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       const replyText = data.reply.trim();
       const replyTime = Date.now();
+      const localReplyId = `emma_${replyTime}`;
 
       if (userUid && auth.currentUser && selectedChatId !== 'chat_support_guest') {
-        const replyRef = await addDoc(collection(db, 'chats', selectedChatId, 'messages'), {
-          senderId: 'emma_ai',
-          senderName: 'EMMA AI',
-          text: replyText.slice(0, 2000),
-          createdAt: replyTime,
-        });
-
-        if (activeThreadPayload) {
-          await setDoc(
-            doc(db, 'chats', selectedChatId),
-            {
-              ...activeThreadPayload,
-              lastMessage: replyText.slice(0, 500),
-              updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            },
-            { merge: true }
-          );
-        }
-
+        // Always show the reply immediately so slow/blocked database writes never hide EMMA AI's answer
         setThreadMessages((prev) =>
-          prev.some((m) => m.id === replyRef.id)
+          prev.some((m) => m.id === localReplyId)
             ? prev
             : [
                 ...prev,
                 {
-                  id: replyRef.id,
+                  id: localReplyId,
                   senderId: 'emma_ai',
                   senderName: 'EMMA AI',
                   text: replyText,
@@ -433,17 +417,51 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 },
               ]
         );
+        playNotificationSound('message');
+
+        try {
+          const replyRef = await addDoc(collection(db, 'chats', selectedChatId, 'messages'), {
+            senderId: 'emma_ai',
+            senderName: 'EMMA AI',
+            text: replyText.slice(0, 2000),
+            createdAt: replyTime,
+          });
+
+          if (replyRef?.id && replyRef.id !== localReplyId) {
+            setThreadMessages((prev) => {
+              if (prev.some((m) => m.id === replyRef.id)) {
+                return prev.filter((m) => m.id !== localReplyId);
+              }
+              return prev.map((m) => (m.id === localReplyId ? { ...m, id: replyRef.id } : m));
+            });
+          }
+
+          if (activeThreadPayload) {
+            await setDoc(
+              doc(db, 'chats', selectedChatId),
+              {
+                ...activeThreadPayload,
+                lastMessage: replyText.slice(0, 500),
+                updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              },
+              { merge: true }
+            );
+          }
+        } catch {
+          // Keep the reply visible even if database persistence fails
+        }
       } else {
         setGuestSupportMessages((prev) => [
           ...prev,
           {
-            id: `emma_${replyTime}`,
+            id: localReplyId,
             senderId: 'emma_ai',
             senderName: 'EMMA AI',
             text: replyText,
             createdAt: replyTime,
           },
         ]);
+        playNotificationSound('message');
       }
     } catch {
       setChatError('Unable to reach EMMA AI Support right now. Please check your connection.');
@@ -993,7 +1011,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       <span className="text-[10px] text-[#0F6FFF] dark:text-blue-400 font-semibold mb-0.5 px-1">
                         EMMA AI
                       </span>
-                      <div className="w-44 h-9 rounded-2xl rounded-bl-xs ozara-shimmer border border-blue-100 dark:border-blue-900/40" />
+                      <div className="inline-flex items-center gap-2.5 bg-white dark:bg-zinc-800 border border-blue-200/80 dark:border-blue-900/60 rounded-2xl rounded-bl-xs px-3.5 py-2.5 text-xs text-zinc-600 dark:text-zinc-300 shadow-2xs">
+                        <OzaraSpinnerRing size="xs" />
+                        <span>EMMA AI is replying...</span>
+                      </div>
                     </div>
                   )}
                 </div>

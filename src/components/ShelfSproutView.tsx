@@ -4,16 +4,23 @@ import {
   Award,
   BookOpen,
   Check,
+  CheckCircle2,
+  Clock,
   Download,
   Eye,
   FileText,
   Image as ImageIcon,
+  Lock,
+  Phone,
   Plus,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Trash2,
+  Unlock,
   Upload,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   collection,
@@ -26,20 +33,21 @@ import {
   query,
   setDoc,
   updateDoc,
-  where,
 } from '../firebase';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ShelfBook,
   ShelfBookGenre,
+  ShelfBookMeta,
   ShelfBookPage,
   ShelfCartItem,
   ShelfOrder,
 } from '../types';
 import { formatUGX } from '../utils/format';
-import { uploadImageToR2 } from '../utils/r2Upload';
+import { formatFileSize, uploadImageToR2, uploadPdfToR2 } from '../utils/r2Upload';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PopupTone } from './NotificationPopup';
+import { OzaraSpinnerRing } from './OzaraLoader';
 
 interface ShelfSproutViewProps {
   userUid: string | null;
@@ -52,7 +60,7 @@ interface ShelfSproutViewProps {
   onShowToast: (msg: string, opts?: { title?: string; tone?: PopupTone }) => void;
 }
 
-type ShelfTab = 'library' | 'leaderboard' | 'my_books' | 'cart';
+type ShelfTab = 'library' | 'approvals' | 'leaderboard' | 'my_books' | 'cart';
 
 const GENRES: ShelfBookGenre[] = [
   'Novel',
@@ -66,8 +74,72 @@ const GENRES: ShelfBookGenre[] = [
 ];
 
 const CART_STORAGE_KEY = 'ozara_shelf_cart_v1';
-const MAX_PDF_PAGES = 4;
-const MAX_SINGLE_PDF_DATAURL = 820000; // ~600 KB binary PDF safely inside Firestore 1MB doc limit
+const MAX_PDF_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB via Cloudflare R2
+const META_START = '<!--ozara_meta:';
+const META_END = '-->';
+
+function parseBookMeta(book: ShelfBook): {
+  synopsis: string;
+  meta: ShelfBookMeta;
+} {
+  const raw = book.synopsis || '';
+  const startIdx = raw.indexOf(META_START);
+  const endIdx = startIdx >= 0 ? raw.indexOf(META_END, startIdx + META_START.length) : -1;
+
+  const fallbackAccess: 'free' | 'paid' = (book.priceUgx || 0) > 0 ? 'paid' : 'free';
+  let meta: ShelfBookMeta = { accessMode: fallbackAccess };
+  let cleanSynopsis = raw;
+
+  if (startIdx >= 0 && endIdx > startIdx) {
+    const jsonStr = raw.slice(startIdx + META_START.length, endIdx);
+    cleanSynopsis = (raw.slice(0, startIdx) + raw.slice(endIdx + META_END.length)).trim();
+    try {
+      const parsed = JSON.parse(jsonStr) as Partial<ShelfBookMeta>;
+      meta = {
+        accessMode: parsed.accessMode === 'paid' || parsed.accessMode === 'free'
+          ? parsed.accessMode
+          : fallbackAccess,
+        pdfUrl: typeof parsed.pdfUrl === 'string' ? parsed.pdfUrl : undefined,
+        pdfName: typeof parsed.pdfName === 'string' ? parsed.pdfName : undefined,
+        pdfSizeBytes: typeof parsed.pdfSizeBytes === 'number' ? parsed.pdfSizeBytes : undefined,
+        paymentPhone: typeof parsed.paymentPhone === 'string' ? parsed.paymentPhone : undefined,
+        paymentInstructions:
+          typeof parsed.paymentInstructions === 'string' ? parsed.paymentInstructions : undefined,
+      };
+    } catch {
+      // Ignore malformed metadata comment and fall back to price
+    }
+  }
+
+  return { synopsis: cleanSynopsis, meta };
+}
+
+function encodeBookSynopsis(plainSynopsis: string, meta: ShelfBookMeta): string {
+  const clean = plainSynopsis.trim().slice(0, 900);
+  const compactMeta: Record<string, string | number> = {
+    accessMode: meta.accessMode,
+  };
+  if (meta.pdfUrl) compactMeta.pdfUrl = meta.pdfUrl;
+  if (meta.pdfName) compactMeta.pdfName = meta.pdfName.slice(0, 120);
+  if (typeof meta.pdfSizeBytes === 'number' && meta.pdfSizeBytes > 0) {
+    compactMeta.pdfSizeBytes = Math.round(meta.pdfSizeBytes);
+  }
+  if (meta.paymentPhone?.trim()) compactMeta.paymentPhone = meta.paymentPhone.trim().slice(0, 60);
+  if (meta.paymentInstructions?.trim()) {
+    compactMeta.paymentInstructions = meta.paymentInstructions.trim().slice(0, 220);
+  }
+  const tag = `${META_START}${JSON.stringify(compactMeta)}${META_END}`;
+  return clean ? `${clean}\n\n${tag}` : tag;
+}
+
+function getOrderItemState(order: ShelfOrder, bookId: string): 'approved' | 'declined' | 'pending' {
+  const matched = order.items?.find((i) => i.bookId === bookId);
+  if (matched?.approvalStatus === 'declined') return 'declined';
+  if (matched?.approvalStatus === 'approved' || order.status === 'confirmed' || order.status === 'delivered') {
+    return 'approved';
+  }
+  return 'pending';
+}
 
 function compressCoverTo2x3(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -121,37 +193,6 @@ function compressCoverTo2x3(file: File): Promise<string> {
   });
 }
 
-function readPdfAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      reject(new Error(`"${file.name}" must be a PDF file.`));
-      return;
-    }
-    if (file.size > 600 * 1024) {
-      reject(new Error(`"${file.name}" is too large. Keep each PDF page under 600 KB.`));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Could not read "${file.name}".`));
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      if (result.length > MAX_SINGLE_PDF_DATAURL) {
-        reject(new Error(`"${file.name}" exceeds the max page size. Compress it slightly and retry.`));
-        return;
-      }
-      resolve(result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-interface PendingPdfPage {
-  fileName: string;
-  mimeType: string;
-  dataUrl: string;
-  sizeKb: number;
-}
-
 export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
   userUid,
   userEmail,
@@ -164,6 +205,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
 }) => {
   const [tab, setTab] = useState<ShelfTab>('library');
   const [books, setBooks] = useState<ShelfBook[]>([]);
+  const [allOrders, setAllOrders] = useState<ShelfOrder[]>([]);
   const [loadingBooks, setLoadingBooks] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState<ShelfBookGenre | 'All'>('All');
@@ -184,35 +226,49 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     } catch {}
   }, [cart]);
 
-  // Buyer orders
-  const [myOrders, setMyOrders] = useState<ShelfOrder[]>([]);
-
   // Upload modal state
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [title, setTitle] = useState('');
   const [authorName, setAuthorName] = useState(userName || '');
   const [genre, setGenre] = useState<ShelfBookGenre>('Novel');
+  const [accessMode, setAccessMode] = useState<'free' | 'paid'>('free');
   const [priceInput, setPriceInput] = useState('');
+  const [paymentPhone, setPaymentPhone] = useState(userPhone || '');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
   const [synopsis, setSynopsis] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
-  const [pdfPages, setPdfPages] = useState<PendingPdfPage[]>([]);
+  const [uploadedPdf, setUploadedPdf] = useState<{
+    url: string;
+    fileName: string;
+    sizeBytes: number;
+  } | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
-  // Reader / Preview modal state
+  // Reader / Payment Gate modal state
   const [activeBook, setActiveBook] = useState<ShelfBook | null>(null);
   const [activePages, setActivePages] = useState<ShelfBookPage[]>([]);
   const [loadingPages, setLoadingPages] = useState(false);
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
 
+  // Single-book payment request form state
+  const [payerName, setPayerName] = useState(userName || '');
+  const [payerPhone, setPayerPhone] = useState(userPhone || '');
+  const [paymentRef, setPaymentRef] = useState('');
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+
   // Cart checkout state
   const [buyerName, setBuyerName] = useState(userName || '');
   const [buyerPhone, setBuyerPhone] = useState(userPhone || '');
+  const [cartPaymentRef, setCartPaymentRef] = useState('');
   const [orderNote, setOrderNote] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
+
+  // Approval action state
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Delete confirmation state
   const [bookToDelete, setBookToDelete] = useState<ShelfBook | null>(null);
@@ -221,12 +277,15 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
   useEffect(() => {
     if (userName && !authorName) setAuthorName(userName);
     if (userName && !buyerName) setBuyerName(userName);
+    if (userName && !payerName) setPayerName(userName);
     if (userPhone && !buyerPhone) setBuyerPhone(userPhone);
+    if (userPhone && !payerPhone) setPayerPhone(userPhone);
+    if (userPhone && !paymentPhone) setPaymentPhone(userPhone);
   }, [userName, userPhone]);
 
-  // Live books stream from Firestore
+  // Live books stream
   useEffect(() => {
-    const q = query(collection(db, 'shelf_books'), limit(60));
+    const q = query(collection(db, 'shelf_books'), limit(80));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -244,29 +303,84 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     return () => unsub();
   }, []);
 
-  // Buyer's own orders
+  // Live orders stream (used for both buyer unlock status & author approval requests)
   useEffect(() => {
     if (!userUid) {
-      setMyOrders([]);
+      setAllOrders([]);
       return;
     }
-    const q = query(
-      collection(db, 'shelf_orders'),
-      where('buyerId', '==', userUid),
-      limit(20)
-    );
+    const q = query(collection(db, 'shelf_orders'), limit(120));
     const unsub = onSnapshot(
       q,
       (snap) => {
         const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<ShelfOrder, 'id'>) }))
+          .map((d) => {
+            const raw = d.data() as Omit<ShelfOrder, 'id'>;
+            return {
+              id: d.id,
+              ...raw,
+              items: Array.isArray(raw.items) ? raw.items : [],
+            };
+          })
           .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setMyOrders(list);
+        setAllOrders(list);
       },
       () => {}
     );
     return () => unsub();
   }, [userUid]);
+
+  const myOrders = useMemo(() => {
+    if (!userUid) return [];
+    return allOrders.filter((ord) => ord.buyerId === userUid);
+  }, [allOrders, userUid]);
+
+  // Orders containing at least one book uploaded by current user (or all for admin)
+  const incomingApprovals = useMemo(() => {
+    if (!userUid) return [];
+    return allOrders.filter((ord) => {
+      if (isAdmin) return ord.items.length > 0 && ord.totalUgx > 0;
+      return ord.items.some((item) => item.authorId === userUid);
+    });
+  }, [allOrders, userUid, isAdmin]);
+
+  const pendingApprovalsCount = useMemo(() => {
+    if (!userUid) return 0;
+    return incomingApprovals.filter((ord) => {
+      const relevantItems = isAdmin
+        ? ord.items
+        : ord.items.filter((i) => i.authorId === userUid);
+      return relevantItems.some((item) => getOrderItemState(ord, item.bookId) === 'pending');
+    }).length;
+  }, [incomingApprovals, userUid, isAdmin]);
+
+  // Helper: check buyer's access status for a given book
+  const getBookAccessState = (book: ShelfBook): 'free' | 'owner' | 'approved' | 'pending' | 'declined' | 'locked' => {
+    const { meta } = parseBookMeta(book);
+    if (meta.accessMode === 'free' || (book.priceUgx || 0) <= 0) return 'free';
+    if (isAdmin || (userUid && book.authorId === userUid)) return 'owner';
+    if (!userUid) return 'locked';
+
+    let hasPending = false;
+    let hasDeclined = false;
+    for (const ord of myOrders) {
+      if (!ord.items.some((i) => i.bookId === book.id)) continue;
+      const st = getOrderItemState(ord, book.id);
+      if (st === 'approved') return 'approved';
+      if (st === 'pending') hasPending = true;
+      if (st === 'declined') hasDeclined = true;
+    }
+    if (hasPending) return 'pending';
+    if (hasDeclined) return 'declined';
+    return 'locked';
+  };
+
+  const getLatestOrderForBook = (bookId: string): ShelfOrder | null => {
+    for (const ord of myOrders) {
+      if (ord.items.some((i) => i.bookId === bookId)) return ord;
+    }
+    return null;
+  };
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -286,7 +400,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     return books.filter((b) => b.authorId === userUid);
   }, [books, userUid]);
 
-  // Real Best Writers Leaderboard aggregated from Firestore books
+  // Real Best Writers Leaderboard
   const writersLeaderboard = useMemo(() => {
     const map = new Map<
       string,
@@ -327,6 +441,8 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     [cart]
   );
 
+  const cartHasPaidBook = useMemo(() => cart.some((item) => (item.priceUgx || 0) > 0), [cart]);
+
   const isInCart = (bookId: string) => cart.some((c) => c.bookId === bookId);
 
   const handleAddToCart = (book: ShelfBook) => {
@@ -356,13 +472,38 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     setActiveBook(book);
     setActivePages([]);
     setCurrentPageIdx(0);
-    setLoadingPages(true);
+    setPaymentRef('');
 
-    // Increment reads counter safely (public read metric)
     updateDoc(doc(db, 'shelf_books', book.id), {
       readsCount: increment(1),
     }).catch(() => {});
 
+    const access = getBookAccessState(book);
+    const canViewContent = access === 'free' || access === 'owner' || access === 'approved';
+    const { meta } = parseBookMeta(book);
+
+    if (!canViewContent) {
+      setLoadingPages(false);
+      return;
+    }
+
+    if (meta.pdfUrl) {
+      setActivePages([
+        {
+          id: 'pdf_main',
+          authorId: book.authorId,
+          pageNumber: 1,
+          fileName: meta.pdfName || `${book.title}.pdf`,
+          mimeType: 'application/pdf',
+          dataUrl: meta.pdfUrl,
+          createdAt: book.createdAt,
+        },
+      ]);
+      setLoadingPages(false);
+      return;
+    }
+
+    setLoadingPages(true);
     try {
       const snap = await getDocs(collection(db, 'shelf_books', book.id, 'pages'));
       const loaded = snap.docs
@@ -370,17 +511,55 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         .sort((a, b) => a.pageNumber - b.pageNumber);
       setActivePages(loaded);
     } catch {
-      onShowToast('Could not load preview pages right now.', { title: 'Notice', tone: 'error' });
+      onShowToast('Could not load this PDF right now.', { title: 'Notice', tone: 'error' });
     } finally {
       setLoadingPages(false);
     }
   };
 
+  // Keep open modal PDF synced when author approves while buyer has modal open
+  useEffect(() => {
+    if (!activeBook) return;
+    const access = getBookAccessState(activeBook);
+    const canView = access === 'free' || access === 'owner' || access === 'approved';
+    if (!canView || activePages.length > 0 || loadingPages) return;
+
+    const { meta } = parseBookMeta(activeBook);
+    if (meta.pdfUrl) {
+      setActivePages([
+        {
+          id: 'pdf_main',
+          authorId: activeBook.authorId,
+          pageNumber: 1,
+          fileName: meta.pdfName || `${activeBook.title}.pdf`,
+          mimeType: 'application/pdf',
+          dataUrl: meta.pdfUrl,
+          createdAt: activeBook.createdAt,
+        },
+      ]);
+      return;
+    }
+
+    setLoadingPages(true);
+    getDocs(collection(db, 'shelf_books', activeBook.id, 'pages'))
+      .then((snap) => {
+        const loaded = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ShelfBookPage, 'id'>) }))
+          .sort((a, b) => a.pageNumber - b.pageNumber);
+        setActivePages(loaded);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingPages(false));
+  }, [allOrders, activeBook]);
+
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      onShowToast('Please choose a valid image for the book cover.', { title: 'Invalid File', tone: 'error' });
+      onShowToast('Please choose a valid image for the book cover.', {
+        title: 'Invalid File',
+        tone: 'error',
+      });
       return;
     }
     try {
@@ -388,52 +567,51 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       const dataUrl = await compressCoverTo2x3(file);
       const r2CoverUrl = await uploadImageToR2(dataUrl, file.name);
       setCoverUrl(r2CoverUrl);
-      onShowToast('Cover image ready!', { title: 'Cover Added', tone: 'success' });
+      onShowToast('Cover image uploaded!', { title: 'Cover Ready', tone: 'success' });
     } catch (err: any) {
-      onShowToast(err?.message || 'Could not process cover image.', { title: 'Error', tone: 'error' });
+      onShowToast(err?.message || 'Could not upload cover image.', { title: 'Error', tone: 'error' });
     } finally {
       setUploadingCover(false);
       if (coverInputRef.current) coverInputRef.current.value = '';
     }
   };
 
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const handleSinglePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    const remaining = MAX_PDF_PAGES - pdfPages.length;
-    if (remaining <= 0) {
-      onShowToast(`You can upload up to ${MAX_PDF_PAGES} PDF pages per book.`, {
-        title: 'Limit Reached',
-        tone: 'warning',
-      });
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      onShowToast('Please select a PDF (.pdf) file.', { title: 'Invalid File', tone: 'error' });
+      if (pdfInputRef.current) pdfInputRef.current.value = '';
       return;
     }
-
-    const chosen = files.slice(0, remaining);
-    if (files.length > remaining) {
-      onShowToast(`Only the first ${remaining} PDF page(s) were added (max 4 pages).`, {
-        title: 'Max 4 Pages',
-        tone: 'warning',
+    if (file.size > MAX_PDF_SIZE_BYTES) {
+      onShowToast(`PDF must be ${formatFileSize(MAX_PDF_SIZE_BYTES)} or smaller.`, {
+        title: 'File Too Large',
+        tone: 'error',
       });
+      if (pdfInputRef.current) pdfInputRef.current.value = '';
+      return;
     }
 
     setUploadingPdf(true);
     try {
-      const processed: PendingPdfPage[] = [];
-      for (const file of chosen) {
-        const dataUrl = await readPdfAsDataUrl(file);
-        processed.push({
-          fileName: file.name.slice(0, 180),
-          mimeType: 'application/pdf',
-          dataUrl,
-          sizeKb: Math.max(1, Math.round(file.size / 1024)),
-        });
-      }
-      setPdfPages((prev) => [...prev, ...processed].slice(0, MAX_PDF_PAGES));
-      onShowToast(`${processed.length} PDF page(s) added.`, { title: 'Pages Ready', tone: 'success' });
+      const publicPdfUrl = await uploadPdfToR2(file, MAX_PDF_SIZE_BYTES);
+      setUploadedPdf({
+        url: publicPdfUrl,
+        fileName: file.name.slice(0, 140),
+        sizeBytes: file.size,
+      });
+      onShowToast(`PDF ready (${formatFileSize(file.size)}).`, {
+        title: 'PDF Uploaded',
+        tone: 'success',
+      });
     } catch (err: any) {
-      onShowToast(err?.message || 'Could not attach PDF page.', { title: 'Upload Issue', tone: 'error' });
+      onShowToast(err?.message || 'Could not upload PDF file.', {
+        title: 'Upload Failed',
+        tone: 'error',
+      });
     } finally {
       setUploadingPdf(false);
       if (pdfInputRef.current) pdfInputRef.current.value = '';
@@ -447,21 +625,48 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       return;
     }
     if (!title.trim()) {
-      onShowToast('Please enter your book or novel title.', { title: 'Missing Title', tone: 'error' });
+      onShowToast('Please enter your book title.', { title: 'Missing Title', tone: 'error' });
       return;
     }
     if (!coverUrl) {
       onShowToast('Please upload a cover picture first.', { title: 'Cover Required', tone: 'error' });
       return;
     }
-    if (pdfPages.length === 0) {
-      onShowToast('Please upload at least 1 PDF page (up to 4).', { title: 'PDF Required', tone: 'error' });
+    if (!uploadedPdf) {
+      onShowToast('Please upload your PDF book file first.', { title: 'PDF Required', tone: 'error' });
       return;
     }
 
-    const parsedPrice = Math.max(0, Math.round(parseFloat(priceInput.replace(/[^0-9.]/g, '')) || 0));
+    const parsedPrice =
+      accessMode === 'free'
+        ? 0
+        : Math.max(0, Math.round(parseFloat(priceInput.replace(/[^0-9.]/g, '')) || 0));
+
+    if (accessMode === 'paid' && parsedPrice <= 0) {
+      onShowToast('Please set a price greater than 0 UGX for paid books.', {
+        title: 'Price Required',
+        tone: 'error',
+      });
+      return;
+    }
+    if (accessMode === 'paid' && paymentPhone.trim().length < 6) {
+      onShowToast('Please enter your Mobile Money or payment contact number.', {
+        title: 'Payment Number Required',
+        tone: 'error',
+      });
+      return;
+    }
+
     const bookId = `book_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const now = Date.now();
+    const packedSynopsis = encodeBookSynopsis(synopsis, {
+      accessMode,
+      pdfUrl: uploadedPdf.url,
+      pdfName: uploadedPdf.fileName,
+      pdfSizeBytes: uploadedPdf.sizeBytes,
+      paymentPhone: accessMode === 'paid' ? paymentPhone.trim() : undefined,
+      paymentInstructions: accessMode === 'paid' ? paymentInstructions.trim() : undefined,
+    });
 
     setPublishing(true);
     try {
@@ -469,42 +674,157 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         authorId: userUid,
         authorName: (authorName.trim() || userName || userEmail?.split('@')[0] || 'Writer').slice(0, 100),
         title: title.trim().slice(0, 140),
-        synopsis: synopsis.trim().slice(0, 1000),
+        synopsis: packedSynopsis,
         genre,
         priceUgx: parsedPrice,
         coverUrl,
-        pageCount: pdfPages.length,
+        pageCount: 1,
         readsCount: 0,
         salesCount: 0,
         createdAt: now,
         updatedAt: now,
       });
 
-      for (let i = 0; i < pdfPages.length; i++) {
-        const pg = pdfPages[i];
-        await setDoc(doc(db, 'shelf_books', bookId, 'pages', `page_${i + 1}`), {
-          authorId: userUid,
-          pageNumber: i + 1,
-          fileName: pg.fileName,
-          mimeType: pg.mimeType,
-          dataUrl: pg.dataUrl,
-          createdAt: now,
-        });
-      }
+      // Mirror PDF URL into shelf_book_pages for compatibility with legacy readers
+      await setDoc(doc(db, 'shelf_books', bookId, 'pages', 'page_1'), {
+        authorId: userUid,
+        pageNumber: 1,
+        fileName: uploadedPdf.fileName,
+        mimeType: 'application/pdf',
+        dataUrl: uploadedPdf.url,
+        createdAt: now,
+      }).catch(() => {});
 
       setTitle('');
+      setAccessMode('free');
       setPriceInput('');
+      setPaymentInstructions('');
       setSynopsis('');
       setCoverUrl('');
-      setPdfPages([]);
+      setUploadedPdf(null);
       setShowUploadModal(false);
       setTab('my_books');
-      onShowToast('Your book is now live on Shelf Sprout!', { title: 'Published', tone: 'success' });
+      onShowToast('Your PDF book is now live on Shelf Sprout!', {
+        title: 'Published',
+        tone: 'success',
+      });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `shelf_books/${bookId}`);
       onShowToast('Could not publish your book. Please try again.', { title: 'Error', tone: 'error' });
     } finally {
       setPublishing(false);
+    }
+  };
+
+  const handleSubmitPaymentProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBook) return;
+    if (!userUid) {
+      onOpenAuth();
+      return;
+    }
+    if (!payerName.trim() || payerPhone.trim().length < 6) {
+      onShowToast('Please enter your name and phone number.', {
+        title: 'Details Required',
+        tone: 'error',
+      });
+      return;
+    }
+    if (!paymentRef.trim()) {
+      onShowToast('Please enter your payment reference or transaction ID.', {
+        title: 'Reference Required',
+        tone: 'error',
+      });
+      return;
+    }
+
+    const orderId = `sord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const cleanRef = paymentRef.trim().slice(0, 180);
+    setSubmittingPayment(true);
+    try {
+      await setDoc(doc(db, 'shelf_orders', orderId), {
+        buyerId: userUid,
+        buyerName: payerName.trim().slice(0, 100),
+        buyerPhone: payerPhone.trim().slice(0, 40),
+        note: `Payment Ref: ${cleanRef}`,
+        items: [
+          {
+            bookId: activeBook.id,
+            title: activeBook.title,
+            authorId: activeBook.authorId,
+            authorName: activeBook.authorName,
+            coverUrl: activeBook.coverUrl,
+            priceUgx: activeBook.priceUgx,
+            approvalStatus: 'pending',
+            paymentRef: cleanRef,
+          },
+        ],
+        totalUgx: activeBook.priceUgx,
+        status: 'pending',
+        createdAt: Date.now(),
+      });
+      setPaymentRef('');
+      onShowToast('Payment submitted! Download unlocks once the author approves.', {
+        title: 'Waiting for Approval',
+        tone: 'success',
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `shelf_orders/${orderId}`);
+      onShowToast('Could not submit payment proof. Please try again.', {
+        title: 'Error',
+        tone: 'error',
+      });
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
+
+  const handleDecisionOnOrder = async (
+    order: ShelfOrder,
+    decision: 'approved' | 'declined'
+  ) => {
+    setUpdatingOrderId(order.id);
+    try {
+      const updatedItems: ShelfCartItem[] = order.items.map((item) => {
+        const isMine = isAdmin || item.authorId === userUid;
+        if (!isMine) return item;
+        return { ...item, approvalStatus: decision };
+      });
+
+      const allApproved = updatedItems.every((i) => i.approvalStatus === 'approved');
+      await updateDoc(doc(db, 'shelf_orders', order.id), {
+        items: updatedItems,
+        status: decision === 'approved' && allApproved ? 'confirmed' : 'pending',
+      });
+
+      if (decision === 'approved') {
+        await Promise.all(
+          updatedItems
+            .filter((i) => (isAdmin || i.authorId === userUid) && i.approvalStatus === 'approved')
+            .map((item) =>
+              updateDoc(doc(db, 'shelf_books', item.bookId), {
+                salesCount: increment(1),
+              }).catch(() => {})
+            )
+        );
+        onShowToast(`Approved! ${order.buyerName} can now download the PDF.`, {
+          title: 'Payment Approved',
+          tone: 'success',
+        });
+      } else {
+        onShowToast(`Declined payment request from ${order.buyerName}.`, {
+          title: 'Request Declined',
+          tone: 'info',
+        });
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `shelf_orders/${order.id}`);
+      onShowToast('Could not update payment status right now.', {
+        title: 'Error',
+        tone: 'error',
+      });
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -538,48 +858,88 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     }
     if (cart.length === 0) return;
     if (!buyerName.trim() || buyerPhone.trim().length < 6) {
-      onShowToast('Please enter your name and valid phone number.', { title: 'Details Required', tone: 'error' });
+      onShowToast('Please enter your name and valid phone number.', {
+        title: 'Details Required',
+        tone: 'error',
+      });
+      return;
+    }
+    if (cartHasPaidBook && !cartPaymentRef.trim()) {
+      onShowToast('Please enter your payment reference for paid books.', {
+        title: 'Payment Ref Required',
+        tone: 'error',
+      });
       return;
     }
 
     setPlacingOrder(true);
     const orderId = `sord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const allFree = !cartHasPaidBook;
+    const preparedItems: ShelfCartItem[] = cart.map((item) => ({
+      ...item,
+      approvalStatus: item.priceUgx <= 0 ? 'approved' : 'pending',
+      paymentRef: cartPaymentRef.trim() || undefined,
+    }));
+
     try {
       await setDoc(doc(db, 'shelf_orders', orderId), {
         buyerId: userUid,
         buyerName: buyerName.trim().slice(0, 100),
         buyerPhone: buyerPhone.trim().slice(0, 40),
-        note: orderNote.trim().slice(0, 300),
-        items: cart,
+        note: [
+          cartPaymentRef.trim() ? `Payment Ref: ${cartPaymentRef.trim()}` : '',
+          orderNote.trim(),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 300),
+        items: preparedItems,
         totalUgx: cartTotal,
-        status: 'pending',
+        status: allFree ? 'confirmed' : 'pending',
         createdAt: Date.now(),
       });
 
-      // Update live salesCount on each ordered book so Best Writers Leaderboard updates immediately
-      await Promise.all(
-        cart.map((item) =>
-          updateDoc(doc(db, 'shelf_books', item.bookId), {
-            salesCount: increment(1),
-          }).catch(() => {})
-        )
-      );
+      if (allFree) {
+        await Promise.all(
+          cart.map((item) =>
+            updateDoc(doc(db, 'shelf_books', item.bookId), {
+              salesCount: increment(1),
+            }).catch(() => {})
+          )
+        );
+      }
 
       setCart([]);
+      setCartPaymentRef('');
       setOrderNote('');
-      onShowToast('Order placed! Writers have been credited on the leaderboard.', {
-        title: 'Order Confirmed',
-        tone: 'success',
-      });
+      onShowToast(
+        allFree
+          ? 'Free books unlocked! Open any book to download the PDF.'
+          : 'Order sent! Authors will approve your payment to unlock PDF downloads.',
+        {
+          title: allFree ? 'Ready to Download' : 'Waiting for Approval',
+          tone: 'success',
+        }
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `shelf_orders/${orderId}`);
-      onShowToast('Could not place your order. Please try again.', { title: 'Error', tone: 'error' });
+      onShowToast('Could not place your order. Please try again.', {
+        title: 'Error',
+        tone: 'error',
+      });
     } finally {
       setPlacingOrder(false);
     }
   };
 
   const currentPage = activePages[currentPageIdx] || null;
+  const activeBookParsed = activeBook ? parseBookMeta(activeBook) : null;
+  const activeAccessState = activeBook ? getBookAccessState(activeBook) : 'locked';
+  const canActiveDownload =
+    activeAccessState === 'free' ||
+    activeAccessState === 'owner' ||
+    activeAccessState === 'approved';
+  const activeLatestOrder = activeBook ? getLatestOrderForBook(activeBook.id) : null;
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 space-y-5 animate-fade-in">
@@ -601,11 +961,11 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 SHELF SPROUT
               </h1>
               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black uppercase tracking-wider shadow-xs">
-                NEW
+                PDF Store
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              eBooks &amp; Novels
+              Free &amp; Paid PDF eBooks · Instant download or author-approved payment
             </p>
           </div>
         </div>
@@ -637,7 +997,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
             className="h-9 px-3.5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Upload Book</span>
+            <span>Upload PDF</span>
           </button>
         </div>
       </header>
@@ -649,10 +1009,38 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         className="flex items-center gap-1.5 overflow-x-auto scrollbar-none p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
       >
         {[
-          { id: 'library' as ShelfTab, label: 'Library', icon: <BookOpen className="w-3.5 h-3.5" />, count: books.length },
-          { id: 'leaderboard' as ShelfTab, label: 'Top Writers', icon: <Award className="w-3.5 h-3.5" />, count: writersLeaderboard.length },
-          { id: 'my_books' as ShelfTab, label: 'My Uploads', icon: <Upload className="w-3.5 h-3.5" />, count: myBooks.length },
-          { id: 'cart' as ShelfTab, label: 'Cart', icon: <ShoppingCart className="w-3.5 h-3.5" />, count: cart.length },
+          {
+            id: 'library' as ShelfTab,
+            label: 'Library',
+            icon: <BookOpen className="w-3.5 h-3.5" />,
+            count: books.length,
+          },
+          {
+            id: 'approvals' as ShelfTab,
+            label: 'Approvals',
+            icon: <ShieldCheck className="w-3.5 h-3.5" />,
+            count: pendingApprovalsCount,
+            urgent: pendingApprovalsCount > 0,
+          },
+          {
+            id: 'leaderboard' as ShelfTab,
+            label: 'Top Writers',
+            icon: <Award className="w-3.5 h-3.5" />,
+            count: writersLeaderboard.length,
+          },
+          {
+            id: 'my_books' as ShelfTab,
+            label: 'My Uploads',
+            icon: <Upload className="w-3.5 h-3.5" />,
+            count: myBooks.length,
+          },
+          {
+            id: 'cart' as ShelfTab,
+            label: 'Cart',
+            icon: <ShoppingCart className="w-3.5 h-3.5" />,
+            count: cart.length,
+            urgent: cart.length > 0,
+          },
         ].map((item) => (
           <button
             key={item.id}
@@ -671,7 +1059,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
             {item.count > 0 && (
               <span
                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                  item.id === 'cart' && item.count > 0
+                  item.urgent
                     ? 'bg-red-600 text-white'
                     : 'bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200'
                 }`}
@@ -686,7 +1074,6 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       {/* TAB 1: LIBRARY */}
       {tab === 'library' && (
         <div className="space-y-4">
-          {/* Search + Genre Filters */}
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -718,28 +1105,20 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
           </div>
 
           {loadingBooks ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4" aria-busy="true" aria-label="Loading Shelf Sprout">
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-2.5 space-y-2.5"
-                >
-                  <div className="aspect-[2/3] w-full rounded-xl ozara-shimmer" />
-                  <div className="h-3.5 w-4/5 rounded ozara-shimmer" />
-                  <div className="h-3 w-1/2 rounded ozara-shimmer" />
-                </div>
-              ))}
+            <div className="flex flex-col items-center justify-center py-14 gap-3" aria-busy="true">
+              <OzaraSpinnerRing size="lg" />
+              <span className="text-xs text-zinc-500">Loading books...</span>
             </div>
           ) : filteredBooks.length === 0 ? (
             <div className="py-8 px-4 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-2.5 max-w-md mx-auto">
-              <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 mx-auto flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-[#00B53F] mx-auto flex items-center justify-center">
                 <BookOpen className="w-5 h-5" />
               </div>
               <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
                 {books.length === 0 ? 'Be the first writer on Shelf Sprout' : 'No matching books found'}
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-                Upload a book cover picture and up to 4 PDF preview pages to reach readers and climb the Best Writers leaderboard.
+                Upload a cover picture and a full PDF file (up to 25 MB). Offer it free or require payment approval before download.
               </p>
               <button
                 type="button"
@@ -747,13 +1126,20 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 className="h-10 px-5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                <span>Upload Your First Book</span>
+                <span>Upload Your First PDF</span>
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
               {filteredBooks.map((book) => {
-                const inCart = isInCart(book.id);
+                const { meta } = parseBookMeta(book);
+                const access = getBookAccessState(book);
+                const isFree = access === 'free';
+                const canDownload = isFree || access === 'owner' || access === 'approved';
+                const sizeLabel = meta.pdfSizeBytes
+                  ? formatFileSize(meta.pdfSizeBytes)
+                  : `${book.pageCount}p PDF`;
+
                 return (
                   <article
                     key={book.id}
@@ -774,8 +1160,20 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                         {book.genre}
                       </span>
                       <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-white/95 text-zinc-950 text-[10px] font-bold font-mono shadow-xs">
-                        {book.pageCount}p PDF
+                        {sizeLabel}
                       </span>
+                      {access === 'pending' && (
+                        <span className="absolute bottom-2 left-2 right-2 px-2 py-1 rounded-lg bg-amber-500/95 text-zinc-950 text-[10px] font-bold flex items-center justify-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          <span>Pending approval</span>
+                        </span>
+                      )}
+                      {access === 'approved' && (
+                        <span className="absolute bottom-2 left-2 right-2 px-2 py-1 rounded-lg bg-[#00B53F]/95 text-white text-[10px] font-bold flex items-center justify-center gap-1">
+                          <Unlock className="w-3 h-3" />
+                          <span>Approved · Ready</span>
+                        </span>
+                      )}
                     </button>
 
                     <div className="p-3 flex flex-col flex-1 gap-2">
@@ -794,7 +1192,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
 
                       <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500 dark:text-zinc-400">
                         <span className="font-mono font-extrabold text-xs text-[#00B53F]">
-                          {book.priceUgx === 0 ? 'FREE' : formatUGX(book.priceUgx)}
+                          {isFree ? 'FREE' : formatUGX(book.priceUgx)}
                         </span>
                         <span className="inline-flex items-center gap-1 font-mono">
                           <Eye className="w-3 h-3" />
@@ -802,32 +1200,32 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      <div className="pt-1">
                         <button
                           type="button"
                           onClick={() => handleOpenBook(book)}
-                          className="h-8 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 text-[11px] font-bold transition cursor-pointer"
-                        >
-                          Read
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAddToCart(book)}
-                          className={`h-8 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
-                            inCart
-                              ? 'bg-emerald-50 text-[#00B53F] border border-[#00B53F]/40 dark:bg-emerald-950/50'
-                              : 'bg-[#00B53F] hover:bg-[#009b35] text-white'
+                          className={`w-full h-9 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            canDownload
+                              ? 'bg-[#00B53F] hover:bg-[#009b35] text-white'
+                              : access === 'pending'
+                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800'
+                              : 'bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950'
                           }`}
                         >
-                          {inCart ? (
+                          {canDownload ? (
                             <>
-                              <Check className="w-3 h-3" />
-                              <span>Added</span>
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Read &amp; Download</span>
+                            </>
+                          ) : access === 'pending' ? (
+                            <>
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Awaiting Approval</span>
                             </>
                           ) : (
                             <>
-                              <ShoppingCart className="w-3 h-3" />
-                              <span>Cart</span>
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>Buy PDF</span>
                             </>
                           )}
                         </button>
@@ -841,7 +1239,137 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: BEST WRITERS LEADERBOARD */}
+      {/* TAB 2: AUTHOR PAYMENT APPROVALS */}
+      {tab === 'approvals' && (
+        <section className="space-y-4">
+          {!userUid ? (
+            <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-200">
+                Sign in to review and approve buyer payments for your PDF books.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="h-10 px-5 rounded-xl bg-[#00B53F] text-white text-xs font-bold cursor-pointer"
+              >
+                Sign In
+              </button>
+            </div>
+          ) : incomingApprovals.length === 0 ? (
+            <div className="p-10 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-2">
+              <ShieldCheck className="w-7 h-7 text-[#00B53F] mx-auto" />
+              <p className="text-sm font-bold text-zinc-900 dark:text-white">
+                No payment requests yet
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
+                When a buyer pays for one of your paid PDF books and enters their payment reference, it will appear here for you to approve or decline.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {incomingApprovals.map((ord) => {
+                const relevantItems = isAdmin
+                  ? ord.items
+                  : ord.items.filter((i) => i.authorId === userUid);
+                const firstItem = relevantItems[0];
+                if (!firstItem) return null;
+                const state = getOrderItemState(ord, firstItem.bookId);
+                const isBusy = updatingOrderId === ord.id;
+                const refText =
+                  firstItem.paymentRef ||
+                  ord.note ||
+                  'No payment reference provided';
+
+                return (
+                  <div
+                    key={ord.id}
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <img
+                        src={firstItem.coverUrl}
+                        alt={firstItem.title}
+                        className="w-14 h-20 rounded-lg object-cover shrink-0 bg-zinc-100"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                            {relevantItems.map((i) => i.title).join(', ')}
+                          </h3>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              state === 'approved'
+                                ? 'bg-emerald-50 text-[#00B53F] dark:bg-emerald-950/50'
+                                : state === 'declined'
+                                ? 'bg-red-50 text-red-600 dark:bg-red-950/40'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                            }`}
+                          >
+                            {state === 'approved'
+                              ? 'Approved'
+                              : state === 'declined'
+                              ? 'Declined'
+                              : 'Needs Approval'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-700 dark:text-zinc-300">
+                          Buyer: <strong>{ord.buyerName}</strong> ·{' '}
+                          <a
+                            href={`tel:${ord.buyerPhone}`}
+                            className="font-mono text-[#0F6FFF] hover:underline inline-flex items-center gap-1"
+                          >
+                            <Phone className="w-3 h-3" />
+                            {ord.buyerPhone}
+                          </a>
+                        </p>
+                        <p className="text-[11px] font-mono bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 rounded-lg px-2.5 py-1 inline-block text-zinc-700 dark:text-zinc-300">
+                          {refText}
+                        </p>
+                        <div className="text-[11px] text-zinc-500 flex items-center gap-2">
+                          <span className="font-mono font-bold text-[#00B53F]">
+                            {ord.totalUgx === 0 ? 'FREE' : formatUGX(ord.totalUgx)}
+                          </span>
+                          <span>·</span>
+                          <span>{new Date(ord.createdAt).toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {state === 'pending' && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDecisionOnOrder(ord, 'declined')}
+                          className="h-9 px-3 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Decline</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDecisionOnOrder(ord, 'approved')}
+                          className="h-9 px-4 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <OzaraSpinnerRing size="xs" color="#FFFFFF" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>Approve &amp; Unlock</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB 3: BEST WRITERS LEADERBOARD */}
       {tab === 'leaderboard' && (
         <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
@@ -851,7 +1379,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 <span>Best Writers Leaderboard</span>
               </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Ranked live by book orders, reader previews, and published titles.
+                Ranked live by approved book sales, reader views, and published PDFs.
               </p>
             </div>
             <span className="text-[11px] font-semibold text-[#00B53F]">Live Rankings</span>
@@ -859,7 +1387,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
 
           {writersLeaderboard.length === 0 ? (
             <p className="text-xs text-zinc-500 text-center py-10">
-              No writers ranked yet. Upload a book to take the #1 spot!
+              No writers ranked yet. Upload a PDF book to take the #1 spot!
             </p>
           ) : (
             <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -894,7 +1422,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                           <span>·</span>
                           <span>{w.totalReads} reads</span>
                           <span>·</span>
-                          <span>{w.totalSales} orders</span>
+                          <span>{w.totalSales} sales</span>
                         </div>
                       </div>
                     </div>
@@ -917,13 +1445,13 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         </section>
       )}
 
-      {/* TAB 3: MY UPLOADS */}
+      {/* TAB 4: MY UPLOADS */}
       {tab === 'my_books' && (
         <section className="space-y-4">
           {!userUid ? (
             <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
               <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-200">
-                Sign in to upload your eBooks &amp; novels.
+                Sign in to upload your PDF eBooks &amp; novels.
               </p>
               <button
                 type="button"
@@ -936,7 +1464,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
           ) : myBooks.length === 0 ? (
             <div className="p-10 text-center rounded-2xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 space-y-3">
               <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">
-                You haven&apos;t uploaded any books yet.
+                You haven&apos;t uploaded any PDF books yet.
               </p>
               <button
                 type="button"
@@ -944,60 +1472,81 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 className="h-10 px-5 rounded-xl bg-[#00B53F] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Upload Book</span>
+                <span>Upload PDF Book</span>
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {myBooks.map((book) => (
-                <div
-                  key={book.id}
-                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 flex items-center gap-3"
-                >
-                  <img
-                    src={book.coverUrl}
-                    alt={book.title}
-                    className="w-16 h-24 rounded-lg object-cover shrink-0 bg-zinc-100"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
-                      {book.title}
-                    </h3>
-                    <p className="text-[11px] text-zinc-500">
-                      {book.genre} · {book.pageCount} PDF pages
-                    </p>
-                    <p className="font-mono text-xs font-bold text-[#00B53F]">
-                      {book.priceUgx === 0 ? 'FREE' : formatUGX(book.priceUgx)}
-                    </p>
-                    <p className="text-[11px] text-zinc-500">
-                      {book.readsCount || 0} reads · {book.salesCount || 0} orders
-                    </p>
+              {myBooks.map((book) => {
+                const { meta } = parseBookMeta(book);
+                const pendingCount = incomingApprovals.filter(
+                  (ord) =>
+                    ord.items.some((i) => i.bookId === book.id) &&
+                    getOrderItemState(ord, book.id) === 'pending'
+                ).length;
+
+                return (
+                  <div
+                    key={book.id}
+                    className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 flex items-center gap-3"
+                  >
+                    <img
+                      src={book.coverUrl}
+                      alt={book.title}
+                      className="w-16 h-24 rounded-lg object-cover shrink-0 bg-zinc-100"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white truncate">
+                        {book.title}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500">
+                        {book.genre} ·{' '}
+                        {meta.pdfSizeBytes ? `${formatFileSize(meta.pdfSizeBytes)} PDF` : `${book.pageCount} PDF pages`}
+                      </p>
+                      <p className="font-mono text-xs font-bold text-[#00B53F]">
+                        {meta.accessMode === 'free' || book.priceUgx === 0
+                          ? 'FREE · Instant Download'
+                          : `${formatUGX(book.priceUgx)} · Approval Required`}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {book.readsCount || 0} reads · {book.salesCount || 0} approved sales
+                      </p>
+                      {pendingCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('approvals')}
+                          className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+                        >
+                          {pendingCount} payment{pendingCount === 1 ? '' : 's'} waiting for approval →
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenBook(book)}
+                        className="h-8 px-3 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
+                      >
+                        Open
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBookToDelete(book)}
+                        className="h-8 px-3 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenBook(book)}
-                      className="h-8 px-3 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer"
-                    >
-                      Open
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBookToDelete(book)}
-                      className="h-8 px-3 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
       )}
 
-      {/* TAB 4: SHOPPING CART & ORDERS */}
+      {/* TAB 5: SHOPPING CART & ORDERS */}
       {tab === 'cart' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
@@ -1010,7 +1559,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               {cart.length === 0 ? (
                 <div className="py-10 text-center space-y-3">
                   <p className="text-xs text-zinc-500">
-                    Your Shelf Sprout cart is empty. Pick a novel or eBook from the library!
+                    Your Shelf Sprout cart is empty. Pick a book from the library!
                   </p>
                   <button
                     type="button"
@@ -1057,27 +1606,57 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
             {myOrders.length > 0 && (
               <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3">
                 <h3 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
-                  Your Recent Book Orders ({myOrders.length})
+                  My Purchases &amp; Downloads ({myOrders.length})
                 </h3>
                 <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {myOrders.map((ord) => (
-                    <div key={ord.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-zinc-950 dark:text-white truncate">
-                          {ord.items.map((i) => i.title).join(', ')}
+                  {myOrders.map((ord) => {
+                    const first = ord.items[0];
+                    const status = first ? getOrderItemState(ord, first.bookId) : 'pending';
+                    const matchedBook = first ? books.find((b) => b.id === first.bookId) : null;
+
+                    return (
+                      <div key={ord.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-zinc-950 dark:text-white truncate">
+                            {ord.items.map((i) => i.title).join(', ')}
+                          </div>
+                          <div className="text-[11px] text-zinc-500">
+                            {new Date(ord.createdAt).toLocaleDateString()} ·{' '}
+                            <span
+                              className={
+                                status === 'approved'
+                                  ? 'text-[#00B53F] font-semibold'
+                                  : status === 'declined'
+                                  ? 'text-red-600 font-semibold'
+                                  : 'text-amber-600 font-semibold'
+                              }
+                            >
+                              {status === 'approved'
+                                ? 'Approved — Ready to download'
+                                : status === 'declined'
+                                ? 'Declined'
+                                : 'Waiting for author approval'}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-[11px] text-zinc-500">
-                          {ord.items.length} {ord.items.length === 1 ? 'book' : 'books'} · {new Date(ord.createdAt).toLocaleDateString()}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono font-bold text-[#00B53F]">
+                            {ord.totalUgx === 0 ? 'FREE' : formatUGX(ord.totalUgx)}
+                          </span>
+                          {status === 'approved' && matchedBook && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenBook(matchedBook)}
+                              className="h-7 px-2.5 rounded-lg bg-[#00B53F] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>PDF</span>
+                            </button>
+                          )}
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className="font-mono font-bold text-[#00B53F]">
-                          {ord.totalUgx === 0 ? 'FREE' : formatUGX(ord.totalUgx)}
-                        </div>
-                        <div className="text-[10px] capitalize text-zinc-500">{ord.status}</div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1121,6 +1700,22 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               />
             </div>
 
+            {cartHasPaidBook && (
+              <div>
+                <label className="block text-[11px] font-medium text-zinc-500 mb-1">
+                  Payment Reference / MoMo ID *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cartPaymentRef}
+                  onChange={(e) => setCartPaymentRef(e.target.value)}
+                  placeholder="Transaction ID or payer name"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 mb-1">Note (optional)</label>
               <input
@@ -1128,7 +1723,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 maxLength={300}
                 value={orderNote}
                 onChange={(e) => setOrderNote(e.target.value)}
-                placeholder="Delivery preference or message"
+                placeholder="Message to the author"
                 className="w-full h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
               />
             </div>
@@ -1139,16 +1734,25 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               className="w-full h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               {placingOrder ? (
-                <span>Placing Order...</span>
+                <>
+                  <OzaraSpinnerRing size="xs" color="#FFFFFF" />
+                  <span>Submitting...</span>
+                </>
               ) : (
-                <span>{userUid ? 'Place Order' : 'Sign In to Checkout'}</span>
+                <span>
+                  {!userUid
+                    ? 'Sign In to Checkout'
+                    : cartHasPaidBook
+                    ? 'Submit Payment for Approval'
+                    : 'Get Free Books'}
+                </span>
               )}
             </button>
           </form>
         </div>
       )}
 
-      {/* MODAL: UPLOAD BOOK (Cover + Up to 4 PDF Pages) */}
+      {/* MODAL: UPLOAD PDF BOOK (Free or Paid with Approval) */}
       {showUploadModal && (
         <div
           className="fixed inset-0 z-[700] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
@@ -1162,10 +1766,10 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div>
                 <h2 className="font-display text-base font-extrabold text-zinc-950 dark:text-white">
-                  Publish to Shelf Sprout
+                  Upload PDF Book
                 </h2>
                 <p className="text-[11px] text-zinc-500">
-                  Add a cover picture and up to 4 PDF preview pages.
+                  Add a cover and your full PDF (up to 25 MB). Choose Free or Paid.
                 </p>
               </div>
               <button
@@ -1197,8 +1801,9 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                   {coverUrl ? (
                     <img src={coverUrl} alt="Book cover" className="w-full h-full object-cover" />
                   ) : uploadingCover ? (
-                    <div className="w-full h-full ozara-shimmer flex items-center justify-center">
-                      <span className="text-[10px] font-bold text-zinc-600 dark:text-zinc-300">Uploading...</span>
+                    <div className="flex flex-col items-center gap-1.5">
+                      <OzaraSpinnerRing size="sm" />
+                      <span className="text-[10px] font-bold text-zinc-500">Uploading...</span>
                     </div>
                   ) : (
                     <>
@@ -1213,7 +1818,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
 
               <div className="col-span-2 space-y-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Title</label>
+                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Title *</label>
                   <input
                     type="text"
                     required
@@ -1225,7 +1830,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Author Name</label>
+                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Author Name *</label>
                   <input
                     type="text"
                     required
@@ -1236,33 +1841,111 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                     className="w-full h-9 px-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-medium text-zinc-500 mb-1">Genre</label>
-                    <select
-                      value={genre}
-                      onChange={(e) => setGenre(e.target.value as ShelfBookGenre)}
-                      className="w-full h-9 px-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
-                    >
-                      {GENRES.map((g) => (
-                        <option key={g} value={g}>{g}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-zinc-500 mb-1">Price (UGX)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={priceInput}
-                      onChange={(e) => setPriceInput(e.target.value)}
-                      placeholder="0 = Free"
-                      className="w-full h-9 px-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-500 mb-1">Genre</label>
+                  <select
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value as ShelfBookGenre)}
+                    className="w-full h-9 px-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#00B53F]"
+                  >
+                    {GENRES.map((g) => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>
+
+            {/* Pricing / Access Preference Selector */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                Download Preference
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAccessMode('free')}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    accessMode === 'free'
+                      ? 'border-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/30'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-950 dark:text-white">
+                    <Unlock className="w-3.5 h-3.5 text-[#00B53F]" />
+                    <span>Free</span>
+                  </div>
+                  <p className="text-[10px] text-zinc-500 mt-0.5">
+                    Anyone downloads right away
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAccessMode('paid')}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    accessMode === 'paid'
+                      ? 'border-[#0F6FFF] bg-blue-50/70 dark:bg-blue-950/30'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-950 dark:text-white">
+                    <Lock className="w-3.5 h-3.5 text-[#0F6FFF]" />
+                    <span>Paid (Approve first)</span>
+                  </div>
+                  <p className="text-[10px] text-zinc-500 mt-0.5">
+                    Buyers download after you approve
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {accessMode === 'paid' && (
+              <div className="p-3 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/50 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                      Price (UGX) *
+                    </label>
+                    <input
+                      type="number"
+                      min={500}
+                      required
+                      value={priceInput}
+                      onChange={(e) => setPriceInput(e.target.value)}
+                      placeholder="e.g. 15000"
+                      className="w-full h-9 px-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                      Payment Number *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={paymentPhone}
+                      onChange={(e) => setPaymentPhone(e.target.value)}
+                      placeholder="+256 7XX XXXXXX"
+                      className="w-full h-9 px-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                    Payment Instructions (optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={paymentInstructions}
+                    onChange={(e) => setPaymentInstructions(e.target.value)}
+                    placeholder="e.g. MTN / Airtel MoMo name: Jane Doe"
+                    className="w-full h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-medium text-zinc-500 mb-1">
@@ -1270,7 +1953,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               </label>
               <textarea
                 rows={2}
-                maxLength={1000}
+                maxLength={900}
                 value={synopsis}
                 onChange={(e) => setSynopsis(e.target.value)}
                 placeholder="Tell readers what your book is about..."
@@ -1278,62 +1961,83 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               />
             </div>
 
-            {/* 4 PDF Pages Uploader */}
+            {/* Single Full PDF File Uploader (up to 25 MB) */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                  PDF Preview Pages ({pdfPages.length} / {MAX_PDF_PAGES})
+                  Book PDF File *
                 </label>
-                <span className="text-[10px] text-zinc-500">Max 600 KB per page</span>
+                <span className="text-[10px] text-zinc-500">Max 25 MB</span>
               </div>
 
               <input
                 ref={pdfInputRef}
                 type="file"
                 accept="application/pdf,.pdf"
-                multiple
-                onChange={handlePdfUpload}
+                onChange={handleSinglePdfUpload}
                 className="hidden"
               />
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {Array.from({ length: MAX_PDF_PAGES }).map((_, idx) => {
-                  const pg = pdfPages[idx];
-                  return pg ? (
-                    <div
-                      key={idx}
-                      className="relative p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-[#00B53F]/40 flex flex-col items-center gap-1 text-center"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPdfPages((prev) => prev.filter((__, i) => i !== idx))}
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center cursor-pointer"
-                        aria-label={`Remove page ${idx + 1}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                      <FileText className="w-4 h-4 text-[#00B53F]" />
-                      <span className="text-[10px] font-bold text-zinc-900 dark:text-white">
-                        Page {idx + 1}
-                      </span>
-                      <span className="text-[9px] text-zinc-500 truncate w-full">
-                        {pg.sizeKb} KB
-                      </span>
+              {uploadedPdf ? (
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-[#00B53F]/40 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#00B53F]/15 text-[#00B53F] flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" />
                     </div>
-                  ) : (
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                        {uploadedPdf.fileName}
+                      </p>
+                      <p className="text-[11px] font-mono text-[#00B53F]">
+                        {formatFileSize(uploadedPdf.sizeBytes)} · Uploaded
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                      key={idx}
                       type="button"
-                      disabled={uploadingPdf}
                       onClick={() => pdfInputRef.current?.click()}
-                      className="p-2.5 rounded-xl border-2 border-dashed border-zinc-200 dark:border-zinc-700 hover:border-[#00B53F] bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center gap-1 text-zinc-400 hover:text-[#00B53F] transition cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
-                      <Plus className="w-4 h-4" />
-                      <span className="text-[10px] font-semibold">Page {idx + 1}</span>
+                      Replace
                     </button>
-                  );
-                })}
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setUploadedPdf(null)}
+                      aria-label="Remove PDF"
+                      className="w-8 h-8 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={uploadingPdf}
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="w-full py-5 px-4 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center gap-1.5 text-center transition cursor-pointer disabled:opacity-70"
+                >
+                  {uploadingPdf ? (
+                    <>
+                      <OzaraSpinnerRing size="md" />
+                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                        Uploading PDF...
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-5 h-5 text-[#00B53F]" />
+                      <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100">
+                        Choose PDF file from device
+                      </span>
+                      <span className="text-[10px] text-zinc-500">
+                        Supports single full book PDFs up to 25 MB
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             <div className="flex gap-2 pt-2">
@@ -1351,7 +2055,10 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 className="flex-1 h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {publishing ? (
-                  <span>Publishing...</span>
+                  <>
+                    <OzaraSpinnerRing size="xs" color="#FFFFFF" />
+                    <span>Publishing...</span>
+                  </>
                 ) : (
                   <span>Publish Book</span>
                 )}
@@ -1361,8 +2068,8 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: BOOK READER / 4-PAGE PDF PREVIEW */}
-      {activeBook && (
+      {/* MODAL: BOOK DETAIL, PAYMENT GATE & PDF DOWNLOADER */}
+      {activeBook && activeBookParsed && (
         <div
           className="fixed inset-0 z-[720] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in"
           onClick={() => setActiveBook(null)}
@@ -1376,7 +2083,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 <img
                   src={activeBook.coverUrl}
                   alt={activeBook.title}
-                  className="w-14 h-20 rounded-lg object-cover shrink-0 shadow-xs"
+                  className="w-16 h-24 rounded-lg object-cover shrink-0 shadow-xs"
                 />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1386,13 +2093,18 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                     <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] font-bold text-zinc-700 dark:text-zinc-200">
                       {activeBook.genre}
                     </span>
+                    {activeBookParsed.meta.pdfSizeBytes && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-[#00B53F] text-[10px] font-mono font-bold">
+                        {formatFileSize(activeBookParsed.meta.pdfSizeBytes)} PDF
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    by <strong className="text-zinc-800 dark:text-zinc-200">{activeBook.authorName}</strong> · {activeBook.readsCount || 0} reads · {activeBook.salesCount || 0} orders
+                    by <strong className="text-zinc-800 dark:text-zinc-200">{activeBook.authorName}</strong> · {activeBook.readsCount || 0} reads · {activeBook.salesCount || 0} sales
                   </p>
-                  {activeBook.synopsis && (
+                  {activeBookParsed.synopsis && (
                     <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1.5 leading-relaxed">
-                      {activeBook.synopsis}
+                      {activeBookParsed.synopsis}
                     </p>
                   )}
                 </div>
@@ -1407,53 +2119,225 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               </button>
             </div>
 
-            {/* PDF Page Switcher */}
-            {loadingPages ? (
-              <div className="h-64 rounded-2xl ozara-shimmer" aria-busy="true" aria-label="Loading PDF preview" />
-            ) : activePages.length === 0 ? (
-              <p className="text-xs text-zinc-500 text-center py-10 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
-                No preview pages available for this book yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {activePages.map((pg, idx) => (
-                      <button
-                        key={pg.id}
-                        type="button"
-                        onClick={() => setCurrentPageIdx(idx)}
-                        className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
-                          idx === currentPageIdx
-                            ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
-                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
-                        }`}
+            {canActiveDownload ? (
+              loadingPages ? (
+                <div className="h-64 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center gap-2.5">
+                  <OzaraSpinnerRing size="lg" />
+                  <span className="text-xs text-zinc-500">Opening PDF...</span>
+                </div>
+              ) : activePages.length === 0 ? (
+                <p className="text-xs text-zinc-500 text-center py-10 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
+                  No PDF file attached to this book yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {activePages.length > 1 ? (
+                        activePages.map((pg, idx) => (
+                          <button
+                            key={pg.id}
+                            type="button"
+                            onClick={() => setCurrentPageIdx(idx)}
+                            className={`h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+                              idx === currentPageIdx
+                                ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950'
+                                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
+                            }`}
+                          >
+                            Page {pg.pageNumber}
+                          </button>
+                        ))
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00B53F]">
+                          <Unlock className="w-3.5 h-3.5" />
+                          <span>
+                            {activeAccessState === 'approved'
+                              ? 'Payment approved — ready to download'
+                              : activeAccessState === 'owner'
+                              ? 'Your uploaded PDF'
+                              : 'Free PDF — ready to download'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+
+                    {currentPage && (
+                      <a
+                        href={currentPage.dataUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download={currentPage.fileName || `${activeBook.title}.pdf`}
+                        className="h-9 px-4 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
                       >
-                        Page {pg.pageNumber}
-                      </button>
-                    ))}
+                        <Download className="w-4 h-4" />
+                        <span>
+                          Download PDF
+                          {activeBookParsed.meta.pdfSizeBytes
+                            ? ` (${formatFileSize(activeBookParsed.meta.pdfSizeBytes)})`
+                            : ''}
+                        </span>
+                      </a>
+                    )}
                   </div>
 
                   {currentPage && (
-                    <a
-                      href={currentPage.dataUrl}
-                      download={currentPage.fileName || `page-${currentPage.pageNumber}.pdf`}
-                      className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download Page {currentPage.pageNumber}</span>
-                    </a>
+                    <div className="w-full h-[55vh] rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950">
+                      <iframe
+                        title={`${activeBook.title} PDF`}
+                        src={currentPage.dataUrl}
+                        className="w-full h-full"
+                      />
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              /* Locked Paid PDF Gate */
+              <div className="rounded-2xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#0F6FFF]/10 text-[#0F6FFF] flex items-center justify-center shrink-0">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white">
+                        Pay to unlock this PDF download
+                      </h3>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-0.5">
+                        Send <strong>{formatUGX(activeBook.priceUgx)}</strong> to the author, submit your payment reference, and download immediately once approved.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="font-mono text-lg font-extrabold text-[#00B53F]">
+                    {formatUGX(activeBook.priceUgx)}
+                  </div>
+                </div>
+
+                {/* Author Payment Instructions */}
+                <div className="rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3.5 text-xs space-y-1">
+                  <div className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">
+                    Author Payment Details
+                  </div>
+                  {activeBookParsed.meta.paymentPhone ? (
+                    <p className="font-mono font-bold text-zinc-950 dark:text-white">
+                      {activeBookParsed.meta.paymentPhone}
+                    </p>
+                  ) : (
+                    <p className="text-zinc-600 dark:text-zinc-300">
+                      Contact <strong>{activeBook.authorName}</strong> to complete payment.
+                    </p>
+                  )}
+                  {activeBookParsed.meta.paymentInstructions && (
+                    <p className="text-zinc-600 dark:text-zinc-300">
+                      {activeBookParsed.meta.paymentInstructions}
+                    </p>
                   )}
                 </div>
 
-                {currentPage && (
-                  <div className="w-full h-[55vh] rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950">
-                    <iframe
-                      title={`${activeBook.title} Page ${currentPage.pageNumber}`}
-                      src={currentPage.dataUrl}
-                      className="w-full h-full"
-                    />
+                {activeAccessState === 'pending' ? (
+                  <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 flex items-start gap-3">
+                    <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs space-y-1">
+                      <p className="font-bold text-amber-900 dark:text-amber-200">
+                        Waiting for {activeBook.authorName} to approve your payment
+                      </p>
+                      <p className="text-amber-800/80 dark:text-amber-300/80">
+                        Submitted ref:{' '}
+                        <span className="font-mono font-semibold">
+                          {activeLatestOrder?.note || activeLatestOrder?.items?.[0]?.paymentRef || 'Sent'}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300/70">
+                        As soon as the author taps Approve, the PDF download unlocks here automatically.
+                      </p>
+                    </div>
                   </div>
+                ) : (
+                  <form onSubmit={handleSubmitPaymentProof} className="space-y-3">
+                    {activeAccessState === 'declined' && (
+                      <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+                        Your previous payment reference was declined. Please double-check and submit a valid reference.
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                          Your Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={payerName}
+                          onChange={(e) => setPayerName(e.target.value)}
+                          placeholder="Full name"
+                          className="w-full h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                          Your Phone / WhatsApp *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          value={payerPhone}
+                          onChange={(e) => setPayerPhone(e.target.value)}
+                          placeholder="+256 7XX XXXXXX"
+                          className="w-full h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1">
+                        Payment Reference / Transaction ID *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={180}
+                        value={paymentRef}
+                        onChange={(e) => setPaymentRef(e.target.value)}
+                        placeholder="e.g. MoMo ID 89234100 or sender name"
+                        className="w-full h-9 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-mono text-zinc-950 dark:text-white focus:outline-none focus:border-[#0F6FFF]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={submittingPayment}
+                        className="h-10 px-5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {submittingPayment ? (
+                          <>
+                            <OzaraSpinnerRing size="xs" color="#FFFFFF" />
+                            <span>Submitting...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>{userUid ? 'Submit Payment for Approval' : 'Sign In to Submit Payment'}</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleAddToCart(activeBook);
+                          setActiveBook(null);
+                          setTab('cart');
+                        }}
+                        className="h-10 px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" />
+                        <span>Add to Cart</span>
+                      </button>
+                    </div>
+                  </form>
                 )}
               </div>
             )}
@@ -1463,31 +2347,16 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 {activeBook.priceUgx === 0 ? 'FREE' : formatUGX(activeBook.priceUgx)}
               </div>
 
-              <div className="flex items-center gap-2">
-                {(isAdmin || (userUid && activeBook.authorId === userUid)) && (
-                  <button
-                    type="button"
-                    onClick={() => setBookToDelete(activeBook)}
-                    className="h-10 px-4 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>Delete</span>
-                  </button>
-                )}
-
+              {(isAdmin || (userUid && activeBook.authorId === userUid)) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    handleAddToCart(activeBook);
-                    setActiveBook(null);
-                    setTab('cart');
-                  }}
-                  className="h-10 px-5 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => setBookToDelete(activeBook)}
+                  className="h-9 px-4 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <ShoppingCart className="w-4 h-4" />
-                  <span>{isInCart(activeBook.id) ? 'Go to Cart' : 'Add to Cart'}</span>
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete Book</span>
                 </button>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -1496,7 +2365,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       <ConfirmDialog
         open={Boolean(bookToDelete)}
         title="Delete this book?"
-        description="The book cover and all uploaded PDF preview pages will be removed from Shelf Sprout."
+        description="The book cover and PDF file will be removed from Shelf Sprout."
         itemLabel={bookToDelete?.title}
         confirmText="Delete Book"
         cancelText="Keep Book"
