@@ -27,7 +27,7 @@ import {
   orderBy,
   query,
   writeBatch,
-} from 'firebase/firestore';
+} from '../firebase';
 import { db } from '../firebase';
 import { Listing, ShopProfile, ShopReview } from '../types';
 import { getShopTheme } from '../data/shopThemes';

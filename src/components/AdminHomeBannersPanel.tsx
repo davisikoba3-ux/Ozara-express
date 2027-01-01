@@ -8,7 +8,7 @@ import {
   query,
   setDoc,
   updateDoc,
-} from 'firebase/firestore';
+} from '../firebase';
 import {
   Eye,
   EyeOff,
@@ -20,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { uploadImageToR2 } from '../utils/r2Upload';
 import { HomeBanner } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -152,9 +153,10 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
     try {
       setProcessingImg(true);
       const result = await cropAndCompressBannerTo3x1(file);
-      setImageUrl(result.dataUrl);
+      const r2Url = await uploadImageToR2(result.dataUrl, file.name);
+      setImageUrl(r2Url);
       setLinkInput('');
-      onShowToast('Banner fitted cleanly to 2048 × 683 px (3:1).');
+      onShowToast('Banner uploaded cleanly (2048 × 683 px, 3:1).');
     } catch (err: any) {
       onShowToast(err?.message || 'Could not prepare that image.');
     } finally {

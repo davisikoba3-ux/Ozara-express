@@ -8,7 +8,7 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../firebase';
 import { db } from '../firebase';
 import { RiderProfile, RiderVehicleType, RiderVerificationStatus } from '../types';
 import { haversineKm } from '../utils/locationDetect';

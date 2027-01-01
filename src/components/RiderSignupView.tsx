@@ -18,7 +18,7 @@ import {
   UserProfilePrefs,
 } from '../types';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, updateDoc } from '../firebase';
 import { formatUGX } from '../utils/format';
 import { OzaraLoader } from './OzaraLoader';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';

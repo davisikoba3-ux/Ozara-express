@@ -21,7 +21,7 @@ import {
   resolveKampalaAreaCoords,
 } from '../utils/kampalaDelivery';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { collection, doc, increment, limit, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, increment, limit, onSnapshot, query, setDoc, updateDoc, where } from '../firebase';
 import { DeliveryMap } from './DeliveryMap';
 
 interface CheckoutDeliveryModalProps {

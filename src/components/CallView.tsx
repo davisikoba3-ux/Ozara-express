@@ -28,7 +28,7 @@ import {
   query,
   where,
   limit,
-} from 'firebase/firestore';
+} from '../firebase';
 
 interface CallViewProps {
   listing: Listing;

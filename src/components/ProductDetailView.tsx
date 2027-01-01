@@ -30,7 +30,7 @@ import {
   Plane,
   Zap,
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '../firebase';
 import { db } from '../firebase';
 import { DropshipCampaign, Listing, ShopProfile, UserProfilePrefs } from '../types';
 import { getShopTheme } from '../data/shopThemes';

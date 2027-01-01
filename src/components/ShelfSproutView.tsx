@@ -28,7 +28,7 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../firebase';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ShelfBook,
@@ -38,6 +38,7 @@ import {
   ShelfOrder,
 } from '../types';
 import { formatUGX } from '../utils/format';
+import { uploadImageToR2 } from '../utils/r2Upload';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PopupTone } from './NotificationPopup';
 
@@ -386,7 +387,8 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
     try {
       setUploadingCover(true);
       const dataUrl = await compressCoverTo2x3(file);
-      setCoverUrl(dataUrl);
+      const r2CoverUrl = await uploadImageToR2(dataUrl, file.name);
+      setCoverUrl(r2CoverUrl);
       onShowToast('Cover image ready!', { title: 'Cover Added', tone: 'success' });
     } catch (err: any) {
       onShowToast(err?.message || 'Could not process cover image.', { title: 'Error', tone: 'error' });

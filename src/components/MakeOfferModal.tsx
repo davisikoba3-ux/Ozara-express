@@ -20,11 +20,12 @@ import {
   orderBy,
   query,
   writeBatch,
-} from 'firebase/firestore';
+} from '../firebase';
 import { BuyerRequest, BuyerRequestOffer, UserProfilePrefs } from '../types';
 import { auth, db } from '../firebase';
 import { formatUGX } from '../utils/format';
 import { calculateKampalaDeliveryFee } from '../utils/kampalaDelivery';
+import { compressImageFileToBlob, uploadImageToR2 } from '../utils/r2Upload';
 import { extractPhoneDigits, normalizePhoneInput } from '../utils/phone';
 import { DeliveryMap } from './DeliveryMap';
 
@@ -41,40 +42,9 @@ interface MakeOfferModalProps {
   onShowToast: (msg: string) => void;
 }
 
-function compressOfferPhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 760;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.74));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+async function compressOfferPhoto(file: File): Promise<string> {
+  const blob = await compressImageFileToBlob(file, 760, 760, 0.78);
+  return uploadImageToR2(blob, file.name);
 }
 
 export const MakeOfferModal: React.FC<MakeOfferModalProps> = ({

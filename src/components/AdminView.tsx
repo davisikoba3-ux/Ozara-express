@@ -61,7 +61,6 @@ import {
   isListingPendingReview,
 } from '../utils/listingStatus';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import firebaseConfig from '../../firebase-applet-config.json';
 import {
   collection,
   doc,
@@ -74,7 +73,7 @@ import {
   where,
   limit,
   orderBy,
-} from 'firebase/firestore';
+} from '../firebase';
 
 interface AdminViewProps {
   isAdmin: boolean;
@@ -1504,10 +1503,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <div className="px-2 space-y-1 text-[11px] text-zinc-400">
             <div className="font-medium flex items-center gap-1.5">
               <Shield className="w-3 h-3 text-[#00B53F]" />
-              <span>Firestore Connected</span>
+              <span>Supabase Connected</span>
             </div>
-            <div className="font-mono text-[10px] truncate" title={firebaseConfig.firestoreDatabaseId}>
-              {firebaseConfig.firestoreDatabaseId}
+            <div className="font-mono text-[10px] truncate" title="https://qmhriazoyrqvlchwwiru.supabase.co">
+              Supabase RDBMS
             </div>
           </div>
         </aside>

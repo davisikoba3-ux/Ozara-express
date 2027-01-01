@@ -38,7 +38,7 @@ import {
   limit,
   updateDoc,
   increment,
-} from 'firebase/firestore';
+} from '../firebase';
 import { formatUGX } from '../utils/format';
 import {
   formatDeliveryStatusLabel,

@@ -22,7 +22,7 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../firebase';
 import {
   RideRequest,
   RiderBeacon,

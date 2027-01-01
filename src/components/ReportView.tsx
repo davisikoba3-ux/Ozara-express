@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Flag, CheckCircle } from 'lucide-react';
 import { Listing } from '../types';
 import { db, auth, handleFirestoreError, OperationType } from '../firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from '../firebase';
 
 interface ReportViewProps {
   listing: Listing;

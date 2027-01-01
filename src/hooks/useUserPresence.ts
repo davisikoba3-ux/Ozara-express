@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from '../firebase';
 import { db } from '../firebase';
 
 export interface UserPresenceRecord {

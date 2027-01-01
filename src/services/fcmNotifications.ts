@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
-import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging';
-import { doc, setDoc } from 'firebase/firestore';
+import { getMessaging, getToken, isSupported, onMessage } from '../firebase';
+import { doc, setDoc } from '../firebase';
 import { app, db, handleFirestoreError, OperationType } from '../firebase';
 
 export type FcmEnableResult =

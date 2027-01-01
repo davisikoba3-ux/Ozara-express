@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, PlusCircle, Upload, Trash2, Lock, Clock, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, PlusCircle, Upload, Trash2, Lock, Clock, CheckCircle2, Loader2 } from 'lucide-react';
 import { CategoryId, Condition, Listing, ShopProfile, UserProfilePrefs } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
 import { WORLD_COUNTRIES, getCitiesForCountry, getCityCoords } from '../data/locations';
@@ -7,6 +7,7 @@ import { auth } from '../firebase';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 import { REVIEW_WINDOW_MS } from '../utils/listingStatus';
 import { createPostedDateLabel } from '../utils/presence';
+import { compressImageFileToBlob, uploadImageToR2 } from '../utils/r2Upload';
 
 interface SellViewProps {
   onBack: () => void;
@@ -38,40 +39,9 @@ const EXPERIENCE_OPTIONS = [
   'New Member',
 ];
 
-function compressImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 800;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.76));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+async function compressAndUploadProductImage(file: File): Promise<string> {
+  const blob = await compressImageFileToBlob(file, 1000, 1000, 0.8);
+  return uploadImageToR2(blob, file.name);
 }
 
 export const SellView: React.FC<SellViewProps> = ({
@@ -111,6 +81,7 @@ export const SellView: React.FC<SellViewProps> = ({
     'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
   ]);
   const [hasCustomUpload, setHasCustomUpload] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [description, setDescription] = useState('');
   const [sellerName, setSellerName] = useState(
     myShop?.name || profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Ozara Seller')
@@ -151,18 +122,24 @@ export const SellView: React.FC<SellViewProps> = ({
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setUploadingImages(true);
+    setFormError('');
     try {
       const selected = Array.from(files).slice(0, 4);
-      const compressed = await Promise.all(selected.map((f) => compressImage(f)));
+      const uploadedUrls = await Promise.all(selected.map((f) => compressAndUploadProductImage(f)));
       if (!hasCustomUpload) {
-        setImages(compressed);
+        setImages(uploadedUrls);
         setHasCustomUpload(true);
       } else {
-        setImages((prev) => [...prev, ...compressed].slice(0, 4));
+        setImages((prev) => [...prev, ...uploadedUrls].slice(0, 4));
       }
       setFormError('');
-    } catch {
-      setFormError('Could not read one of the selected images. Please try another photo.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not upload the selected images. Please try again.';
+      setFormError(msg);
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
     }
   };
 
@@ -487,15 +464,20 @@ export const SellView: React.FC<SellViewProps> = ({
                   </div>
                 ))}
 
-                <label className="flex-1 min-w-[160px] h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center cursor-pointer bg-zinc-50 dark:bg-zinc-950/60 transition text-center">
-                  <Upload className="w-5 h-5 text-[#00B53F] mb-1" />
+                <label className={`flex-1 min-w-[160px] h-20 border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-[#00B53F] rounded-xl px-4 flex flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-950/60 transition text-center ${uploadingImages ? 'opacity-60 pointer-events-none' : 'cursor-pointer'}`}>
+                  {uploadingImages ? (
+                    <Loader2 className="w-5 h-5 text-[#00B53F] mb-1 animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5 text-[#00B53F] mb-1" />
+                  )}
                   <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Add photos
+                    {uploadingImages ? 'Uploading photos...' : 'Add photos'}
                   </span>
                   <input
                     type="file"
                     accept="image/*"
                     multiple
+                    disabled={uploadingImages}
                     onChange={handleImageUpload}
                     className="hidden"
                   />
@@ -614,9 +596,14 @@ export const SellView: React.FC<SellViewProps> = ({
 
             <button
               type="submit"
-              className="w-full bg-[#00B53F] hover:bg-[#009b35] text-white py-3.5 rounded-xl font-bold text-sm shadow-sm transition cursor-pointer"
+              disabled={uploadingImages}
+              className="w-full bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-60 text-white py-3.5 rounded-xl font-bold text-sm shadow-sm transition cursor-pointer"
             >
-              {isAdmin || autoApproveListings ? 'Publish Ad Now' : 'Submit Ad for Confirmation'}
+              {uploadingImages
+                ? 'Uploading photos...'
+                : isAdmin || autoApproveListings
+                ? 'Publish Ad Now'
+                : 'Submit Ad for Confirmation'}
             </button>
           </div>
         </form>

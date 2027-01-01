@@ -19,7 +19,7 @@ import {
   query,
   setDoc,
   where,
-} from 'firebase/firestore';
+} from '../firebase';
 import { db } from '../firebase';
 import {
   UserPresenceRecord,

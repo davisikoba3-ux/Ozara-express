@@ -121,36 +121,14 @@ export function sanitizeShopHandle(raw: string): string {
     .slice(0, 40);
 }
 
+import { compressImageFileToBlob, uploadImageToR2 } from '../utils/r2Upload';
+
 export async function compressShopImage(
   file: File,
   maxWidth = 480,
   maxHeight = 480,
   quality = 0.78
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read image file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let { width, height } = img;
-        const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
-        width = Math.max(1, Math.round(width * ratio));
-        height = Math.max(1, Math.round(height * ratio));
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Could not process image'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+  const blob = await compressImageFileToBlob(file, maxWidth, maxHeight, quality);
+  return uploadImageToR2(blob, file.name);
 }

@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { OzaraLogo } from './OzaraLogo';
 import { ArrowLeft, Mail, Lock, Phone, User, ShieldCheck } from 'lucide-react';
 import { auth, db, googleProvider } from '../firebase';
+import { supabase } from '../supabase';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  signInWithPopup,
-  User as FirebaseUser,
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+} from '../firebase';
+import { doc, getDoc, setDoc } from '../firebase';
 import { normalizePhoneInput, validatePhoneNumber } from '../utils/phone';
 
 export interface SignupContactPayload {
@@ -38,12 +37,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [pendingGoogleUser, setPendingGoogleUser] = useState<FirebaseUser | null>(null);
+  const [pendingGoogleUser, setPendingGoogleUser] = useState<any | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const saveSignupContactToProfile = async (
-    user: FirebaseUser,
+    user: any,
     contact: SignupContactPayload,
     existingSavedIds: string[] = [],
     existingCountry?: string,
@@ -79,51 +78,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError('');
     setLoading(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const user = result.user;
-
-      const userSnap = await getDoc(doc(db, 'users', user.uid));
-      const existingData = userSnap.exists() ? userSnap.data() : null;
-      const existingPhone = typeof existingData?.phone === 'string' ? existingData.phone : '';
-      const existingWhatsapp = typeof existingData?.whatsapp === 'string' ? existingData.whatsapp : '';
-      const resolvedName =
-        (typeof existingData?.displayName === 'string' && existingData.displayName) ||
-        user.displayName ||
-        (user.email ? user.email.split('@')[0] : 'Ozara Member');
-
-      const contact: SignupContactPayload = {
-        displayName: resolvedName,
-        phone: existingPhone,
-        whatsapp: existingWhatsapp,
-      };
-
-      if (!userSnap.exists()) {
-        await saveSignupContactToProfile(user, contact);
-      } else {
-        try {
-          sessionStorage.setItem(`ozara_profile_synced_${user.uid}`, 'true');
-        } catch {
-          // ignore
-        }
-      }
-
-      onSuccess(user.email || user.displayName || 'Google User', contact);
-      return;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (error) throw error;
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-blocked') {
-        setError('Pop-up was blocked by your browser. Please allow pop-ups for this site and try again.');
-      } else if (code === 'auth/popup-closed-by-user') {
-        setError('Google Sign-In pop-up was closed before completing sign-in.');
-      } else if (code === 'auth/unauthorized-domain') {
-        setError(
-          `This domain (${window.location.hostname}) is not authorized in Firebase Console > Authentication > Settings > Authorized domains.`
-        );
-      } else {
-        const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-        setError(msg);
-      }
-    } finally {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      setError(msg);
       setLoading(false);
     }
   };
@@ -363,7 +327,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           type="button"
           onClick={handleGoogleSignIn}
           disabled={loading}
-          className="w-full bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-700 py-2.5 px-4 rounded-xl font-bold text-sm shadow-2xs transition flex items-center justify-center gap-2.5 disabled:opacity-50"
+          className="w-full bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-gray-700 py-2.5 px-4 rounded-xl font-bold text-sm shadow-2xs transition flex items-center justify-center gap-2.5 disabled:opacity-50 mb-4"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
             <path

@@ -46,7 +46,7 @@ import {
   query,
   where,
   limit,
-} from 'firebase/firestore';
+} from '../firebase';
 import { SmartImage } from './SmartImage';
 
 interface DropshippingViewProps {

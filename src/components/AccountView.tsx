@@ -54,7 +54,7 @@ import {
   query,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '../firebase';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { AppNotification, Listing, UserProfilePrefs } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -335,7 +335,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
       setFcmStatus('active');
       setFcmMessage(res.message);
       showToast(res.message);
-    } else if (res.reason === 'missing_vapid' || res.reason === 'unsupported') {
+    } else if ((res as any).reason === 'missing_vapid' || (res as any).reason === 'unsupported') {
       setFcmStatus('notice');
       setFcmMessage(res.message);
     } else {

@@ -4,6 +4,7 @@ import type { Request, Response, NextFunction } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import multer from 'multer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -105,109 +106,66 @@ let shopsCache: { items: ShopSummary[]; fetchedAt: number } = {
   fetchedAt: 0,
 };
 
-function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } | null {
-  try {
-    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
-    if (!fs.existsSync(cfgPath)) return null;
-    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    if (raw.projectId && raw.firestoreDatabaseId) {
-      return {
-        projectId: String(raw.projectId),
-        firestoreDatabaseId: String(raw.firestoreDatabaseId),
-      };
-    }
-  } catch {
-    // ignore invalid config
-  }
-  return null;
-}
+const SUPABASE_URL =
+  process.env.VITE_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  'https://qmhriazoyrqvlchwwiru.supabase.co';
+const SUPABASE_KEY =
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  'sb_publishable_kgIjgX8NocIwgTyvG3A0Yg_wJhsd7cR';
 
 async function getPublicCatalog(): Promise<CatalogItem[]> {
   const now = Date.now();
-  // Cache for 5 minutes to spare Firestore read quota while keeping sitemap & SEO fresh
+  // Cache for 5 minutes to keep sitemap & SEO fast
   if (now - catalogCache.fetchedAt < 5 * 60 * 1000 && catalogCache.items.length > 0) {
     return catalogCache.items;
   }
 
-  const fb = readFirebaseConfig();
-  if (!fb) {
-    catalogCache = { items: FALLBACK_CATALOG, fetchedAt: now };
-    return FALLBACK_CATALOG;
-  }
-
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      fb.projectId
-    )}/databases/${encodeURIComponent(fb.firestoreDatabaseId)}/documents:runQuery`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: 'listings' }],
-          limit: 100,
-        },
-      }),
+    const resp = await fetch(`${SUPABASE_URL}/rest/v1/listings?select=*&limit=100`, {
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+      },
     });
     if (!resp.ok) {
       catalogCache = { items: FALLBACK_CATALOG, fetchedAt: now };
       return FALLBACK_CATALOG;
     }
-    const rows = (await resp.json()) as Array<{
-      document?: {
-        name: string;
-        fields?: Record<
-          string,
-          { stringValue?: string; integerValue?: string; doubleValue?: number }
-        >;
-      };
-    }>;
+    const rows = (await resp.json()) as Array<Record<string, any>>;
 
     const byId = new Map<string, CatalogItem>();
     for (const item of FALLBACK_CATALOG) {
       byId.set(item.id, item);
     }
 
-    for (const row of rows || []) {
-      const doc = row.document;
-      if (!doc) continue;
-      const f = doc.fields || {};
-      const id = doc.name.split('/').pop() || '';
-      const status = f.status?.stringValue || 'active';
-      const autoApproveAt =
-        f.autoApproveAt?.integerValue !== undefined
-          ? Number(f.autoApproveAt.integerValue)
-          : typeof f.autoApproveAt?.doubleValue === 'number'
-          ? f.autoApproveAt.doubleValue
-          : 0;
+    for (const f of rows || []) {
+      const id = String(f.id || '');
+      const status = String(f.status || 'active');
+      const autoApproveAt = Number(f.autoApproveAt || 0);
       const isPendingHidden = status === 'pending' && autoApproveAt > 0 && now < autoApproveAt;
       if (!id) continue;
       if (status === 'suspended' || isPendingHidden) {
         byId.delete(id);
         continue;
       }
-      const title = f.title?.stringValue || '';
+      const title = String(f.title || '');
       if (!title) continue;
-      const priceStr = f.price?.integerValue;
-      const price =
-        priceStr !== undefined
-          ? Number(priceStr)
-          : typeof f.price?.doubleValue === 'number'
-          ? f.price.doubleValue
-          : 0;
-      const img = f.imageUrl?.stringValue || '';
+      const price = Number(f.price || 0);
+      const img = String(f.imageUrl || '');
       byId.set(id, {
         id,
         title,
-        category: f.category?.stringValue || 'phones',
+        category: String(f.category || 'phones'),
         price,
-        country: f.country?.stringValue || 'Uganda',
-        district: f.district?.stringValue || 'Kampala',
-        condition: f.condition?.stringValue || 'Used',
-        description: f.description?.stringValue || title,
+        country: String(f.country || 'Uganda'),
+        district: String(f.district || 'Kampala'),
+        condition: String(f.condition || 'Used'),
+        description: String(f.description || title),
         imageUrl: img.startsWith('http') ? img : '',
-        sellerName: f.sellerName?.stringValue || 'Ozara Seller',
-        sellerPhone: f.sellerPhone?.stringValue || '+256 700 000000',
+        sellerName: String(f.sellerName || 'Ozara Seller'),
+        sellerPhone: String(f.sellerPhone || '+256 700 000000'),
       });
     }
 
@@ -225,45 +183,28 @@ async function getPublicShops(): Promise<ShopSummary[]> {
   if (now - shopsCache.fetchedAt < 5 * 60 * 1000 && shopsCache.items.length > 0) {
     return shopsCache.items;
   }
-  const fb = readFirebaseConfig();
-  if (!fb) return shopsCache.items;
 
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      fb.projectId
-    )}/databases/${encodeURIComponent(fb.firestoreDatabaseId)}/documents:runQuery`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: 'shops' }],
-          limit: 100,
-        },
-      }),
+    const resp = await fetch(`${SUPABASE_URL}/rest/v1/shops?select=*&limit=100`, {
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+      },
     });
     if (!resp.ok) return shopsCache.items;
-    const rows = (await resp.json()) as Array<{
-      document?: {
-        name: string;
-        fields?: Record<string, { stringValue?: string }>;
-      };
-    }>;
+    const rows = (await resp.json()) as Array<Record<string, any>>;
     const items: ShopSummary[] = [];
-    for (const row of rows || []) {
-      const doc = row.document;
-      if (!doc) continue;
-      const f = doc.fields || {};
-      const id = doc.name.split('/').pop() || '';
-      const name = f.name?.stringValue || '';
+    for (const f of rows || []) {
+      const id = String(f.id || '');
+      const name = String(f.name || '');
       if (!id || !name) continue;
       items.push({
         id,
         name,
-        handle: f.handle?.stringValue || id,
-        bio: f.bio?.stringValue || '',
-        city: f.city?.stringValue || 'Kampala',
-        country: f.country?.stringValue || 'Uganda',
+        handle: String(f.handle || id),
+        bio: String(f.bio || ''),
+        city: String(f.city || 'Kampala'),
+        country: String(f.country || 'Uganda'),
       });
     }
     shopsCache = { items, fetchedAt: now };
@@ -486,6 +427,32 @@ async function startServer() {
     const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
     return `${proto}://${host}`;
   };
+
+  const upload = multer({ limits: { fileSize: 20 * 1024 * 1024 } });
+
+  // Cloudflare R2 / Local Upload Endpoint
+  app.post('/api/upload', upload.single('file'), async (req: Request, res: Response) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'No file provided' });
+      }
+      const uploadDir = path.resolve(__dirname, 'public', 'uploads');
+      if (!fs.existsSync(uploadDir)) {
+        fs.mkdirSync(uploadDir, { recursive: true });
+      }
+      const ext = (file.originalname?.split('.').pop() || 'jpg').replace(/[^a-z0-9]/gi, '');
+      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+      const filePath = path.join(uploadDir, filename);
+
+      fs.writeFileSync(filePath, file.buffer);
+      const baseUrl = resolveBaseUrl(req);
+      const publicUrl = `${baseUrl}/uploads/${filename}`;
+      res.json({ success: true, url: publicUrl });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
 
   // Same-origin public catalog endpoint (5-min cached, zero extra Firestore reads per visitor)
   app.get('/api/catalog', async (_req: Request, res: Response) => {

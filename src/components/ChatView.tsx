@@ -15,7 +15,7 @@ import {
   where,
   orderBy,
   limit,
-} from 'firebase/firestore';
+} from '../firebase';
 
 interface ChatViewProps {
   activeListing: Listing | null;

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, limit } from 'firebase/firestore';
+import { collection, onSnapshot, query, limit } from '../firebase';
 import { ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
 import { db } from '../firebase';
 import { HomeBanner } from '../types';

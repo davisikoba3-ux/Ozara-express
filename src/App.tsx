@@ -74,8 +74,8 @@ import {
   onSnapshot,
   orderBy,
   writeBatch,
-} from 'firebase/firestore';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+} from './firebase';
+import { onAuthStateChanged, signOut } from './firebase';
 import { getCityCoords } from './data/locations';
 import {
   detectTimezoneLocation,
@@ -384,6 +384,8 @@ export default function App() {
               setSavedIds(cloudSaved);
               localStorage.setItem(`ozara_profile_prefs_${user.uid}`, JSON.stringify(cloudPrefs));
               localStorage.setItem(`ozara_saved_${user.uid}`, JSON.stringify(cloudSaved));
+            } else if (!userSnap.exists() && auth.currentUser?.uid === user.uid) {
+              await persistUserProfileToCloud(user.uid, resolvedPrefs, resolvedSaved);
             }
           } catch {
             // non-blocking
@@ -933,7 +935,7 @@ export default function App() {
           const existingMap = new Map(snapshot.docs.map((d) => [d.id, d.data()]));
           const toUpsert = INITIAL_LISTINGS.filter((item) => {
             const existing = existingMap.get(item.id);
-            return !existing || !existing.country;
+            return !existing || !(existing as any).country;
           });
           if (toUpsert.length > 0) {
             await Promise.all(
