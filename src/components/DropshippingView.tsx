@@ -1014,7 +1014,7 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
       {/* Create / Edit Resell Campaign Modal */}
       {(selectedProduct || editingCampaign) && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={closeCampaignModal}
         >
           <div

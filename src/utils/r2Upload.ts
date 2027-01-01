@@ -111,6 +111,27 @@ function normalizeUploadedImageUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) {
+    throw new Error('Invalid image data URL.');
+  }
+  const header = dataUrl.slice(0, commaIdx);
+  const body = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/data:([^;]+)/i);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+
+  if (/;base64/i.test(header)) {
+    const binary = atob(body);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  }
+  return new Blob([decodeURIComponent(body)], { type: mimeType });
+}
+
 /**
  * Uploads an image File, Blob, or data URL to the Cloudflare R2 Worker
  * via POST FormData (field name 'file') and returns the public R2 https:// URL.
@@ -128,8 +149,7 @@ export async function uploadImageToR2(
       return normalizeUploadedImageUrl(fileOrBlob);
     }
     if (fileOrBlob.startsWith('data:')) {
-      const res = await fetch(fileOrBlob);
-      blobToUpload = await res.blob();
+      blobToUpload = dataUrlToBlob(fileOrBlob);
     } else {
       throw new Error('Invalid image input for Cloudflare R2 upload.');
     }

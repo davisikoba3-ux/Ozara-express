@@ -1333,7 +1333,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* MODAL 0: Change DP (Display Picture) Modal */}
       {showDpModal && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[700] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
@@ -1485,7 +1485,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* MODAL 1: Performance Stats */}
       {showPerformanceModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-5 animate-scale-up">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
@@ -1542,7 +1542,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* MODAL 2: Make Invoice */}
       {showInvoiceModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
@@ -1673,7 +1673,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* MODAL 3: Make Receipt */}
       {showReceiptModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
@@ -1812,7 +1812,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* MODAL 4: Find & Track Invoice (real saved invoices only) */}
       {showPayInvoiceModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-zinc-200 dark:border-zinc-800 space-y-4 animate-scale-up">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
@@ -1935,7 +1935,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
       {/* MODAL: Notifications & Phone Alerts */}
       {showNotificationsModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade"
           onClick={() => setShowNotificationsModal(false)}
         >
           <div
@@ -2065,7 +2065,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
       {/* MODAL: Get the Ozara Express App */}
       {showApkModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-modal-fade"
           onClick={() => setShowApkModal(false)}
         >
           <div

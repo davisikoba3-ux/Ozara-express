@@ -152,6 +152,7 @@ export const AdminHomeBannersPanel: React.FC<AdminHomeBannersPanelProps> = ({
     try {
       setProcessingImg(true);
       const result = await cropAndCompressBannerTo3x1(file);
+      setImageUrl(result.dataUrl);
       const r2Url = await uploadImageToR2(result.dataUrl, file.name);
       setImageUrl(r2Url);
       setLinkInput('');

@@ -2986,7 +2986,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {/* National ID Preview Modal */}
       {previewIdImage && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[700] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewIdImage(null)}
         >
           <div
@@ -3025,7 +3025,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {/* Rider 3-Photo KYC Inspector Modal */}
       {inspectRider && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[700] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setInspectRider(null)}
         >
           <div
@@ -3161,7 +3161,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {/* Rider Rejection Reason Modal */}
       {riderRejectTarget && (
         <div
-          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[720] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setRiderRejectTarget(null)}
         >
           <form
@@ -3219,7 +3219,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
       {/* Admin Edit Listing Modal */}
       {editingListing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[700] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
               <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white inline-flex items-center gap-2">

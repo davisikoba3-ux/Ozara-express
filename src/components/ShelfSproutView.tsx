@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Award,
@@ -237,6 +238,8 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
   const [paymentInstructions, setPaymentInstructions] = useState('');
   const [synopsis, setSynopsis] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState('');
+  const [coverRemoteFailed, setCoverRemoteFailed] = useState(false);
   const [uploadedPdf, setUploadedPdf] = useState<{
     url: string;
     fileName: string;
@@ -552,23 +555,50 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       .finally(() => setLoadingPages(false));
   }, [allOrders, activeBook]);
 
+  // Lock page scroll and allow Escape to close active modals
+  useEffect(() => {
+    if (!showUploadModal && !activeBook) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (activeBook) setActiveBook(null);
+        else if (showUploadModal && !publishing) setShowUploadModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showUploadModal, activeBook, publishing]);
+
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    const isImage =
+      file.type.startsWith('image/') ||
+      /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(file.name);
+    if (!isImage) {
       onShowToast('Please choose a valid image for the book cover.', {
         title: 'Invalid File',
         tone: 'error',
       });
+      if (coverInputRef.current) coverInputRef.current.value = '';
       return;
     }
     try {
       setUploadingCover(true);
+      setCoverRemoteFailed(false);
       const dataUrl = await compressCoverTo2x3(file);
+      // Show instant local JPEG preview so mobile browsers never flash a broken icon
+      setCoverPreviewUrl(dataUrl);
       const r2CoverUrl = await uploadImageToR2(dataUrl, file.name);
       setCoverUrl(r2CoverUrl);
       onShowToast('Cover image uploaded!', { title: 'Cover Ready', tone: 'success' });
     } catch (err: any) {
+      setCoverPreviewUrl('');
+      setCoverUrl('');
       onShowToast(err?.message || 'Could not upload cover image.', { title: 'Error', tone: 'error' });
     } finally {
       setUploadingCover(false);
@@ -701,6 +731,8 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
       setPaymentInstructions('');
       setSynopsis('');
       setCoverUrl('');
+      setCoverPreviewUrl('');
+      setCoverRemoteFailed(false);
       setUploadedPdf(null);
       setShowUploadModal(false);
       setTab('my_books');
@@ -1154,6 +1186,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                         src={book.coverUrl}
                         alt={book.title}
                         loading="lazy"
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       />
                       <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-zinc-950/75 text-white text-[10px] font-bold backdrop-blur-xs">
@@ -1289,6 +1322,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                       <img
                         src={firstItem.coverUrl}
                         alt={firstItem.title}
+                        referrerPolicy="no-referrer"
                         className="w-14 h-20 rounded-lg object-cover shrink-0 bg-zinc-100"
                       />
                       <div className="min-w-0 space-y-1">
@@ -1493,6 +1527,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                     <img
                       src={book.coverUrl}
                       alt={book.title}
+                      referrerPolicy="no-referrer"
                       className="w-16 h-24 rounded-lg object-cover shrink-0 bg-zinc-100"
                     />
                     <div className="min-w-0 flex-1 space-y-1">
@@ -1576,6 +1611,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                       <img
                         src={item.coverUrl}
                         alt={item.title}
+                        referrerPolicy="no-referrer"
                         className="w-12 h-16 rounded-md object-cover shrink-0 bg-zinc-100"
                       />
                       <div className="min-w-0 flex-1">
@@ -1752,69 +1788,98 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
         </div>
       )}
 
-      {/* MODAL: UPLOAD PDF BOOK (Free or Paid with Approval) */}
-      {showUploadModal && (
-        <div
-          className="fixed inset-0 z-[700] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => !publishing && setShowUploadModal(false)}
-        >
-          <form
-            onSubmit={handlePublishBook}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+      {/* MODAL: UPLOAD PDF BOOK (Portaled above Header & BottomNav) */}
+      {showUploadModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[750] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-modal-fade"
+            onClick={() => !publishing && setShowUploadModal(false)}
           >
-            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <div>
-                <h2 className="font-display text-base font-extrabold text-zinc-950 dark:text-white">
-                  Upload PDF Book
-                </h2>
-                <p className="text-[11px] text-zinc-500">
-                  Add a cover and your full PDF (up to 25 MB). Choose Free or Paid.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={publishing}
-                onClick={() => setShowUploadModal(false)}
-                className="p-1.5 rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 items-start">
-              {/* Cover Picture Slot (2:3) */}
-              <div className="col-span-1">
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverUpload}
-                  className="hidden"
-                />
+            <form
+              onSubmit={handlePublishBook}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden"
+            >
+              {/* Pinned Header */}
+              <div className="shrink-0 flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 px-5 py-4 bg-white dark:bg-zinc-900">
+                <div>
+                  <h2 className="font-display text-base font-extrabold text-zinc-950 dark:text-white leading-tight">
+                    Upload PDF Book
+                  </h2>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                    Add a cover and your full PDF (up to 25 MB). Choose Free or Paid.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  disabled={uploadingCover}
-                  className="w-full aspect-[2/3] rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 overflow-hidden flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer hover:border-[#00B53F] transition"
+                  disabled={publishing}
+                  onClick={() => setShowUploadModal(false)}
+                  aria-label="Close upload modal"
+                  className="p-2 rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                 >
-                  {coverUrl ? (
-                    <img src={coverUrl} alt="Book cover" className="w-full h-full object-cover" />
-                  ) : uploadingCover ? (
-                    <div className="flex flex-col items-center gap-1.5">
-                      <OzaraSpinnerRing size="sm" />
-                      <span className="text-[10px] font-bold text-zinc-500">Uploading...</span>
-                    </div>
-                  ) : (
-                    <>
-                      <ImageIcon className="w-5 h-5 text-[#00B53F]" />
-                      <span className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300 px-1">
-                        Upload Cover
-                      </span>
-                    </>
-                  )}
+                  <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                <div className="grid grid-cols-3 gap-3 items-start">
+                  {/* Cover Picture Slot (2:3) */}
+                  <div className="col-span-1">
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoverUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => coverInputRef.current?.click()}
+                      disabled={uploadingCover}
+                      className="relative w-full aspect-[2/3] rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 overflow-hidden flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer hover:border-[#00B53F] transition"
+                    >
+                      {coverPreviewUrl || coverUrl ? (
+                        <>
+                          <img
+                            src={
+                              coverPreviewUrl ||
+                              (coverRemoteFailed ? '' : coverUrl)
+                            }
+                            alt="Book cover"
+                            referrerPolicy="no-referrer"
+                            onError={() => {
+                              if (!coverRemoteFailed) setCoverRemoteFailed(true);
+                            }}
+                            className="w-full h-full object-cover"
+                          />
+                          {uploadingCover ? (
+                            <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-1">
+                              <OzaraSpinnerRing size="sm" color="#FFFFFF" />
+                              <span className="text-[10px] font-bold text-white">Saving...</span>
+                            </div>
+                          ) : (
+                            <span className="absolute inset-x-1 bottom-1 py-0.5 rounded-md bg-black/65 text-white text-[10px] font-semibold">
+                              Change
+                            </span>
+                          )}
+                        </>
+                      ) : uploadingCover ? (
+                        <div className="flex flex-col items-center gap-1.5">
+                          <OzaraSpinnerRing size="sm" />
+                          <span className="text-[10px] font-bold text-zinc-500">Uploading...</span>
+                        </div>
+                      ) : (
+                        <>
+                          <ImageIcon className="w-5 h-5 text-[#00B53F]" />
+                          <span className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300 px-1">
+                            Upload Cover
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
               <div className="col-span-2 space-y-2.5">
                 <div>
@@ -2040,51 +2105,59 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               )}
             </div>
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                disabled={publishing}
-                onClick={() => setShowUploadModal(false)}
-                className="flex-1 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={publishing || uploadingCover || uploadingPdf}
-                className="flex-1 h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {publishing ? (
-                  <>
-                    <OzaraSpinnerRing size="xs" color="#FFFFFF" />
-                    <span>Publishing...</span>
-                  </>
-                ) : (
-                  <span>Publish Book</span>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+              </div>
 
-      {/* MODAL: BOOK DETAIL, PAYMENT GATE & PDF DOWNLOADER */}
-      {activeBook && activeBookParsed && (
-        <div
-          className="fixed inset-0 z-[720] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fade-in"
-          onClick={() => setActiveBook(null)}
-        >
+              {/* Pinned Footer */}
+              <div className="shrink-0 flex gap-2 px-5 py-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                <button
+                  type="button"
+                  disabled={publishing}
+                  onClick={() => setShowUploadModal(false)}
+                  className="flex-1 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={publishing || uploadingCover || uploadingPdf}
+                  className="flex-1 h-10 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {publishing ? (
+                    <>
+                      <OzaraSpinnerRing size="xs" color="#FFFFFF" />
+                      <span>Publishing...</span>
+                    </>
+                  ) : (
+                    <span>Publish Book</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* MODAL: BOOK DETAIL, PAYMENT GATE & PDF DOWNLOADER (Portaled above Header & BottomNav) */}
+      {activeBook &&
+        activeBookParsed &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-4 sm:p-6 space-y-4"
+            className="fixed inset-0 z-[760] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-modal-fade"
+            onClick={() => setActiveBook(null)}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800 pb-3">
-              <div className="flex items-start gap-3 min-w-0">
-                <img
-                  src={activeBook.coverUrl}
-                  alt={activeBook.title}
-                  className="w-16 h-24 rounded-lg object-cover shrink-0 shadow-xs"
-                />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-4 sm:p-6 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <img
+                    src={activeBook.coverUrl}
+                    alt={activeBook.title}
+                    referrerPolicy="no-referrer"
+                    className="w-16 h-24 rounded-lg object-cover shrink-0 shadow-xs"
+                  />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-display text-base sm:text-lg font-extrabold text-zinc-950 dark:text-white leading-tight">
@@ -2358,9 +2431,10 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
                 </button>
               )}
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       <ConfirmDialog
         open={Boolean(bookToDelete)}
