@@ -4,7 +4,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
-  Coins,
   Copy,
   Search,
   Send,
@@ -15,6 +14,7 @@ import {
 import { CoinTransaction, CoinWallet, Listing, ShopProfile } from '../types';
 import { SmartImage } from './SmartImage';
 import { OzaraLoader } from './OzaraLoader';
+import { OzaraCoin } from './OzaraCoin';
 
 interface CoinsDashboardViewProps {
   userUid: string | null;
@@ -315,84 +315,82 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Coins className="w-5 h-5" />
-            </div>
+            <OzaraCoin size={42} />
             <div>
               <h1 className="font-display text-lg sm:text-2xl font-bold text-zinc-950 dark:text-white leading-tight">
-                Ozara Coins Dashboard
+                Ozara Coins
               </h1>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Earn real Coins when you share products or stores, and gift Coins to others
+                Share to earn. Gift to sellers.
               </p>
             </div>
           </div>
           {userUid && (
-            <div className="text-right">
-              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
-                Wallet Account
-              </span>
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-200">
-                {userEmail || userUid.slice(0, 10)}
-              </span>
-            </div>
+            <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 truncate max-w-[180px]">
+              {userEmail || userUid.slice(0, 10)}
+            </span>
           )}
         </div>
       </div>
 
       {!userUid ? (
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-            <Users className="w-7 h-7" />
+          <OzaraCoin size={72} animated className="mx-auto" />
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
+              Sign in for Ozara Coins
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Earn coins from shares. Gift them to any shop.
+            </p>
           </div>
-          <h2 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-            Sign in to view your real Coins
-          </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-            Every time you share a product, store, or invite link, you earn real Ozara Coins saved to your account. Gift Coins directly to sellers and stores you love.
-          </p>
           <button
             type="button"
             onClick={onOpenAuth}
-            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer"
+            className="bg-[#00B53F] hover:bg-[#009b35] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
           >
-            Sign In / Create Account
+            <Users className="w-3.5 h-3.5" />
+            <span>Sign In</span>
           </button>
         </div>
       ) : (
         <>
-          {/* Real Coin Wallet Summary */}
-          <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-            <div className="p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 block">
-                  Available Real Coins Balance
-                </span>
-                <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono tabular-nums text-4xl sm:text-5xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
-                    {wallet.coinsBalance.toLocaleString()}
+          {/* Premium Ozara Coin Wallet Card */}
+          <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-xs">
+            <div className="relative p-5 sm:p-7 bg-gradient-to-br from-zinc-950 via-zinc-900 to-emerald-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5 overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-amber-400/15 blur-3xl pointer-events-none"
+              />
+              <div className="flex items-center gap-4 relative z-10">
+                <OzaraCoin size={76} animated />
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90 block">
+                    Balance
                   </span>
-                  <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
-                    Coins
-                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono tabular-nums text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
+                      {wallet.coinsBalance.toLocaleString()}
+                    </span>
+                    <span className="text-sm font-bold text-amber-400">
+                      OZC
+                    </span>
+                  </div>
                 </div>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Live Firestore balance synced from your shares, gifts received, and gifts sent
-                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 relative z-10">
                 <button
                   type="button"
                   onClick={handleShareInvite}
-                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap cursor-pointer"
+                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap cursor-pointer shadow-sm"
                 >
                   <Share2 className="w-4 h-4" />
-                  <span>Share Link (+25 Coins)</span>
+                  <span>Share (+25)</span>
                 </button>
                 <a
                   href="#gift-coins-section"
-                  className="bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap"
+                  className="bg-amber-400 hover:bg-amber-300 text-zinc-950 px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition whitespace-nowrap shadow-sm"
                 >
                   <Send className="w-4 h-4" />
                   <span>Gift Coins</span>
@@ -404,7 +402,7 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 border-t border-zinc-200 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
               <div className="p-4 sm:p-5">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-                  Earned from Shares
+                  Earned
                 </span>
                 <span className="font-mono tabular-nums text-xl font-extrabold text-[#00B53F] mt-1 block">
                   +{wallet.totalEarned.toLocaleString()}
@@ -412,7 +410,7 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
               </div>
               <div className="p-4 sm:p-5">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-                  Received from Gifts
+                  Received
                 </span>
                 <span className="font-mono tabular-nums text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 block">
                   +{wallet.totalReceived.toLocaleString()}
@@ -420,7 +418,7 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
               </div>
               <div className="p-4 sm:p-5">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-                  Gifted to Others
+                  Gifted
                 </span>
                 <span className="font-mono tabular-nums text-xl font-extrabold text-zinc-900 dark:text-zinc-100 mt-1 block">
                   {wallet.totalGifted.toLocaleString()}
@@ -428,7 +426,7 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
               </div>
               <div className="p-4 sm:p-5">
                 <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-                  Verified Shares
+                  Shares
                 </span>
                 <span className="font-mono tabular-nums text-xl font-extrabold text-[#0F6FFF] mt-1 block">
                   {wallet.sharesCount.toLocaleString()}
@@ -439,14 +437,14 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
 
           {/* 2-Column Workspace: Earn Coins + Gift Coins */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left: Earn Coins by Sharing */}
-            <section className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-5">
+            {/* Left: Earn Coins */}
+            <section className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  Earn Coins by Sharing
+                  Earn Coins
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Share your personal link (+25 Coins) or share any product or store (+10 Coins each)
+                  Invite +25 · Product or Shop +10
                 </p>
               </div>
 
@@ -475,7 +473,7 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
               {/* Quick Share Stores & Listings */}
               <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
                 <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  Quick Share Stores & Products (+10 Coins)
+                  Quick Share (+10 each)
                 </div>
 
                 <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -569,10 +567,10 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
             >
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  Gift Coins to Stores & Sellers
+                  Gift Coins
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Send your earned Coins to support any store or creator on Ozara Express
+                  Send to any shop or seller
                 </p>
               </div>
 
@@ -719,11 +717,8 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  Coin Activity History
+                  History
                 </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Real record of every Coin earned from shares or gifted between users
-                </p>
               </div>
 
               <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-950 rounded-xl border border-zinc-200/70 dark:border-zinc-800">
@@ -755,22 +750,17 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
               <OzaraLoader variant="section" size="sm" className="py-8" />
             ) : filteredTransactions.length === 0 ? (
               <div className="py-10 text-center space-y-3 border-t border-zinc-100 dark:border-zinc-800">
-                <Coins className="w-9 h-9 text-amber-500 mx-auto" />
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-zinc-900 dark:text-white">
-                    No coin activity yet
-                  </p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-                    Share a product, store, or your invite link above to earn your first real Coins.
-                  </p>
-                </div>
+                <OzaraCoin size={48} className="mx-auto" />
+                <p className="text-sm font-bold text-zinc-900 dark:text-white">
+                  No activity yet
+                </p>
                 <button
                   type="button"
                   onClick={handleShareInvite}
                   className="bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold px-4 py-2 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>Share Link & Earn +25 Coins</span>
+                  <span>Share (+25)</span>
                 </button>
               </div>
             ) : (

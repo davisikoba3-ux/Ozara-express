@@ -604,7 +604,7 @@ export const ShelfSproutView: React.FC<ShelfSproutViewProps> = ({
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-              eBooks &amp; Novels · 4-page PDF previews, covers &amp; Top Writers
+              eBooks &amp; Novels
             </p>
           </div>
         </div>

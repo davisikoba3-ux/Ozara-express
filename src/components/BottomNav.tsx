@@ -1,30 +1,34 @@
 import React from 'react';
-import { Home, LayoutGrid, Plus, Bookmark, User } from 'lucide-react';
+import { Home, LayoutGrid, Plus, Bookmark, Menu } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: string;
-  onNavigateTab: (tab: 'home' | 'categories' | 'saved' | 'account') => void;
+  menuOpen: boolean;
+  onNavigateTab: (tab: 'home' | 'categories' | 'saved') => void;
   onOpenSell: () => void;
+  onToggleMenu: () => void;
   savedCount: number;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
+  menuOpen,
   onNavigateTab,
   onOpenSell,
+  onToggleMenu,
   savedCount,
 }) => {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-1 flex items-center justify-between transition-colors"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-50 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-1.5 flex items-center justify-between gap-1 transition-colors"
     >
       <button
         type="button"
         onClick={() => onNavigateTab('home')}
-        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
-          activeTab === 'home'
-            ? 'text-[#00B53F] font-semibold'
+        className={`flex-1 min-h-[44px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+          !menuOpen && activeTab === 'home'
+            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
@@ -35,9 +39,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <button
         type="button"
         onClick={() => onNavigateTab('categories')}
-        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
-          activeTab === 'categories'
-            ? 'text-[#00B53F] font-semibold'
+        className={`flex-1 min-h-[44px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+          !menuOpen && activeTab === 'categories'
+            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
@@ -45,35 +49,23 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <span className="text-[10px] leading-tight">Browse</span>
       </button>
 
-      {/* Elevated Center Sell Button with NatBuy Curved Dome Notch */}
-      <div className="flex-1 relative flex flex-col items-center justify-center">
-        {/* Curved Dome Backdrop Notch */}
-        <div
-          aria-hidden="true"
-          className="absolute -top-5 w-16 h-16 rounded-full bg-white dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 pointer-events-none"
-        />
-
-        <button
-          type="button"
-          onClick={onOpenSell}
-          aria-label="Sell"
-          className="relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none z-10"
-        >
-          <span className="relative flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-[#00A037] via-[#00B53F] to-[#00E04D] text-white shadow-md shadow-[#00B53F]/35 group-active:scale-95 transition-transform">
-            <Plus className="w-6 h-6 stroke-[3]" />
-          </span>
-          <span className="text-[11px] font-black text-[#00B53F] mt-1 leading-none tracking-tight">
-            Sell
-          </span>
-        </button>
-      </div>
+      {/* Center Highlighted Primary Sell Button */}
+      <button
+        type="button"
+        onClick={onOpenSell}
+        aria-label="Sell"
+        className="flex-1 min-h-[48px] py-1.5 rounded-2xl bg-[#00B53F] hover:bg-[#009b35] text-white flex flex-col items-center justify-center gap-0.5 shadow-sm shadow-[#00B53F]/30 active:scale-95 transition cursor-pointer"
+      >
+        <Plus className="w-5 h-5 stroke-[2.75]" />
+        <span className="text-[10px] font-bold leading-tight tracking-tight">Sell</span>
+      </button>
 
       <button
         type="button"
         onClick={() => onNavigateTab('saved')}
-        className={`flex-1 relative flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
-          activeTab === 'saved'
-            ? 'text-[#00B53F] font-semibold'
+        className={`flex-1 min-h-[44px] relative py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+          !menuOpen && activeTab === 'saved'
+            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
@@ -90,17 +82,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
       <button
         type="button"
-        onClick={() => onNavigateTab('account')}
-        className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-2 transition cursor-pointer ${
-          activeTab === 'account'
-            ? 'text-[#00B53F] font-semibold'
+        onClick={onToggleMenu}
+        aria-expanded={menuOpen}
+        className={`flex-1 min-h-[44px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
+          menuOpen
+            ? 'bg-[#00B53F] text-white font-semibold'
             : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
         }`}
       >
-        <User className="w-5 h-5" />
-        <span className="text-[10px] leading-tight">Profile</span>
+        <Menu className="w-5 h-5" />
+        <span className="text-[10px] leading-tight">Menu</span>
       </button>
     </nav>
   );
 };
-

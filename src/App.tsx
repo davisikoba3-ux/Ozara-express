@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ShoppingBag, HandCoins, ArrowRight, BookOpen } from 'lucide-react';
+import { ShoppingBag, HandCoins, ArrowRight } from 'lucide-react';
 import { INITIAL_LISTINGS } from './data/mockListings';
 import { CATEGORY_LIST } from './data/categories';
 import {
@@ -52,6 +52,8 @@ import { NotificationPopupStack, NotificationPopupItem, PopupTone } from './comp
 import { HomeBannerSlider } from './components/HomeBannerSlider';
 import { ShelfSproutView } from './components/ShelfSproutView';
 import { CountryCurrencyBar } from './components/CountryCurrencyBar';
+import { MenuDrawer } from './components/MenuDrawer';
+import { FeaturedHubGrid } from './components/FeaturedHubGrid';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 import { useUserPresence } from './hooks/useUserPresence';
 
@@ -624,9 +626,11 @@ export default function App() {
     return 'home';
   });
   const [returnPage, setReturnPage] = useState<PageView>('home');
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [activeDropshipCampaign, setActiveDropshipCampaign] = useState<DropshipCampaign | null>(null);
   const [chatListing, setChatListing] = useState<Listing | null>(null);
+  const [openSupportChat, setOpenSupportChat] = useState<boolean>(false);
   const [pendingCallId, setPendingCallId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('call')
   );
@@ -749,6 +753,7 @@ export default function App() {
   );
 
   const navigateTo = (page: PageView, backTarget?: PageView) => {
+    setMenuOpen(false);
     if (PROTECTED_PAGES.has(page) && !userUid && !auth.currentUser) {
       const labels: Partial<Record<PageView, string>> = {
         sell: 'Sign in to post an ad',
@@ -1656,6 +1661,7 @@ export default function App() {
     if (!userUid && !auth.currentUser) {
       setSelectedListing(listing);
       setChatListing(listing);
+      setOpenSupportChat(false);
       showToast('Please sign in to message the seller');
       navigateTo('auth', 'chats');
       return;
@@ -1667,6 +1673,7 @@ export default function App() {
     }
     setSelectedListing(listing);
     setChatListing(listing);
+    setOpenSupportChat(false);
     navigateTo('chats', 'product');
   };
 
@@ -2207,9 +2214,28 @@ export default function App() {
   }, [activePage, selectedListing, selectedShop, filters.category, detectedCity, detectedCountry, publicListings, filteredListings]);
 
   const bottomNavActive =
-    activePage === 'categories' || activePage === 'saved' || activePage === 'account'
+    activePage === 'categories' || activePage === 'saved'
       ? activePage
       : 'home';
+
+  const handleRequestSignOut = () => {
+    openConfirm({
+      title: 'Sign out of Ozara Express?',
+      description: 'You will need to sign in again to manage your ads, orders, chats, and rider account.',
+      confirmText: 'Sign Out',
+      cancelText: 'Stay Signed In',
+      variant: 'danger',
+      icon: 'logout',
+      onConfirm: async () => {
+        setSavedIds([]);
+        setProfilePrefs(createCleanProfilePrefs(detectedCountry, detectedCity));
+        setChatCount(0);
+        setChatListing(null);
+        await signOut(auth);
+        showToast('You have signed out safely.', { title: 'Signed Out', tone: 'info' });
+      },
+    });
+  };
 
   useEffect(() => {
     if (!showSplash) {
@@ -2261,6 +2287,7 @@ export default function App() {
           activePage={activePage}
           onOpenChat={() => {
             setChatListing(null);
+            setOpenSupportChat(false);
             navigateTo('chats');
           }}
           chatCount={chatCount}
@@ -2269,6 +2296,8 @@ export default function App() {
           onOpenAuth={() => navigateTo('auth')}
           isDark={isDark}
           onToggleDark={() => setIsDark((prev) => !prev)}
+          coinsBalance={coinWallet.coinsBalance}
+          onOpenCoins={() => navigateTo('coins', activePage)}
         />
       )}
 
@@ -2480,9 +2509,11 @@ export default function App() {
             allListings={publicListings}
             userUid={userUid}
             userEmail={userEmail}
+            initialSupportMode={openSupportChat}
             onStartCall={handleStartCall}
             onOpenAuth={() => navigateTo('auth', 'chats')}
             onChatsCountChange={setChatCount}
+            onBrowseMarketplace={() => navigateTo('home')}
             onBack={() => navigateTo(returnPage === 'chats' ? 'home' : returnPage)}
           />
         ) : activePage === 'sell' ? (
@@ -2576,6 +2607,7 @@ export default function App() {
             onOpenSell={() => navigateTo('sell', 'account')}
             onOpenChat={() => {
               setChatListing(null);
+              setOpenSupportChat(false);
               navigateTo('chats', 'account');
             }}
             onOpenAdmin={() => navigateTo('admin', 'account')}
@@ -2583,24 +2615,7 @@ export default function App() {
             userUid={userUid}
             userEmail={userEmail}
             isAdmin={isAdmin}
-            onSignOut={() => {
-              openConfirm({
-                title: 'Sign out of Ozara Express?',
-                description: 'You will need to sign in again to manage your ads, orders, chats, and rider account.',
-                confirmText: 'Sign Out',
-                cancelText: 'Stay Signed In',
-                variant: 'danger',
-                icon: 'logout',
-                onConfirm: async () => {
-                  setSavedIds([]);
-                  setProfilePrefs(createCleanProfilePrefs(detectedCountry, detectedCity));
-                  setChatCount(0);
-                  setChatListing(null);
-                  await signOut(auth);
-                  showToast('You have signed out safely.', { title: 'Signed Out', tone: 'info' });
-                },
-              });
-            }}
+            onSignOut={handleRequestSignOut}
             onShowToast={showToast}
             onOpenAuth={() => navigateTo('auth', 'account')}
             isDark={isDark}
@@ -2647,6 +2662,18 @@ export default function App() {
           <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5">
             {filters.category === 'all' && !filters.searchQuery.trim() ? (
               <>
+                <QuickLinksBar
+                  activePage={activePage}
+                  hasMyShop={Boolean(myShop)}
+                  onNavigate={(page) => {
+                    if (page === 'shop_create' && myShop) {
+                      handleOpenShop(myShop);
+                    } else {
+                      navigateTo(page, 'home');
+                    }
+                  }}
+                />
+
                 <HomeBannerSlider
                   onInternalAction={(path) => {
                     const clean = path.toLowerCase();
@@ -2661,46 +2688,9 @@ export default function App() {
                   }}
                 />
 
-                <QuickLinksBar
-                  hasMyShop={Boolean(myShop)}
-                  onNavigate={(page) => {
-                    if (page === 'shop_create' && myShop) {
-                      handleOpenShop(myShop);
-                    } else {
-                      navigateTo(page, 'home');
-                    }
-                  }}
+                <FeaturedHubGrid
+                  onNavigate={(page) => navigateTo(page, 'home')}
                 />
-
-                {/* SHELF SPROUT — eBooks & Novels featured strip with professional red NEW badge */}
-                <button
-                  type="button"
-                  onClick={() => navigateTo('shelf_sprout', 'home')}
-                  className="group w-full relative overflow-hidden rounded-2xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-rose-950 dark:from-zinc-900 dark:via-zinc-900 dark:to-rose-950/90 text-white border border-zinc-800/80 p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left shadow-sm hover:shadow-md active:scale-[0.995] transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-11 h-11 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-                      <BookOpen className="w-5 h-5 ozara-icon-float" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-display text-sm sm:text-base font-extrabold tracking-tight text-white">
-                          SHELF SPROUT
-                        </span>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-600 text-white text-[9px] font-black uppercase tracking-wider shadow-xs">
-                          NEW
-                        </span>
-                      </div>
-                      <p className="text-[11px] sm:text-xs text-zinc-300 truncate mt-0.5">
-                        eBooks &amp; Novels · Upload covers, 4 PDF pages, Top Writers &amp; Cart
-                      </p>
-                    </div>
-                  </div>
-                  <span className="h-8 px-3.5 rounded-xl bg-white text-zinc-950 text-xs font-bold inline-flex items-center gap-1 shrink-0 group-hover:bg-red-600 group-hover:text-white transition-colors">
-                    <span>Explore</span>
-                    <ArrowRight className="w-3.5 h-3.5 ozara-arrow-nudge" />
-                  </span>
-                </button>
 
                 <CategorySlider
                   variant="slider"
@@ -2964,6 +2954,7 @@ export default function App() {
           }}
           onOpenSupport={() => {
             setChatListing(null);
+            setOpenSupportChat(true);
             navigateTo('chats');
           }}
           onOpenTerms={() => navigateTo('terms')}
@@ -2976,11 +2967,51 @@ export default function App() {
       {!isFullPageMap && (
         <BottomNav
           activeTab={bottomNavActive}
-          onNavigateTab={(tab) => navigateTo(tab)}
-          onOpenSell={() => navigateTo('sell')}
+          menuOpen={menuOpen}
+          onNavigateTab={(tab) => {
+            setMenuOpen(false);
+            navigateTo(tab);
+          }}
+          onOpenSell={() => {
+            setMenuOpen(false);
+            navigateTo('sell');
+          }}
+          onToggleMenu={() => setMenuOpen((prev) => !prev)}
           savedCount={savedIds.length}
         />
       )}
+
+      {/* Organized Full-Screen Menu Drawer */}
+      <MenuDrawer
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        activePage={activePage}
+        userEmail={userEmail}
+        isAdmin={isAdmin}
+        hasMyShop={Boolean(myShop)}
+        savedCount={savedIds.length}
+        chatCount={chatCount}
+        coinsBalance={coinWallet.coinsBalance}
+        currency={currency}
+        isDark={isDark}
+        onNavigate={(page) => navigateTo(page, activePage)}
+        onOpenMyShop={() => {
+          if (myShop) {
+            handleOpenShop(myShop);
+          } else {
+            navigateTo('shop_create', activePage);
+          }
+        }}
+        onOpenSupport={() => {
+          setChatListing(null);
+          setOpenSupportChat(true);
+          navigateTo('chats', activePage);
+        }}
+        onChangeCurrency={setCurrency}
+        onToggleDark={() => setIsDark((prev) => !prev)}
+        onOpenAuth={() => navigateTo('auth', activePage)}
+        onSignOut={handleRequestSignOut}
+      />
 
       {/* Offline connectivity badge */}
       <OfflineIndicator />

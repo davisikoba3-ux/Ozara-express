@@ -441,10 +441,10 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             </div>
             <div>
               <h1 className="font-display text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
-                Dropshipping Studio
+                Dropshipping
               </h1>
               <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-                Resell wholesale listings with real link click, order &amp; profit tracking
+                Resell items. Keep your margin.
               </p>
             </div>
           </div>
@@ -471,10 +471,10 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
             </div>
             <div className="space-y-1.5 max-w-lg mx-auto">
               <h2 className="font-display text-xl font-bold text-zinc-950 dark:text-white">
-                Turn Your Audience Into Daily Sales
+                Resell &amp; Earn Daily
               </h2>
               <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Pick any item from Ozara Express wholesale sellers, set your selling price, share a tracked link on WhatsApp or TikTok, and keep your margin on every delivery order.
+                Pick a product, set your price, share the link.
               </p>
             </div>
 
@@ -483,20 +483,20 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
                 {
                   icon: <ShieldCheck className="w-4 h-4 text-[#00B53F] ozara-icon-breathe" />,
                   step: '01',
-                  title: 'Activate in 1 Click',
-                  desc: 'No ID uploads or waiting — unlock your reseller dashboard immediately.',
+                  title: 'Instant Start',
+                  desc: 'Activate in one tap.',
                 },
                 {
                   icon: <SlidersHorizontal className="w-4 h-4 text-amber-500 ozara-icon-tilt" />,
                   step: '02',
-                  title: 'Set Your Margin',
-                  desc: 'Add your profit on top of any seller’s wholesale price and publish a link.',
+                  title: 'Set Price',
+                  desc: 'Add your profit margin.',
                 },
                 {
                   icon: <MousePointerClick className="w-4 h-4 text-sky-500 ozara-icon-compass" />,
                   step: '03',
-                  title: 'Track Real Orders',
-                  desc: 'Every click and rider delivery order syncs live to your dashboard.',
+                  title: 'Track Sales',
+                  desc: 'Live clicks and orders.',
                 },
               ].map((col) => (
                 <div
@@ -540,10 +540,10 @@ export const DropshippingView: React.FC<DropshippingViewProps> = ({
           </div>
           <div className="space-y-1.5">
             <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950 dark:text-white">
-              Start Reselling in One Click
+              Start in One Tap
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-              No ID photo or waiting required. Activate your free reseller account instantly to pick products, set your profit margin, and share links.
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+              No waiting. Pick products and share links right away.
             </p>
           </div>
 

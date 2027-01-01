@@ -18,6 +18,7 @@ import {
 import { PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
 import { OzaraLogo } from './OzaraLogo';
+import { OzaraCoin } from './OzaraCoin';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
@@ -40,6 +41,8 @@ interface HeaderProps {
   onOpenAuth: () => void;
   isDark: boolean;
   onToggleDark: () => void;
+  coinsBalance?: number;
+  onOpenCoins?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -62,6 +65,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
   isDark,
   onToggleDark,
+  coinsBalance = 0,
+  onOpenCoins,
 }) => {
   const cities = getCitiesForCountry(selectedCountry);
 
@@ -75,7 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
           aria-label="Ozara Express home"
           className="inline-flex items-center shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00B53F] rounded-lg"
         >
-          <OzaraLogo className="h-[22px] sm:h-7" />
+          <OzaraLogo className="h-[24px] sm:h-7" />
         </button>
 
         {/* Unified Search + Location Omnibar (Desktop & Tablet) */}
@@ -170,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onNavigatePage('admin')}
-              className={`min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`hidden md:flex min-w-9 h-9 px-2.5 rounded-xl text-xs font-semibold items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 activePage === 'admin'
                   ? 'bg-zinc-900 dark:bg-white text-white dark:text-zinc-950'
                   : 'text-[#00B53F] hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
@@ -182,7 +187,22 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <PWAInstallButton variant="header" />
+          {onOpenCoins && (
+            <button
+              type="button"
+              onClick={onOpenCoins}
+              title="My Coins"
+              aria-label={`Coins balance: ${coinsBalance.toLocaleString()}`}
+              className="hidden lg:inline-flex h-9 px-2.5 rounded-xl text-xs font-bold font-mono tabular-nums text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
+            >
+              <OzaraCoin size={18} />
+              <span>{coinsBalance.toLocaleString()}</span>
+            </button>
+          )}
+
+          <div className="hidden lg:inline-flex">
+            <PWAInstallButton variant="header" />
+          </div>
 
           <button
             type="button"
@@ -202,7 +222,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onNavigatePage('shops')}
             aria-label="Shops"
-            className={`min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
+            className={`hidden md:flex min-w-9 h-9 px-2.5 rounded-xl text-xs sm:text-sm font-semibold items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
               activePage === 'shops' || activePage === 'shop_profile' || activePage === 'shop_create'
                 ? 'text-[#0F6FFF] bg-blue-50 dark:bg-blue-950/50'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-[#0F6FFF] hover:bg-blue-50/70 dark:hover:bg-blue-950/30'
@@ -216,16 +236,16 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenChat}
-            aria-label="Chats"
+            aria-label="Messages"
             className={`relative min-w-9 h-9 px-2 sm:px-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
               activePage === 'chats'
                 ? 'text-[#00B53F] bg-emerald-50/70 dark:bg-emerald-950/40 font-semibold'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900'
             }`}
-            title="Chats"
+            title="Messages"
           >
-            <MessageSquare className="w-[18px] h-[18px] text-[#00B53F]" />
-            <span className="hidden sm:inline">Chats</span>
+            <MessageSquare className="w-[19px] h-[19px] text-[#00B53F]" />
+            <span className="hidden sm:inline">Messages</span>
             {chatCount > 0 && (
               <span className="sm:hidden absolute top-1 right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-[#00B53F] text-white text-[9px] font-bold flex items-center justify-center">
                 {chatCount > 9 ? '9+' : chatCount}

@@ -276,10 +276,10 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
           </div>
           <div className="space-y-1">
             <h1 className="font-display text-lg font-bold text-zinc-950 dark:text-white">
-              Start Riding with Ozara Express
+              Become a Rider
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Sign in and register in seconds — no ID uploads or waiting. Your account goes live immediately.
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Sign in and start riding instantly.
             </p>
           </div>
           <button
@@ -287,7 +287,7 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
             onClick={onOpenAuth}
             className="bg-[#00B53F] hover:bg-[#009b35] text-white px-6 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer"
           >
-            Sign in &amp; Start Instantly
+            Sign In
           </button>
         </div>
       ) : loading ? (
@@ -381,15 +381,15 @@ export const RiderSignupView: React.FC<RiderSignupViewProps> = ({
             <div className="px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-950 dark:text-white">
-                  {existingRider ? 'Update Rider Profile' : 'Quick Rider Signup'}
+                  {existingRider ? 'Rider Profile' : 'Rider Signup'}
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Instant approval — enter your name, phone, and ride details to start right away.
+                  Name, phone, and ride details.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#00B53F]">
                 <MapPin className="w-3.5 h-3.5" />
-                <span>Instant Activation</span>
+                <span>Live</span>
               </span>
             </div>
 

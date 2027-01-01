@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones, Search, MessageCircle } from 'lucide-react';
+import { Send, Phone, MessageSquare, ArrowLeft, Video, Lock, Headphones, Search, MessageCircle, ShoppingBag } from 'lucide-react';
 import { Listing } from '../types';
 import { db, auth } from '../firebase';
 import { playNotificationSound } from '../utils/sound';
@@ -22,9 +22,11 @@ interface ChatViewProps {
   allListings: Listing[];
   userUid: string | null;
   userEmail?: string | null;
+  initialSupportMode?: boolean;
   onStartCall: (listing: Listing) => void;
   onOpenAuth: () => void;
   onChatsCountChange?: (count: number) => void;
+  onBrowseMarketplace?: () => void;
   onBack: () => void;
 }
 
@@ -53,24 +55,33 @@ interface FirestoreMsg {
 
 const QUICK_BUYER_CHIPS = [
   'Is this still available?',
-  'What is your best price?',
-  'Where can we meet to inspect?',
+  "What's your last price?",
+  'Where is your location?',
+  'Can I inspect it today?',
 ];
 
 const QUICK_SELLER_CHIPS = [
-  'Yes, it is still available!',
-  'Call my number so we arrange pickup.',
-  'The price is slightly negotiable.',
+  'Yes, still available!',
+  'My last price is slightly negotiable.',
+  'Call me so we arrange pickup.',
+  'Still in great condition.',
 ];
+
+const formatUgx = (amount: number): string => {
+  if (!amount || amount <= 0) return 'Contact for price';
+  return `UGX ${Math.round(amount).toLocaleString()}`;
+};
 
 export const ChatView: React.FC<ChatViewProps> = ({
   activeListing,
   allListings,
   userUid,
   userEmail,
+  initialSupportMode = false,
   onStartCall,
   onOpenAuth,
   onChatsCountChange,
+  onBrowseMarketplace,
   onBack,
 }) => {
   const [threads, setThreads] = useState<ChatThread[]>([]);
@@ -81,12 +92,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [searchChatQuery, setSearchChatQuery] = useState('');
-  const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [chatFilter, setChatFilter] = useState<'all' | 'buying' | 'selling'>('all');
   const [adminOnlineCount, setAdminOnlineCount] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Real-time check if any Admin is online right now
+  // Real-time check if any Admin is online (used only inside an explicit Support chat)
   useEffect(() => {
+    if (!initialSupportMode && !(selectedChatId && selectedChatId.startsWith('chat_support_'))) {
+      return;
+    }
     const q = query(
       collection(db, 'presence'),
       where('isAdmin', '==', true),
@@ -105,13 +119,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
       () => {}
     );
     return () => unsub();
-  }, []);
+  }, [initialSupportMode, selectedChatId]);
 
   const isAdminOnline = adminOnlineCount > 0;
   const currentUserName = userEmail ? userEmail.split('@')[0] : 'Customer';
 
+  // Keep buyer-seller inbox purely Jiji-style (support threads only shown if opened via Support)
+  const marketplaceThreads = useMemo(
+    () => threads.filter((t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support'),
+    [threads]
+  );
+
   const filteredThreads = useMemo(() => {
-    let list = threads;
+    let list = initialSupportMode ? threads : marketplaceThreads;
+    if (!initialSupportMode && userUid) {
+      if (chatFilter === 'buying') {
+        list = list.filter((t) => t.buyerId === userUid);
+      } else if (chatFilter === 'selling') {
+        list = list.filter((t) => t.sellerOwnerId === userUid);
+      }
+    }
     if (searchChatQuery.trim()) {
       const q = searchChatQuery.toLowerCase();
       list = list.filter(
@@ -123,7 +150,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       );
     }
     return list;
-  }, [threads, searchChatQuery]);
+  }, [threads, marketplaceThreads, initialSupportMode, chatFilter, userUid, searchChatQuery]);
 
   // Reset state immediately when account changes or signs out
   useEffect(() => {
@@ -136,13 +163,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setSelectedChatId(null);
       return;
     }
-    if (activeListing && activeListing.ownerId !== userUid) {
+    if (initialSupportMode) {
+      setSelectedChatId(`chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_'));
+    } else if (activeListing && activeListing.ownerId !== userUid) {
       const chatId = `chat_${activeListing.id}_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_');
       setSelectedChatId(chatId);
     } else {
       setSelectedChatId(null);
     }
-  }, [activeListing, userUid]);
+  }, [activeListing, initialSupportMode, userUid]);
 
   // Listen ONLY to chat threads belonging to the currently signed-in account
   useEffect(() => {
@@ -178,7 +207,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
           });
         });
         setThreads(list);
-        onChatsCountChange?.(list.length);
+        const buyerSellerCount = list.filter(
+          (t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support'
+        ).length;
+        onChatsCountChange?.(buyerSellerCount);
       },
       () => {
         setChatError('Unable to load your conversations right now.');
@@ -262,10 +294,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <Lock className="w-7 h-7" />
           </div>
           <h1 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-            Sign In to View Your Messages
+            Sign In for Messages
           </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed mb-6">
-            Customer and seller chats are private to your account. Sign in to message sellers or view your conversations.
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
+            Chat directly with buyers and sellers.
           </p>
           <button
             type="button"
@@ -291,12 +323,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ((targetListing?.ownerId && targetListing.ownerId === userUid) ||
         (activeThread?.sellerOwnerId && activeThread.sellerOwnerId === userUid))
   );
-
-  const handleOpenSupportChat = () => {
-    if (!userUid) return;
-    setChatError(null);
-    setSelectedChatId(`chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_'));
-  };
 
   const sendCustomerText = async (textToSend: string) => {
     const trimmed = textToSend.trim();
@@ -385,7 +411,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setThreads((prev) => {
         const updated: ChatThread = { id: selectedChatId, ...threadPayload };
         const next = [updated, ...prev.filter((t) => t.id !== selectedChatId)];
-        onChatsCountChange?.(next.length);
+        onChatsCountChange?.(
+          next.filter((t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support').length
+        );
         return next;
       });
       setChatInput('');
@@ -418,138 +446,157 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
           <span className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 shrink-0" aria-hidden="true" />
           <h1 className="font-display text-sm sm:text-base font-bold text-zinc-950 dark:text-white flex items-center gap-1.5 truncate">
-            <MessageSquare className="w-4 h-4 text-[#00B53F] shrink-0" />
-            <span>Messages</span>
+            {initialSupportMode ? (
+              <>
+                <Headphones className="w-4 h-4 text-[#00B53F] shrink-0" />
+                <span>Ozara Support</span>
+              </>
+            ) : (
+              <>
+                <MessageSquare className="w-4 h-4 text-[#00B53F] shrink-0" />
+                <span>Messages</span>
+              </>
+            )}
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenSupportChat}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#00B53F] hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-bold transition shrink-0 cursor-pointer"
-        >
-          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-            {isAdminOnline && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#00B53F] opacity-75" />
-            )}
-            <span
-              className={`relative inline-flex rounded-full h-2 w-2 ${
-                isAdminOnline ? 'bg-[#00B53F]' : 'bg-zinc-400'
-              }`}
-            />
+        {!initialSupportMode && (
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
+            Buyer &amp; Seller Chats
           </span>
-          <Headphones className="w-3.5 h-3.5" />
-          <span>{isAdminOnline ? 'Admin Online' : 'Support'}</span>
-        </button>
+        )}
       </div>
 
       {/* Main Container */}
       <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800 flex flex-col h-[calc(100dvh-210px)] min-h-[460px] max-h-[680px]">
         <div className="flex-1 flex overflow-hidden">
-          {/* Left Inbox List */}
+          {/* Left Inbox List (Jiji-style Buyer / Seller threads) */}
           <div
             className={`w-full md:w-80 border-r border-zinc-200 dark:border-zinc-800 flex-col overflow-hidden bg-zinc-50/50 dark:bg-zinc-950/30 ${
               selectedChatId ? 'hidden md:flex' : 'flex'
             }`}
           >
-            {/* Search and Filter Chips (NatBuy style) */}
+            {/* Search & Real Working Buyer/Seller Filters */}
             <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-2.5">
               <div className="relative">
                 <input
                   type="text"
                   value={searchChatQuery}
                   onChange={(e) => setSearchChatQuery(e.target.value)}
-                  placeholder="Search chats, products, or messages..."
+                  placeholder="Search sellers, buyers, or items..."
                   className="w-full pl-8 pr-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-full text-xs text-zinc-950 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-[#00B53F]"
                 />
                 <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {(['all', 'unread', 'read'] as const).map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => setChatFilter(chip)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer capitalize ${
-                      chatFilter === chip
-                        ? 'bg-[#00B53F] text-white shadow-2xs'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-                    }`}
-                  >
-                    {chip === 'all' ? 'All' : chip === 'unread' ? 'Unread' : 'Read'}
-                  </button>
-                ))}
-              </div>
+              {!initialSupportMode && (
+                <div className="flex items-center gap-1.5">
+                  {(['all', 'buying', 'selling'] as const).map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setChatFilter(chip)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer capitalize ${
+                        chatFilter === chip
+                          ? 'bg-[#00B53F] text-white shadow-2xs'
+                          : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      {chip === 'all' ? 'All' : chip === 'buying' ? 'Buying' : 'Selling'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
               {filteredThreads.length === 0 ? (
                 <div className="text-center py-12 px-4 space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-zinc-100 dark:bg-zinc-850 flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-500">
+                  <div className="w-14 h-14 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mx-auto text-zinc-400 dark:text-zinc-500">
                     <MessageCircle className="w-7 h-7 stroke-[1.75]" />
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-zinc-900 dark:text-white mb-1">
-                      No chats available
+                      {chatFilter === 'selling'
+                        ? 'No buyer inquiries yet'
+                        : chatFilter === 'buying'
+                        ? 'No seller chats yet'
+                        : 'No messages yet'}
                     </h4>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 max-w-[220px] mx-auto">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4 max-w-[210px] mx-auto">
                       {searchChatQuery.trim()
-                        ? 'No conversations matched your search.'
-                        : 'When you message a seller or support, chats appear here.'}
+                        ? 'No matching chats.'
+                        : 'Tap Message Seller on any item.'}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={handleOpenSupportChat}
+                    onClick={() => (onBrowseMarketplace ? onBrowseMarketplace() : onBack())}
                     className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Headphones className="w-3.5 h-3.5" />
-                    <span>Message Ozara Support</span>
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Browse Marketplace</span>
                   </button>
                 </div>
               ) : (
-                filteredThreads.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      setChatError(null);
-                      setSelectedChatId(t.id);
-                    }}
-                    className={`w-full text-left rounded-xl p-3 flex items-center gap-3 transition border ${
-                      selectedChatId === t.id
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-[#00B53F]'
-                        : 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 border-gray-200 dark:border-gray-800'
-                    }`}
-                  >
-                    {t.listingImage ? (
-                      <img
-                        src={t.listingImage}
-                        alt={t.listingTitle}
-                        className="w-11 h-11 rounded-lg object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="w-11 h-11 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center font-bold shrink-0">
-                        {t.sellerName.charAt(0)}
+                filteredThreads.map((t) => {
+                  const amSeller = Boolean(userUid && t.sellerOwnerId === userUid);
+                  const otherName = t.id.startsWith('chat_support_')
+                    ? 'Ozara Support'
+                    : amSeller
+                    ? t.buyerName
+                    : t.sellerName;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setChatError(null);
+                        setSelectedChatId(t.id);
+                      }}
+                      className={`w-full text-left rounded-xl p-2.5 flex items-center gap-3 transition border cursor-pointer ${
+                        selectedChatId === t.id
+                          ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-[#00B53F]'
+                          : 'bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/70 border-zinc-200/80 dark:border-zinc-800'
+                      }`}
+                    >
+                      {t.listingImage ? (
+                        <img
+                          src={t.listingImage}
+                          alt={t.listingTitle}
+                          className="w-12 h-12 rounded-xl object-cover shrink-0 bg-zinc-100 dark:bg-zinc-800"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-[#00B53F] flex items-center justify-center font-bold text-sm shrink-0">
+                          {otherName.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-zinc-950 dark:text-white truncate">
+                            {otherName}
+                          </span>
+                          <span className="text-[10px] text-zinc-400 shrink-0 tabular-nums">
+                            {t.updatedAt}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 mt-0.5">
+                          <span className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 truncate">
+                            {t.listingTitle}
+                          </span>
+                          {!t.id.startsWith('chat_support_') && t.listingPrice > 0 && (
+                            <span className="text-[10px] font-bold text-[#00B53F] font-mono tabular-nums shrink-0">
+                              {Math.round(t.listingPrice).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                          {t.lastMessage || (amSeller ? 'New buyer inquiry' : 'Start chatting...')}
+                        </p>
                       </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                          {t.listingTitle}
-                        </span>
-                        <span className="text-[10px] text-gray-400 shrink-0">{t.updatedAt}</span>
-                      </div>
-                      <p className="text-[11px] text-[#00B53F] font-semibold truncate">
-                        {t.sellerName} • {t.buyerName}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                        {t.lastMessage}
-                      </p>
-                    </div>
-                  </button>
-                ))
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>
@@ -672,6 +719,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
                 </div>
 
+                {/* Jiji-style Pinned Item Summary Strip (buyer-seller chats only) */}
+                {!isSupportChat && (targetListing || activeThread) && (
+                  <div className="px-4 py-2 bg-zinc-50 dark:bg-zinc-950/70 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {(targetListing?.imageUrl || activeThread?.listingImage) && (
+                        <img
+                          src={targetListing?.imageUrl || activeThread?.listingImage}
+                          alt={targetListing?.title || activeThread?.listingTitle || 'Item'}
+                          className="w-9 h-9 rounded-lg object-cover shrink-0 bg-zinc-200 dark:bg-zinc-800"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                          {targetListing?.title || activeThread?.listingTitle}
+                        </p>
+                        <p className="text-xs font-bold font-mono tabular-nums text-[#00B53F]">
+                          {formatUgx(targetListing?.price ?? activeThread?.listingPrice ?? 0)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {isSellerInThread ? 'Your Item' : 'Direct Chat'}
+                    </span>
+                  </div>
+                )}
+
                 {chatError && (
                   <div className="px-4 py-2 bg-red-50 dark:bg-red-950/60 border-b border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs">
                     {chatError}
@@ -762,20 +835,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-                <MessageSquare className="w-12 h-12 text-gray-300 dark:text-gray-700 mb-3" />
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                <MessageSquare className="w-12 h-12 text-zinc-300 dark:text-zinc-700 mb-3" />
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
                   Select a conversation
                 </h3>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs mb-4">
-                  Choose a chat from the left, open any listing to message a seller, or contact support.
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 max-w-xs mb-4">
+                  Pick a chat on the left.
                 </p>
                 <button
                   type="button"
-                  onClick={handleOpenSupportChat}
-                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5"
+                  onClick={() => (onBrowseMarketplace ? onBrowseMarketplace() : onBack())}
+                  className="bg-[#00B53F] hover:bg-[#009b35] text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Headphones className="w-3.5 h-3.5" />
-                  <span>Start Support Chat</span>
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Browse Marketplace</span>
                 </button>
               </div>
             )}
