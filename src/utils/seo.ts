@@ -96,7 +96,7 @@ export function buildMarketplaceStructuredData(
     name: 'Ozara Express – Buy & Sell Online Marketplace',
     url: baseUrl,
     description:
-      'Buy and sell phones, cars, property, electronics, fashion, and home items safely near you on Ozara Express Marketplace.',
+      'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.',
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: listings.length,

@@ -2622,7 +2622,7 @@ export default function App() {
         : 'Ozara Express – Buy & Sell Online Marketplace',
       description: activeCatObj
         ? `Browse ${activeCatObj.name.toLowerCase()} in ${detectedCity}, ${detectedCountry}. Contact verified sellers directly on Ozara Express.`
-        : 'Buy and sell phones, cars, property, electronics, fashion, and home items safely near you on Ozara Express Marketplace.',
+        : 'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.',
       canonicalUrl: activePage === 'home' ? canonical : baseUrl,
       structuredData: buildMarketplaceStructuredData(filteredListings, origin),
     });

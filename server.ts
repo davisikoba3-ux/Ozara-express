@@ -252,7 +252,7 @@ function injectSeoIntoHtml(
 
   let title = 'Ozara Express – Buy & Sell Online Marketplace';
   let description =
-    'Buy and sell phones, cars, property, electronics, fashion, and home items safely near you on Ozara Express Marketplace.';
+    'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.';
   let image = `${baseUrl}/assets/aistudio/image_5b9bd8c_45366812.jpg`;
   let canonical = `${baseUrl}/`;
   let jsonLd: Record<string, unknown>;
