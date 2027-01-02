@@ -168,10 +168,8 @@ async function getPublicCatalog(): Promise<CatalogItem[]> {
     for (const f of rows || []) {
       const id = String(f.id || '');
       const status = String(f.status || 'active');
-      const autoApproveAt = Number(f.autoApproveAt || 0);
-      const isPendingHidden = status === 'pending' && autoApproveAt > 0 && now < autoApproveAt;
       if (!id) continue;
-      if (status === 'suspended' || isPendingHidden) {
+      if (status === 'suspended') {
         byId.delete(id);
         continue;
       }

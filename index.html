@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          if (!localStorage.getItem('ozara_dark_default_v3')) {
+            localStorage.setItem('ozara_dark_default_v3', '1');
+            localStorage.setItem('ozara_dark_mode', 'true');
+          }
+          var dark = localStorage.getItem('ozara_dark_mode') !== 'false';
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <title>Ozara Express — Local &amp; Global Online Marketplace</title>
     <meta
       name="description"

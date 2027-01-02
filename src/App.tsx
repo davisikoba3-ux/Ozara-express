@@ -149,7 +149,7 @@ export default function App() {
   const [userUid, setUserUid] = useState<string | null>(null);
   const globalRiderTracking = useGlobalRiderTracking(userUid);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
-  const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
+  const [autoApproveListings, setAutoApproveListings] = useState<boolean>(true);
   const [officialApkUrl, setOfficialApkUrl] = useState<string>(
     'https://github.com/user-attachments/assets/ac8201dd-f4f8-4d95-b541-d76274e7bff2'
   );
@@ -276,14 +276,15 @@ export default function App() {
     }
   };
 
-  // Light mode by default (Dark mode stays available deep inside Menu)
+  // Dark mode by default (with clear Light Mode switch in both Header & Menu)
   const [isDark, setIsDark] = useState<boolean>(() => {
-    if (!localStorage.getItem('ozara_light_default_v2')) {
-      localStorage.setItem('ozara_light_default_v2', '1');
-      localStorage.setItem('ozara_dark_mode', 'false');
-      return false;
+    if (!localStorage.getItem('ozara_dark_default_v3')) {
+      localStorage.setItem('ozara_dark_default_v3', '1');
+      localStorage.setItem('ozara_dark_mode', 'true');
+      return true;
     }
-    return localStorage.getItem('ozara_dark_mode') === 'true';
+    const saved = localStorage.getItem('ozara_dark_mode');
+    return saved === null ? true : saved === 'true';
   });
 
   useEffect(() => {
@@ -1654,7 +1655,7 @@ export default function App() {
         ? { lat: newListing.latitude, lng: newListing.longitude }
         : getCityCoords(listingCountry, newListing.district) || { lat: userLat, lng: userLng };
 
-    const resolvedStatus = newListing.status || (isAdmin || autoApproveListings ? 'active' : 'pending');
+    const resolvedStatus = newListing.status === 'suspended' ? 'suspended' : 'active';
     const listingPayload: Record<string, unknown> = {
       title: newListing.title,
       category: newListing.category,
@@ -1682,9 +1683,6 @@ export default function App() {
       views: newListing.views,
       ownerId: auth.currentUser.uid,
     };
-    if (typeof newListing.autoApproveAt === 'number') {
-      listingPayload.autoApproveAt = newListing.autoApproveAt;
-    }
 
     const path = `listings/${newListing.id}`;
     try {
@@ -1692,6 +1690,7 @@ export default function App() {
       const savedListing: Listing = {
         ...newListing,
         status: resolvedStatus,
+        autoApproveAt: undefined,
         country: listingCountry,
         latitude: coords.lat,
         longitude: coords.lng,
@@ -1699,11 +1698,7 @@ export default function App() {
       };
       firestoreListingIdsRef.current.add(savedListing.id);
       setListings((prev) => [savedListing, ...prev.filter((l) => l.id !== savedListing.id)]);
-      showToast(
-        resolvedStatus === 'pending'
-          ? 'Ad sent to admin for confirmation — goes live automatically within 2 hours'
-          : 'Your ad is now live on Ozara Express'
-      );
+      showToast('Your ad is now live on Ozara Express');
       navigateTo('home');
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
@@ -2773,6 +2768,8 @@ export default function App() {
           hasMenuNotification={hasAnyAlert}
           userEmail={userEmail}
           isAdmin={isAdmin}
+          isDark={isDark}
+          onToggleDark={() => setIsDark((prev) => !prev)}
           onOpenAuth={() => navigateTo('auth')}
         />
       )}

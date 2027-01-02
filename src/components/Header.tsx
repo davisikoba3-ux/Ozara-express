@@ -11,6 +11,8 @@ import {
   PhoneCall,
   Menu,
   CheckCheck,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { AppNotification, PageView } from '../types';
 import { WORLD_COUNTRIES, getCitiesForCountry } from '../data/locations';
@@ -53,6 +55,8 @@ interface HeaderProps {
   hasMenuNotification: boolean;
   userEmail: string | null;
   isAdmin: boolean;
+  isDark: boolean;
+  onToggleDark: () => void;
   onOpenAuth: () => void;
 }
 
@@ -80,6 +84,8 @@ export const Header: React.FC<HeaderProps> = ({
   hasMenuNotification,
   userEmail,
   isAdmin,
+  isDark,
+  onToggleDark,
   onOpenAuth,
 }) => {
   const cities = getCitiesForCountry(selectedCountry);
@@ -417,6 +423,22 @@ export const Header: React.FC<HeaderProps> = ({
                 ({chatCount})
               </span>
             )}
+          </button>
+
+          {/* Clear Light / Dark Mode Switch */}
+          <button
+            type="button"
+            onClick={onToggleDark}
+            aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 hover:border-[#00B53F] text-zinc-700 dark:text-zinc-200 flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0 transition cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-zinc-700" />
+            )}
+            <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
           </button>
 
           {/* Desktop Profile */}

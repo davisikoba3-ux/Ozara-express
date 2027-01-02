@@ -1610,28 +1610,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   type="button"
                   onClick={() => {
                     setTab('listings');
-                    setListingStatusFilter('pending');
+                    setListingStatusFilter('active');
                   }}
-                  className={`text-left rounded-2xl border p-4 sm:p-5 transition cursor-pointer ${
-                    pendingListings.length > 0
-                      ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800 hover:border-amber-400'
-                      : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-                  }`}
+                  className="text-left rounded-2xl border p-4 sm:p-5 transition cursor-pointer bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                 >
                   <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    Pending Review
+                    Publishing Mode
                   </div>
-                  <div
-                    className={`mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold ${
-                      pendingListings.length > 0
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-zinc-950 dark:text-white'
-                    }`}
-                  >
-                    {pendingListings.length}
+                  <div className="mt-1.5 font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#00B53F]">
+                    Instant
                   </div>
                   <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    2-hour queue
+                    No product review delay
                   </div>
                 </button>
 

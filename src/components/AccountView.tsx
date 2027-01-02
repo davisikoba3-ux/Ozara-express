@@ -1007,28 +1007,19 @@ export const AccountView: React.FC<AccountViewProps> = ({
             >
               Active ({liveCount})
             </button>
-            <button
-              type="button"
-              onClick={() => setAdsFilter('pending')}
-              className={`pb-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                adsFilter === 'pending'
-                  ? 'border-[#0F6FFF] text-[#0F6FFF]'
-                  : 'border-transparent text-zinc-500 dark:text-zinc-400'
-              }`}
-            >
-              Under Review ({pendingCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAdsFilter('suspended')}
-              className={`pb-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                adsFilter === 'suspended'
-                  ? 'border-[#0F6FFF] text-[#0F6FFF]'
-                  : 'border-transparent text-zinc-500 dark:text-zinc-400'
-              }`}
-            >
-              Declined ({suspendedCount})
-            </button>
+            {suspendedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setAdsFilter('suspended')}
+                className={`pb-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
+                  adsFilter === 'suspended'
+                    ? 'border-[#0F6FFF] text-[#0F6FFF]'
+                    : 'border-transparent text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                Declined ({suspendedCount})
+              </button>
+            )}
           </div>
 
           {/* Search active ads input */}
@@ -1522,8 +1513,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 <p className="text-2xl font-mono font-black text-[#0F6FFF] mt-1">{chatCount}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/80 dark:border-zinc-700/60">
-                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Under Review</span>
-                <p className="text-2xl font-mono font-black text-[#F59E0B] mt-1">{pendingCount}</p>
+                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">Saved Ads</span>
+                <p className="text-2xl font-mono font-black text-[#F59E0B] mt-1">{savedIds.length}</p>
               </div>
             </div>
 
