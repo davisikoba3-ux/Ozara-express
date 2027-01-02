@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Building2, Calendar, Info, X } from 'lucide-react';
-import { CategoryId } from '../types';
+import { CategoryId, PageView } from '../types';
 import { OzaraLogo } from './OzaraLogo';
 
 interface FooterProps {
@@ -10,6 +10,7 @@ interface FooterProps {
   onSelectCountry?: (country: string, city?: string) => void;
   onSelectDistrict?: (city: string) => void;
   onSelectCategory?: (category: CategoryId) => void;
+  onNavigatePage?: (page: PageView) => void;
   onOpenSupport?: () => void;
   onOpenTerms?: () => void;
   onOpenReferrals?: () => void;
@@ -17,11 +18,19 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({
+  onNavigatePage,
   onOpenTerms,
   onOpenReferrals,
   onOpenDropship,
 }) => {
   const [aboutOpen, setAboutOpen] = useState(false);
+
+  const handleSpaNav = (e: React.MouseEvent<HTMLAnchorElement>, page: PageView) => {
+    if (onNavigatePage && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      onNavigatePage(page);
+    }
+  };
 
   useEffect(() => {
     if (!aboutOpen) return;
@@ -38,12 +47,28 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="max-w-7xl mx-auto flex flex-col items-center justify-center gap-2.5">
           {/* Creator & Launch Year Bar */}
           <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
-            <OzaraLogo className="h-4 shrink-0" />
+            <a
+              href="/"
+              onClick={(e) => handleSpaNav(e, 'home')}
+              aria-label="Ozara Express Home"
+              className="inline-flex items-center hover:opacity-90 transition"
+            >
+              <OzaraLogo className="h-4 shrink-0" />
+            </a>
             <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              © 2027 Ozara Express • Created by{' '}
+              © 2027{' '}
+              <a
+                href="/"
+                onClick={(e) => handleSpaNav(e, 'home')}
+                className="hover:text-[#00B53F] transition font-semibold"
+              >
+                Ozara Express
+              </a>{' '}
+              • Created by{' '}
               <strong className="font-semibold text-zinc-900 dark:text-white">
                 OZARA+ Technologies
-              </strong>
+              </strong>{' '}
+              <span className="text-zinc-500 dark:text-zinc-400">(Ozara Technologies)</span>
             </span>
             <button
               type="button"
@@ -55,20 +80,57 @@ export const Footer: React.FC<FooterProps> = ({
             </button>
           </div>
 
-          {/* Marketplace Quick Links */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-zinc-400 dark:text-zinc-500">
+          {/* Clean, Crawlable Storefront & Social Links */}
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-zinc-400 dark:text-zinc-500"
+          >
+            <a
+              href="/shops"
+              onClick={(e) => handleSpaNav(e, 'shops')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-200 transition"
+            >
+              Shops
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/?view=categories"
+              onClick={(e) => handleSpaNav(e, 'categories')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-200 transition"
+            >
+              Categories
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/ride"
+              onClick={(e) => handleSpaNav(e, 'book_ride')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-200 transition"
+            >
+              Ozara Ride
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/shelf-sprout"
+              onClick={(e) => handleSpaNav(e, 'shelf_sprout')}
+              className="hover:text-zinc-900 dark:hover:text-zinc-200 transition"
+            >
+              Shelf Sprout
+            </a>
             {onOpenReferrals && (
-              <button
-                type="button"
-                onClick={onOpenReferrals}
-                className="hover:text-zinc-900 dark:hover:text-zinc-200 transition cursor-pointer"
-              >
-                Coins Dashboard
-              </button>
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenReferrals}
+                  className="hover:text-zinc-900 dark:hover:text-zinc-200 transition cursor-pointer"
+                >
+                  Coins Dashboard
+                </button>
+              </>
             )}
             {onOpenDropship && (
               <>
-                {onOpenReferrals && <span aria-hidden="true">·</span>}
+                <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   onClick={onOpenDropship}
@@ -118,7 +180,7 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
               <span>TikTok @ozaraexpress</span>
             </a>
-          </div>
+          </nav>
         </div>
       </footer>
 

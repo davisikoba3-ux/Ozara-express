@@ -93,10 +93,10 @@ export function buildMarketplaceStructuredData(
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: 'Ozara Express – Buy & Sell Online Marketplace',
+    name: 'Ozara Express — Local & Global Online Marketplace',
     url: baseUrl,
     description:
-      'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.',
+      'Ozara Express by OZARA+ Technologies (Ozara Technologies, 2027) — your local & global online marketplace for phones, cars, property, fashion, eBooks, and fast delivery.',
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: listings.length,

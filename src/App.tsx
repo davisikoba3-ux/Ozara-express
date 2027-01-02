@@ -657,11 +657,14 @@ export default function App() {
   const [activePage, setActivePage] = useState<PageView>(() => {
     const path = window.location.pathname;
     const hash = window.location.hash;
+    const viewParam = new URLSearchParams(window.location.search).get('view');
     if (hash === '#admin') return 'admin';
     if (path === '/rider/signup' || hash === '#rider/signup') return 'rider_signup';
     if (path === '/rider/jobs' || hash === '#rider/jobs') return 'rider_jobs';
     if (path === '/ride' || hash === '#ride') return 'book_ride';
     if (path === '/shops' || hash === '#shops') return 'shops';
+    if (path === '/shelf-sprout' || hash === '#shelf-sprout') return 'shelf_sprout';
+    if (viewParam === 'categories') return 'categories';
     if (path.startsWith('/shop/')) return 'shop_profile';
     if (getShopHandleFromPath(path)) return 'shop_profile';
     return 'home';
@@ -878,12 +881,18 @@ export default function App() {
       window.history.pushState(null, '', '/ride');
     } else if (page === 'shops') {
       window.history.pushState(null, '', '/shops');
+    } else if (page === 'shelf_sprout') {
+      window.history.pushState(null, '', '/shelf-sprout');
+    } else if (page === 'categories') {
+      window.history.pushState(null, '', '/?view=categories');
     } else if (page !== 'shop_profile' && (
       window.location.hash === '#admin' ||
       window.location.pathname === '/rider/signup' ||
       window.location.pathname === '/rider/jobs' ||
       window.location.pathname === '/ride' ||
       window.location.pathname === '/shops' ||
+      window.location.pathname === '/shelf-sprout' ||
+      window.location.search.includes('view=categories') ||
       window.location.pathname.startsWith('/shop/') ||
       Boolean(getShopHandleFromPath(window.location.pathname))
     )) {
@@ -2531,7 +2540,7 @@ export default function App() {
     if (activePage === 'categories') {
       const catUrl = `${origin}/?view=categories`;
       applySeoMetadata({
-        title: 'Browse Categories – Ozara Express Marketplace',
+        title: 'All Categories — Ozara Express Marketplace',
         description:
           'Explore phones, vehicles, property, electronics, fashion, appliances, agriculture, and services near you on Ozara Express.',
         canonicalUrl: catUrl,
@@ -2540,9 +2549,31 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'shelf_sprout') {
+      applySeoMetadata({
+        title: 'Shelf Sprout Digital Book Store — Ozara Express',
+        description:
+          'Discover, publish, and download free or author-approved PDF eBooks on Ozara Express Shelf Sprout.',
+        canonicalUrl: `${origin}/shelf-sprout`,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
+    if (activePage === 'book_ride') {
+      applySeoMetadata({
+        title: 'Ozara Ride & Express Delivery — Ozara Express',
+        description:
+          'Book fast boda and express parcel delivery rides across Kampala and nearby cities on Ozara Express.',
+        canonicalUrl: `${origin}/ride`,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
     if (activePage === 'terms') {
       applySeoMetadata({
-        title: 'Terms & Conditions – Ozara Express Marketplace',
+        title: 'Terms & Conditions — Ozara Express Marketplace',
         description:
           'Read Ozara Express marketplace rules, listing review policy, safe trading guidelines, and privacy terms.',
         canonicalUrl: baseUrl,
@@ -2553,7 +2584,7 @@ export default function App() {
 
     if (activePage === 'referrals' || activePage === 'coins') {
       applySeoMetadata({
-        title: 'Ozara Coins Dashboard – Earn & Gift Coins',
+        title: 'Ozara Coins Dashboard — Earn & Gift Coins | Ozara Express',
         description: 'Share products or stores on Ozara Express to earn real Coins and gift them directly to sellers and stores.',
         canonicalUrl: baseUrl,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
@@ -2563,7 +2594,7 @@ export default function App() {
 
     if (activePage === 'dropship') {
       applySeoMetadata({
-        title: 'Verified Dropshipping & Earnings – Ozara Express',
+        title: 'Verified Dropshipping & Earnings — Ozara Express',
         description: 'Upload your ID and NIN number to verify your agent account and start making money with dropshipping.',
         canonicalUrl: baseUrl,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
@@ -2573,7 +2604,7 @@ export default function App() {
 
     if (activePage === 'rider_signup' || activePage === 'rider_jobs') {
       applySeoMetadata({
-        title: activePage === 'rider_signup' ? 'Delivery Rider Registration – Ozara Express' : 'Rider Job Board – Ozara Express',
+        title: activePage === 'rider_signup' ? 'Delivery Rider Registration — Ozara Express' : 'Rider Job Board — Ozara Express',
         description: 'Deliver orders across Kampala with Ozara Express, track live drops on OpenStreetMap, and earn UGX per delivery.',
         canonicalUrl: baseUrl,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
@@ -2583,7 +2614,7 @@ export default function App() {
 
     if (activePage === 'shops') {
       applySeoMetadata({
-        title: 'Shops & Verified Stores – Ozara Express',
+        title: 'Verified Seller Storefronts — Ozara Express',
         description: 'Discover trusted local shops and brands on Ozara Express. Follow sellers, read customer reviews, and shop directly.',
         canonicalUrl: `${origin}/shops`,
         structuredData: buildMarketplaceStructuredData(publicListings, origin),
@@ -2592,9 +2623,11 @@ export default function App() {
     }
 
     if (activePage === 'shop_profile' && selectedShop) {
+      const shopHandleLabel = selectedShop.handle ? ` (@${selectedShop.handle})` : '';
       applySeoMetadata({
-        title: `${selectedShop.name.slice(0, 42)} – Ozara Express Shop`,
+        title: `${selectedShop.name.slice(0, 40)}${shopHandleLabel} — Ozara Express Storefront`,
         description: `${selectedShop.bio || `Shop from ${selectedShop.name} in ${selectedShop.city}, ${selectedShop.country}.`} ${selectedShop.followersCount} followers on Ozara Express.`.slice(0, 158),
+        image: selectedShop.bannerUrl || selectedShop.avatarUrl,
         canonicalUrl: `${origin}/${encodeURIComponent(getShopPathSegment(selectedShop))}`,
         structuredData: buildMarketplaceStructuredData(
           publicListings.filter((l) => l.ownerId === selectedShop.ownerId),
@@ -2618,11 +2651,11 @@ export default function App() {
 
     applySeoMetadata({
       title: activeCatObj
-        ? `${activeCatObj.name} for Sale – Ozara Express`
-        : 'Ozara Express – Buy & Sell Online Marketplace',
+        ? `${activeCatObj.name} — Ozara Express | Local & Global Marketplace`
+        : 'Ozara Express — Local & Global Online Marketplace',
       description: activeCatObj
         ? `Browse ${activeCatObj.name.toLowerCase()} in ${detectedCity}, ${detectedCountry}. Contact verified sellers directly on Ozara Express.`
-        : 'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.',
+        : 'Ozara Express by OZARA+ Technologies (Ozara Technologies, 2027) — your local & global online marketplace for phones, cars, property, fashion, eBooks, and fast delivery.',
       canonicalUrl: activePage === 'home' ? canonical : baseUrl,
       structuredData: buildMarketplaceStructuredData(filteredListings, origin),
     });
@@ -3461,6 +3494,7 @@ export default function App() {
         <Footer
           isAdmin={isAdmin}
           currentCountry={detectedCountry}
+          onNavigatePage={(page) => navigateTo(page)}
           onSelectCountry={(country, city) => {
             if (!isAdmin) return;
             manualCountryRef.current = true;

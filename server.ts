@@ -250,9 +250,9 @@ function injectSeoIntoHtml(
   const catParam = typeof req.query.category === 'string' ? req.query.category : '';
   const reqPath = req.path || '/';
 
-  let title = 'Ozara Express – Buy & Sell Online Marketplace';
+  let title = 'Ozara Express — Local & Global Online Marketplace';
   let description =
-    'Ozara Express, created in 2027 by OZARA+ Technologies, connects buyers and sellers to buy and sell phones, cars, property, fashion, and more with fast delivery.';
+    'Ozara Express by OZARA+ Technologies (Ozara Technologies, 2027) — your local & global online marketplace for phones, cars, property, fashion, eBooks, and fast delivery.';
   let image = `${baseUrl}/assets/aistudio/image_5b9bd8c_45366812.jpg`;
   let canonical = `${baseUrl}/`;
   let jsonLd: Record<string, unknown>;
@@ -431,11 +431,21 @@ function injectSeoIntoHtml(
     .replace(
       /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
       `<meta name="twitter:image" content="${escapeHtml(image)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"[\s\S]*?\/>/i,
+      `<meta property="og:url" content="${escapeHtml(canonical)}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:url"[\s\S]*?\/>/i,
+      `<meta name="twitter:url" content="${escapeHtml(canonical)}" />`
+    )
+    .replace(
+      /<link\s+rel="canonical"[\s\S]*?\/>/i,
+      `<link rel="canonical" href="${escapeHtml(canonical)}" />`
     );
 
-  const headExtra = `<link rel="canonical" href="${escapeHtml(canonical)}" />\n    <meta property="og:url" content="${escapeHtml(
-    canonical
-  )}" />\n    <script id="ozara-ld-json" type="application/ld+json">${JSON.stringify(
+  const headExtra = `<script id="ozara-ld-json" type="application/ld+json">${JSON.stringify(
     jsonLd
   )}</script>`;
 
