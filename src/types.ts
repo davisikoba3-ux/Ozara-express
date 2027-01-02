@@ -49,7 +49,8 @@ export type PageView =
   | 'post_request'
   | 'buyer_requests'
   | 'book_ride'
-  | 'shelf_sprout';
+  | 'shelf_sprout'
+  | 'support';
 
 export interface Listing {
   id: string;

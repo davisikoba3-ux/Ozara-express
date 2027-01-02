@@ -219,6 +219,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       id: 'support',
       label: 'EMMA AI Support',
       meta: 'AI',
+      active: activePage === 'support',
       icon: <Headphones className="w-[18px] h-[18px] text-[#0F6FFF]" />,
       onClick: () => go(onOpenSupport),
     },

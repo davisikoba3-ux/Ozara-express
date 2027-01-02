@@ -62,6 +62,7 @@ import {
   isListingLive,
   isListingPendingReview,
 } from '../utils/listingStatus';
+import { formatChatListTime, parseChatTimestamp } from '../utils/chatTime';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   collection,
@@ -385,6 +386,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             updatedAt: data.updatedAt || '',
           });
         });
+        list.sort((a, b) => parseChatTimestamp(b.updatedAt) - parseChatTimestamp(a.updatedAt));
         setChats(list);
         markSynced();
       },
@@ -1922,7 +1924,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                   <span className="text-[#00B53F] font-medium">
                                     {c.buyerName} → {c.sellerName}
                                   </span>
-                                  {c.updatedAt && ` · ${c.updatedAt}`}
+                                  {c.updatedAt && ` · ${formatChatListTime(c.updatedAt)}`}
                                 </p>
                                 {c.lastMessage && (
                                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">

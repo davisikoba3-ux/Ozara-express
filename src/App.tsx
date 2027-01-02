@@ -23,6 +23,7 @@ import { ProductGrid } from './components/ProductGrid';
 import { ProductDetailView } from './components/ProductDetailView';
 import { SellView } from './components/SellView';
 import { ChatView } from './components/ChatView';
+import { EmmaSupportView } from './components/EmmaSupportView';
 import { CallView } from './components/CallView';
 import { ReportView } from './components/ReportView';
 import { SavedView } from './components/SavedView';
@@ -106,6 +107,7 @@ import {
   buildMarketplaceStructuredData,
 } from './utils/seo';
 import { isListingLive, isListingPendingReview } from './utils/listingStatus';
+import { isSupportThreadId } from './utils/chatTime';
 import {
   CURRENCY_STORAGE_KEY,
   CurrencyCode,
@@ -210,6 +212,7 @@ export default function App() {
   const manualCountryRef = React.useRef<boolean>(false);
   const isAdminRef = React.useRef<boolean>(false);
   const firestoreListingIdsRef = React.useRef<Set<string>>(new Set());
+  const lastAuthUidRef = React.useRef<string | null>(null);
 
   const dismissPopup = React.useCallback((id: string) => {
     setPopups((prev) => prev.filter((p) => p.id !== id));
@@ -373,9 +376,14 @@ export default function App() {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       if (user) {
         const email = user.email || user.displayName || 'Google Member';
+        const switchedAccount =
+          Boolean(lastAuthUidRef.current) && lastAuthUidRef.current !== user.uid;
+        lastAuthUidRef.current = user.uid;
         setUserEmail(email);
         setUserUid(user.uid);
-        setChatListing(null);
+        if (switchedAccount) {
+          setChatListing(null);
+        }
 
         // Load per-UID profile & saved ads immediately (clean default if never set for this UID)
         const fallbackPrefs = createCleanProfilePrefs(detectedCountry, detectedCity);
@@ -449,6 +457,7 @@ export default function App() {
           setIsAdmin(false);
         }
       } else {
+        lastAuthUidRef.current = null;
         setUserEmail(null);
         setUserUid(null);
         isAdminRef.current = false;
@@ -665,6 +674,7 @@ export default function App() {
     if (path === '/ride' || hash === '#ride') return 'book_ride';
     if (path === '/shops' || hash === '#shops') return 'shops';
     if (path === '/shelf-sprout' || hash === '#shelf-sprout') return 'shelf_sprout';
+    if (path === '/support' || hash === '#support') return 'support';
     if (viewParam === 'categories') return 'categories';
     if (path.startsWith('/shop/')) return 'shop_profile';
     if (getShopHandleFromPath(path)) return 'shop_profile';
@@ -675,7 +685,6 @@ export default function App() {
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [activeDropshipCampaign, setActiveDropshipCampaign] = useState<DropshipCampaign | null>(null);
   const [chatListing, setChatListing] = useState<Listing | null>(null);
-  const [openSupportChat, setOpenSupportChat] = useState<boolean>(false);
   const [pendingCallId, setPendingCallId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('call')
   );
@@ -780,6 +789,8 @@ export default function App() {
         setActivePage('shops');
       } else if (path === '/shelf-sprout' || hash === '#shelf-sprout') {
         setActivePage('shelf_sprout');
+      } else if (path === '/support' || hash === '#support') {
+        setActivePage('support');
       } else if (path.startsWith('/shop/')) {
         const sid = decodeURIComponent(path.replace('/shop/', '').split('/')[0]);
         const match = shops.find((s) => s.id === sid || s.handle.toLowerCase() === sid.toLowerCase());
@@ -884,6 +895,8 @@ export default function App() {
       window.history.pushState(null, '', '/shops');
     } else if (page === 'shelf_sprout') {
       window.history.pushState(null, '', '/shelf-sprout');
+    } else if (page === 'support') {
+      window.history.pushState(null, '', '/support');
     } else if (page === 'categories') {
       window.history.pushState(null, '', '/?view=categories');
     } else if (page !== 'shop_profile' && (
@@ -893,6 +906,7 @@ export default function App() {
       window.location.pathname === '/ride' ||
       window.location.pathname === '/shops' ||
       window.location.pathname === '/shelf-sprout' ||
+      window.location.pathname === '/support' ||
       window.location.search.includes('view=categories') ||
       window.location.pathname.startsWith('/shop/') ||
       Boolean(getShopHandleFromPath(window.location.pathname))
@@ -1519,7 +1533,7 @@ export default function App() {
     handleOpenShop(savedShop);
   };
 
-  // Lightweight chat badge count via getCountFromServer (only 1 count read instead of full stream)
+  // Lightweight buyer-seller chat count (strictly excludes EMMA AI support threads)
   useEffect(() => {
     if (!userUid) {
       setChatCount(0);
@@ -1527,13 +1541,29 @@ export default function App() {
     }
 
     let active = true;
-    const q = query(
+    const qParticipant = query(
       collection(db, 'chats'),
-      where('participantIds', 'array-contains', userUid)
+      where('participantIds', 'array-contains', userUid),
+      limit(60)
     );
-    getCountFromServer(q)
-      .then((snap) => {
-        if (active) setChatCount(snap.data().count);
+    const qBuyer = query(collection(db, 'chats'), where('buyerId', '==', userUid), limit(60));
+    const qSeller = query(collection(db, 'chats'), where('sellerOwnerId', '==', userUid), limit(60));
+
+    Promise.allSettled([getDocs(qParticipant), getDocs(qBuyer), getDocs(qSeller)])
+      .then((results) => {
+        if (!active) return;
+        const ids = new Set<string>();
+        for (const res of results) {
+          if (res.status === 'fulfilled') {
+            res.value.forEach((d: any) => {
+              const data = d.data() || {};
+              if (!isSupportThreadId(d.id, data.listingId)) {
+                ids.add(d.id);
+              }
+            });
+          }
+        }
+        setChatCount(ids.size);
       })
       .catch(() => {
         if (active) setChatCount(0);
@@ -1898,7 +1928,6 @@ export default function App() {
     if (!userUid && !auth.currentUser) {
       setSelectedListing(listing);
       setChatListing(listing);
-      setOpenSupportChat(false);
       showToast('Please sign in to message the seller');
       navigateTo('auth', 'chats');
       return;
@@ -1910,7 +1939,6 @@ export default function App() {
     }
     setSelectedListing(listing);
     setChatListing(listing);
-    setOpenSupportChat(false);
     navigateTo('chats', 'product');
   };
 
@@ -2566,6 +2594,28 @@ export default function App() {
       return;
     }
 
+    if (activePage === 'support') {
+      applySeoMetadata({
+        title: 'EMMA AI Support — Ozara Express',
+        description:
+          'Get instant 24/7 customer support from EMMA AI on Ozara Express.',
+        canonicalUrl: `${origin}/support`,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
+    if (activePage === 'chats') {
+      applySeoMetadata({
+        title: 'Messages — Ozara Express Messenger',
+        description:
+          'Chat directly with buyers and sellers on Ozara Express Messenger.',
+        canonicalUrl: baseUrl,
+        structuredData: buildMarketplaceStructuredData(publicListings, origin),
+      });
+      return;
+    }
+
     if (activePage === 'terms') {
       applySeoMetadata({
         title: 'Terms & Conditions — Ozara Express Marketplace',
@@ -2706,7 +2756,6 @@ export default function App() {
     }
     if (notif.type === 'chat') {
       setChatListing(null);
-      setOpenSupportChat(false);
       navigateTo('chats');
     } else if (notif.type === 'ride') {
       navigateTo('book_ride');
@@ -2754,7 +2803,6 @@ export default function App() {
           activePage={activePage}
           onOpenChat={() => {
             setChatListing(null);
-            setOpenSupportChat(false);
             navigateTo('chats');
           }}
           chatCount={chatCount}
@@ -2998,13 +3046,26 @@ export default function App() {
             allListings={publicListings}
             userUid={userUid}
             userEmail={userEmail}
-            userCity={detectedCity}
-            initialSupportMode={openSupportChat}
+            userDisplayName={profilePrefs.displayName}
             onStartCall={handleStartCall}
+            onViewListing={handleSelectListing}
             onOpenAuth={() => navigateTo('auth', 'chats')}
             onChatsCountChange={setChatCount}
             onBrowseMarketplace={() => navigateTo('home')}
             onBack={() => navigateTo(returnPage === 'chats' ? 'home' : returnPage)}
+          />
+        ) : activePage === 'support' ? (
+          <EmmaSupportView
+            userUid={userUid}
+            userEmail={userEmail}
+            userName={profilePrefs.displayName}
+            userCity={detectedCity}
+            onOpenMessages={() => {
+              setChatListing(null);
+              navigateTo('chats', 'support');
+            }}
+            onOpenAuth={() => navigateTo('auth', 'support')}
+            onBack={() => navigateTo(returnPage === 'support' ? 'home' : returnPage)}
           />
         ) : activePage === 'sell' ? (
           <SellView
@@ -3070,7 +3131,9 @@ export default function App() {
                   returnPage === 'book_ride' ||
                   returnPage === 'shop_create' ||
                   returnPage === 'shop_profile' ||
-                  returnPage === 'shops'
+                  returnPage === 'shops' ||
+                  returnPage === 'support' ||
+                  returnPage === 'shelf_sprout'
                   ? returnPage
                   : 'account'
               );
@@ -3097,7 +3160,6 @@ export default function App() {
             onOpenSell={() => navigateTo('sell', 'account')}
             onOpenChat={() => {
               setChatListing(null);
-              setOpenSupportChat(false);
               navigateTo('chats', 'account');
             }}
             onOpenAdmin={() => navigateTo('admin', 'account')}
@@ -3507,9 +3569,7 @@ export default function App() {
             navigateTo('home');
           }}
           onOpenSupport={() => {
-            setChatListing(null);
-            setOpenSupportChat(true);
-            navigateTo('chats');
+            navigateTo('support', activePage);
           }}
           onOpenTerms={() => navigateTo('terms')}
           onOpenReferrals={() => navigateTo('coins')}
@@ -3553,7 +3613,6 @@ export default function App() {
         onNavigate={(page) => {
           if (page === 'chats') {
             setChatListing(null);
-            setOpenSupportChat(false);
           }
           navigateTo(page, activePage);
         }}
@@ -3565,9 +3624,7 @@ export default function App() {
           }
         }}
         onOpenSupport={() => {
-          setChatListing(null);
-          setOpenSupportChat(true);
-          navigateTo('chats', activePage);
+          navigateTo('support', activePage);
         }}
         onChangeCurrency={setCurrency}
         onToggleDark={() => setIsDark((prev) => !prev)}

@@ -19,6 +19,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({
   onNavigatePage,
+  onOpenSupport,
   onOpenTerms,
   onOpenReferrals,
   onOpenDropship,
@@ -137,6 +138,18 @@ export const Footer: React.FC<FooterProps> = ({
                   className="text-[#00B53F] hover:underline transition cursor-pointer font-medium"
                 >
                   Earn Money
+                </button>
+              </>
+            )}
+            {onOpenSupport && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenSupport}
+                  className="hover:text-[#0F6FFF] transition cursor-pointer font-medium"
+                >
+                  EMMA AI Support
                 </button>
               </>
             )}

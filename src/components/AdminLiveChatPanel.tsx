@@ -28,6 +28,7 @@ import {
   isPresenceOnline,
 } from '../hooks/useUserPresence';
 import { playNotificationSound } from '../utils/sound';
+import { formatChatListTime, parseChatTimestamp } from '../utils/chatTime';
 
 interface SupportThread {
   id: string;
@@ -143,6 +144,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
             updatedAt: String(data.updatedAt || ''),
           });
         });
+        list.sort((a, b) => parseChatTimestamp(b.updatedAt) - parseChatTimestamp(a.updatedAt));
         setThreads(list);
       },
       () => {
@@ -264,7 +266,7 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
     const targetName = activeThread?.buyerName || selectedUserTarget?.displayName || 'Customer';
     if (!targetUid) return;
 
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const nowTime = new Date().toISOString();
     setSending(true);
     setChatError(null);
 
@@ -518,7 +520,9 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
                           <span className="text-xs font-bold text-zinc-950 dark:text-white truncate">
                             {t.buyerName}
                           </span>
-                          <span className="text-[10px] text-zinc-400 shrink-0">{t.updatedAt}</span>
+                          <span className="text-[10px] text-zinc-400 shrink-0 tabular-nums">
+                            {formatChatListTime(t.updatedAt)}
+                          </span>
                         </div>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
                           {t.lastMessage || 'New conversation'}
