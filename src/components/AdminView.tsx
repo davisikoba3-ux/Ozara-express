@@ -2751,7 +2751,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               >
                                 <img
                                   src={rider.passportPhotoUrl}
-                                  alt={`${rider.fullName} passport`}
+                                  alt={`${rider.fullName} driver portrait`}
+                                  referrerPolicy="no-referrer"
                                   className="w-full h-full object-cover object-top"
                                 />
                                 <span className="absolute inset-0 bg-black/0 group-hover:bg-black/40 flex items-center justify-center transition">
@@ -2783,6 +2784,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 {rider.isAvailable && rider.verificationStatus === 'approved' && (
                                   <span className="text-[10px] font-mono font-bold text-[#00B53F]">
                                     ● LIVE GPS
+                                  </span>
+                                )}
+                                {!hasAllPhotos && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400">
+                                    Missing ID / Photos
                                   </span>
                                 )}
                               </div>
@@ -2864,8 +2870,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             {rider.verificationStatus !== 'approved' && (
                               <button
                                 type="button"
-                                disabled={busyId === rider.id}
+                                disabled={busyId === rider.id || !hasAllPhotos}
                                 onClick={() => handleVerifyRider(rider, 'approved')}
+                                title={
+                                  hasAllPhotos
+                                    ? 'Approve and activate rider'
+                                    : 'Rider must upload driver photo and ID/Passport photos first'
+                                }
                                 className="bg-[#00B53F] hover:bg-[#009b35] disabled:opacity-45 text-white px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer"
                               >
                                 Activate
@@ -2901,9 +2912,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         {hasAllPhotos && (
                           <div className="grid grid-cols-3 gap-2.5 max-w-md">
                             {[
-                              { label: 'ID Front', url: rider.idFrontUrl },
-                              { label: 'ID Back', url: rider.idBackUrl },
-                              { label: 'Passport', url: rider.passportPhotoUrl },
+                              { label: rider.ninNumber?.startsWith('PP:') ? 'Passport Bio' : 'ID Front', url: rider.idFrontUrl },
+                              { label: rider.ninNumber?.startsWith('PP:') ? 'Selfie + Passport' : 'ID Back', url: rider.idBackUrl },
+                              { label: 'Driver Photo', url: rider.passportPhotoUrl },
                             ].map((docImg) => (
                               <button
                                 key={docImg.label}
@@ -2915,6 +2926,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                   <img
                                     src={docImg.url}
                                     alt={`${rider.fullName} ${docImg.label}`}
+                                    referrerPolicy="no-referrer"
                                     className="w-full h-full object-cover group-hover:scale-105 transition"
                                   />
                                 </div>
@@ -3151,9 +3163,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div className="p-5 space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {[
-                  { label: 'National ID — Front Side', url: inspectRider.idFrontUrl, icon: <IdCard className="w-3.5 h-3.5" /> },
-                  { label: 'National ID — Back Side', url: inspectRider.idBackUrl, icon: <IdCard className="w-3.5 h-3.5" /> },
-                  { label: 'Passport Portrait', url: inspectRider.passportPhotoUrl, icon: <UserCheck className="w-3.5 h-3.5" /> },
+                  {
+                    label: inspectRider.ninNumber?.startsWith('PP:')
+                      ? 'Passport Bio Page'
+                      : 'National ID — Front Side',
+                    url: inspectRider.idFrontUrl,
+                    icon: <IdCard className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    label: inspectRider.ninNumber?.startsWith('PP:')
+                      ? 'Selfie Holding Passport'
+                      : 'National ID — Back Side',
+                    url: inspectRider.idBackUrl,
+                    icon: <IdCard className="w-3.5 h-3.5" />,
+                  },
+                  {
+                    label: 'Driver Face / Portrait',
+                    url: inspectRider.passportPhotoUrl,
+                    icon: <UserCheck className="w-3.5 h-3.5" />,
+                  },
                 ].map((photo) => (
                   <div
                     key={photo.label}
@@ -3168,6 +3196,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         <img
                           src={photo.url}
                           alt={photo.label}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-contain"
                         />
                       ) : (

@@ -150,7 +150,9 @@ export default function App() {
   const globalRiderTracking = useGlobalRiderTracking(userUid);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
-  const [officialApkUrl, setOfficialApkUrl] = useState<string>('');
+  const [officialApkUrl, setOfficialApkUrl] = useState<string>(
+    'https://github.com/user-attachments/assets/ac8201dd-f4f8-4d95-b541-d76274e7bff2'
+  );
   const [chatCount, setChatCount] = useState<number>(0);
   const [headerNotifications, setHeaderNotifications] = useState<AppNotification[]>([]);
   const [callAlerts, setCallAlerts] = useState<
@@ -3517,7 +3519,13 @@ export default function App() {
         coinsBalance={coinWallet.coinsBalance}
         currency={currency}
         isDark={isDark}
-        onNavigate={(page) => navigateTo(page, activePage)}
+        onNavigate={(page) => {
+          if (page === 'chats') {
+            setChatListing(null);
+            setOpenSupportChat(false);
+          }
+          navigateTo(page, activePage);
+        }}
         onOpenMyShop={() => {
           if (myShop) {
             handleOpenShop(myShop);
@@ -3534,6 +3542,7 @@ export default function App() {
         onToggleDark={() => setIsDark((prev) => !prev)}
         onOpenAuth={() => navigateTo('auth', activePage)}
         onSignOut={handleRequestSignOut}
+        officialApkUrl={officialApkUrl}
       />
 
       {/* Offline connectivity badge */}

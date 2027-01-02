@@ -17,6 +17,7 @@ import {
   MapPin,
   PlusCircle,
   ChevronDown,
+  Download,
 } from 'lucide-react';
 import { PageView } from '../types';
 import { CurrencyCode } from '../utils/shipping';
@@ -49,7 +50,11 @@ interface MenuDrawerProps {
   onToggleDark: () => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
+  officialApkUrl?: string;
 }
+
+const DEFAULT_OFFICIAL_APK_URL =
+  'https://github.com/user-attachments/assets/ac8201dd-f4f8-4d95-b541-d76274e7bff2';
 
 const TikTokIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -83,7 +88,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onToggleDark,
   onOpenAuth,
   onSignOut,
+  officialApkUrl = DEFAULT_OFFICIAL_APK_URL,
 }) => {
+  const safeApkUrl = /^https:\/\/\S+/i.test((officialApkUrl || '').trim())
+    ? officialApkUrl.trim()
+    : DEFAULT_OFFICIAL_APK_URL;
   const [showMoreSettings, setShowMoreSettings] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
 
@@ -120,8 +129,17 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
     meta?: string;
     badge?: string;
     danger?: boolean;
+    href?: string;
     onClick: () => void;
   }> = [
+    {
+      id: 'download_apk',
+      label: 'Download APK',
+      badge: 'NEW',
+      href: safeApkUrl,
+      icon: <Download className="w-[18px] h-[18px] text-[#00B53F]" />,
+      onClick: () => onClose(),
+    },
     {
       id: 'account',
       label: 'Profile & Alerts',
@@ -277,38 +295,61 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       {/* Scrollable 2-Column Tile Grid */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 max-w-2xl w-full mx-auto space-y-6 pb-28">
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-          {tiles.map((tile) => (
-            <button
-              key={tile.id}
-              type="button"
-              onClick={tile.onClick}
-              className={`relative min-h-[54px] px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition active:scale-[0.98] cursor-pointer ${
-                tile.active
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-[#00B53F]/60 text-zinc-950 dark:text-white'
-                  : tile.danger
-                  ? 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-red-300 dark:hover:border-red-800 text-red-600 dark:text-red-400'
-                  : 'bg-white dark:bg-zinc-900 border-zinc-200/90 dark:border-zinc-800 hover:border-[#00B53F]/50 text-zinc-900 dark:text-zinc-100'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <span className="shrink-0">{tile.icon}</span>
-                <span className="text-xs sm:text-[13px] font-semibold truncate">
-                  {tile.label}
+          {tiles.map((tile) =>
+            tile.href ? (
+              <a
+                key={tile.id}
+                href={tile.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={tile.onClick}
+                className="relative min-h-[54px] px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition active:scale-[0.98] bg-emerald-50/70 dark:bg-emerald-950/35 border-[#00B53F]/45 hover:border-[#00B53F] text-zinc-950 dark:text-white"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="shrink-0">{tile.icon}</span>
+                  <span className="text-xs sm:text-[13px] font-semibold truncate">
+                    {tile.label}
+                  </span>
                 </span>
-              </span>
+                {tile.badge && (
+                  <span className="px-1.5 py-[1px] rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                    {tile.badge}
+                  </span>
+                )}
+              </a>
+            ) : (
+              <button
+                key={tile.id}
+                type="button"
+                onClick={tile.onClick}
+                className={`relative min-h-[54px] px-3.5 py-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition active:scale-[0.98] cursor-pointer ${
+                  tile.active
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-[#00B53F]/60 text-zinc-950 dark:text-white'
+                    : tile.danger
+                    ? 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-red-300 dark:hover:border-red-800 text-red-600 dark:text-red-400'
+                    : 'bg-white dark:bg-zinc-900 border-zinc-200/90 dark:border-zinc-800 hover:border-[#00B53F]/50 text-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className="shrink-0">{tile.icon}</span>
+                  <span className="text-xs sm:text-[13px] font-semibold truncate">
+                    {tile.label}
+                  </span>
+                </span>
 
-              {tile.badge && (
-                <span className="px-1.5 py-[1px] rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
-                  {tile.badge}
-                </span>
-              )}
-              {!tile.badge && tile.meta && (
-                <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {tile.meta}
-                </span>
-              )}
-            </button>
-          ))}
+                {tile.badge && (
+                  <span className="px-1.5 py-[1px] rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                    {tile.badge}
+                  </span>
+                )}
+                {!tile.badge && tile.meta && (
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                    {tile.meta}
+                  </span>
+                )}
+              </button>
+            )
+          )}
         </div>
 
         {/* Utility Row: Currency switch (Light Mode is default; Dark Mode tucked deep inside More settings) */}

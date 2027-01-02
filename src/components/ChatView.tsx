@@ -23,6 +23,7 @@ import {
   doc,
   setDoc,
   addDoc,
+  getDocs,
   onSnapshot,
   query,
   where,
@@ -119,6 +120,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [chatFilter, setChatFilter] = useState<'all' | 'buying' | 'selling'>('all');
   const [adminOnlineCount, setAdminOnlineCount] = useState<number>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const prevMsgCountRef = useRef<number>(0);
+  const lastUserUidRef = useRef<string | null>(null);
 
   const supportThreadId = userUid
     ? `chat_support_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -167,20 +170,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const q = searchChatQuery.toLowerCase();
       list = list.filter(
         (t) =>
-          t.listingTitle.toLowerCase().includes(q) ||
-          t.sellerName.toLowerCase().includes(q) ||
-          t.buyerName.toLowerCase().includes(q) ||
-          t.lastMessage.toLowerCase().includes(q)
+          (t.listingTitle || '').toLowerCase().includes(q) ||
+          (t.sellerName || '').toLowerCase().includes(q) ||
+          (t.buyerName || '').toLowerCase().includes(q) ||
+          (t.lastMessage || '').toLowerCase().includes(q)
       );
     }
     return list;
   }, [threads, marketplaceThreads, initialSupportMode, chatFilter, userUid, searchChatQuery]);
 
-  // Reset state immediately when account or mode changes
+  // Reset threads ONLY when the signed-in account changes; update selectedChatId when mode/listing changes
   useEffect(() => {
-    setThreads([]);
+    const accountChanged = lastUserUidRef.current !== userUid;
+    lastUserUidRef.current = userUid;
+    if (accountChanged) {
+      setThreads([]);
+      setCreatedChatIds(new Set());
+    }
     setThreadMessages([]);
-    setCreatedChatIds(new Set());
+    prevMsgCountRef.current = 0;
     setChatInput('');
     setChatError(null);
     if (initialSupportMode) {
@@ -194,12 +202,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (activeListing && activeListing.ownerId !== userUid) {
       const chatId = `chat_${activeListing.id}_${userUid}`.replace(/[^a-zA-Z0-9_-]/g, '_');
       setSelectedChatId(chatId);
-    } else {
+    } else if (accountChanged) {
       setSelectedChatId(null);
     }
   }, [activeListing, initialSupportMode, userUid]);
 
-  // Listen ONLY to chat threads belonging to the currently signed-in account
+  // Listen ONLY to chat threads belonging to the currently signed-in account (with fallback sync)
   useEffect(() => {
     if (!userUid) {
       setThreads([]);
@@ -209,40 +217,51 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const q = query(
       collection(db, 'chats'),
       where('participantIds', 'array-contains', userUid),
-      limit(30)
+      limit(40)
     );
+
+    const mapSnap = (snap: any) => {
+      const list: ChatThread[] = [];
+      snap.forEach((d: any) => {
+        const data = d.data() || {};
+        list.push({
+          id: d.id,
+          listingId: String(data.listingId || 'general'),
+          listingTitle: String(data.listingTitle || 'Product Inquiry'),
+          listingPrice: Number(data.listingPrice) || 0,
+          listingImage: typeof data.listingImage === 'string' ? data.listingImage : '',
+          sellerName: String(data.sellerName || 'Seller'),
+          sellerOwnerId: typeof data.sellerOwnerId === 'string' ? data.sellerOwnerId : null,
+          buyerName: String(data.buyerName || 'Customer'),
+          buyerId: String(data.buyerId || ''),
+          participantIds: Array.isArray(data.participantIds) ? data.participantIds : [],
+          lastMessage: String(data.lastMessage || ''),
+          updatedAt: String(data.updatedAt || ''),
+        });
+      });
+      setThreads(list);
+      const buyerSellerCount = list.filter(
+        (t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support'
+      ).length;
+      onChatsCountChange?.(buyerSellerCount);
+    };
+
     const unsub = onSnapshot(
       q,
-      (snap) => {
-        const list: ChatThread[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          list.push({
-            id: d.id,
-            listingId: data.listingId,
-            listingTitle: data.listingTitle,
-            listingPrice: data.listingPrice || 0,
-            listingImage: data.listingImage || '',
-            sellerName: data.sellerName || 'Seller',
-            sellerOwnerId: data.sellerOwnerId || null,
-            buyerName: data.buyerName || 'Customer',
-            buyerId: data.buyerId || '',
-            participantIds: Array.isArray(data.participantIds) ? data.participantIds : [],
-            lastMessage: data.lastMessage || '',
-            updatedAt: data.updatedAt || '',
-          });
-        });
-        setThreads(list);
-        const buyerSellerCount = list.filter(
-          (t) => !t.id.startsWith('chat_support_') && t.listingId !== 'support'
-        ).length;
-        onChatsCountChange?.(buyerSellerCount);
-      },
+      mapSnap,
       () => {
         setChatError('Unable to load your conversations right now.');
       }
     );
-    return () => unsub();
+
+    const refreshInterval = window.setInterval(() => {
+      getDocs(q).then(mapSnap).catch(() => {});
+    }, 8000);
+
+    return () => {
+      unsub();
+      window.clearInterval(refreshInterval);
+    };
   }, [userUid, onChatsCountChange]);
 
   const activeThread = threads.find((t) => t.id === selectedChatId) || null;
@@ -250,8 +269,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
     selectedChatId && (activeThread || createdChatIds.has(selectedChatId))
   );
 
-  // Attach messages listener ONLY once the parent /chats/{selectedChatId} doc exists
+  // Listen to messages for the active thread (with fallback polling so replies always appear)
   useEffect(() => {
+    prevMsgCountRef.current = 0;
     if (!userUid || !selectedChatId || !threadDocReady || selectedChatId === 'chat_support_guest') {
       setThreadMessages([]);
       return;
@@ -260,38 +280,50 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const msgsQuery = query(
       collection(db, 'chats', selectedChatId, 'messages'),
       orderBy('createdAt', 'asc'),
-      limit(50)
+      limit(80)
     );
+
+    const handleMsgsSnap = (snap: any) => {
+      const msgs: FirestoreMsg[] = [];
+      let hasNewIncoming = false;
+      snap.forEach((d: any) => {
+        const data = d.data() || {};
+        const senderId = String(data.senderId || '');
+        if (senderId && userUid && senderId !== userUid) {
+          hasNewIncoming = true;
+        }
+        msgs.push({
+          id: d.id,
+          senderId,
+          senderName: String(data.senderName || 'User'),
+          text: String(data.text || ''),
+          createdAt: typeof data.createdAt === 'number' ? data.createdAt : Number(data.createdAt) || 0,
+        });
+      });
+      if (hasNewIncoming && prevMsgCountRef.current > 0 && msgs.length > prevMsgCountRef.current) {
+        playNotificationSound('message');
+      }
+      prevMsgCountRef.current = msgs.length;
+      setThreadMessages(msgs);
+      setChatError(null);
+    };
+
     const unsub = onSnapshot(
       msgsQuery,
-      (snap) => {
-        const msgs: FirestoreMsg[] = [];
-        let hasNewIncoming = false;
-        snap.forEach((d) => {
-          const data = d.data();
-          const senderId = data.senderId;
-          if (senderId && userUid && senderId !== userUid) {
-            hasNewIncoming = true;
-          }
-          msgs.push({
-            id: d.id,
-            senderId,
-            senderName: data.senderName,
-            text: data.text,
-            createdAt: data.createdAt,
-          });
-        });
-        if (hasNewIncoming && threadMessages.length > 0 && msgs.length > threadMessages.length) {
-          playNotificationSound();
-        }
-        setThreadMessages(msgs);
-        setChatError(null);
-      },
+      handleMsgsSnap,
       () => {
         setChatError('Could not refresh messages. Please try again.');
       }
     );
-    return () => unsub();
+
+    const pollInterval = window.setInterval(() => {
+      getDocs(msgsQuery).then(handleMsgsSnap).catch(() => {});
+    }, 4000);
+
+    return () => {
+      unsub();
+      window.clearInterval(pollInterval);
+    };
   }, [selectedChatId, userUid, threadDocReady]);
 
   const isSupportChat = Boolean(selectedChatId && selectedChatId.startsWith('chat_support_'));
@@ -401,7 +433,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const replyTime = Date.now();
       const localReplyId = `emma_${replyTime}`;
 
-      if (userUid && auth.currentUser && selectedChatId !== 'chat_support_guest') {
+      if (userUid && selectedChatId !== 'chat_support_guest') {
         // Always show the reply immediately so slow/blocked database writes never hide EMMA AI's answer
         setThreadMessages((prev) =>
           prev.some((m) => m.id === localReplyId)
@@ -475,7 +507,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (!trimmed || !selectedChatId || isSending) return;
 
     // Guest EMMA AI Support flow (no login required)
-    if (!userUid || !auth.currentUser) {
+    const activeUid = auth.currentUser?.uid || userUid;
+    if (!activeUid) {
       if (!isSupportChat) return;
       const msgTime = Date.now();
       const guestMsg: FirestoreMsg = {
@@ -493,7 +526,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       return;
     }
 
-    const uid = auth.currentUser.uid;
+    const uid = activeUid;
     const chatTitle = isSupportChat
       ? 'EMMA AI · Ozara Support'
       : targetListing?.title || activeThread?.listingTitle || 'Product Inquiry';
@@ -505,7 +538,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       : targetListing?.imageUrl || activeThread?.listingImage || '';
     const sellerName = isSupportChat
       ? 'EMMA AI'
-      : targetListing?.seller.name || activeThread?.sellerName || 'Seller';
+      : targetListing?.seller?.name || activeThread?.sellerName || 'Seller';
     const listingId = isSupportChat
       ? 'support'
       : targetListing?.id || activeThread?.listingId || 'general';
@@ -514,13 +547,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
       : activeThread?.sellerOwnerId ??
         (targetListing?.ownerId && targetListing.ownerId !== uid ? targetListing.ownerId : null);
 
-    const participantIds =
-      activeThread?.participantIds && activeThread.participantIds.length > 0
-        ? activeThread.participantIds
-        : Array.from(new Set([uid, ...(sellerOwnerId ? [sellerOwnerId] : [])]));
-
     const buyerId = activeThread?.buyerId || uid;
     const buyerName = activeThread?.buyerName || currentUserName;
+    const participantIds = Array.from(
+      new Set([
+        ...(activeThread?.participantIds || []),
+        uid,
+        buyerId,
+        ...(sellerOwnerId ? [sellerOwnerId] : []),
+      ].filter(Boolean))
+    );
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     setIsSending(true);
@@ -566,9 +602,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         createdAt: msgTime,
       };
 
-      setThreadMessages((prev) =>
-        prev.some((m) => m.id === msgRef.id) ? prev : [...prev, newUserMsg]
-      );
+      const nextMessages = threadMessages.some((m) => m.id === msgRef.id)
+        ? threadMessages
+        : [...threadMessages, newUserMsg];
+      prevMsgCountRef.current = nextMessages.length;
+      setThreadMessages(nextMessages);
       setThreads((prev) => {
         const updated: ChatThread = { id: selectedChatId, ...threadPayload };
         const next = [updated, ...prev.filter((t) => t.id !== selectedChatId)];
@@ -581,10 +619,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setIsSending(false);
 
       if (isSupportChat) {
-        await askEmmaAiSupport(trimmed, threadMessages, threadPayload);
+        await askEmmaAiSupport(trimmed, nextMessages, threadPayload);
       }
-    } catch {
-      setChatError('Message could not be sent. Please check your connection and try again.');
+    } catch (err) {
+      console.error('Chat send failed:', err);
+      const detail = err instanceof Error ? err.message : '';
+      setChatError(
+        detail
+          ? `Could not send message: ${detail}`
+          : 'Message could not be sent. Please check your connection and try again.'
+      );
       setIsSending(false);
     }
   };
@@ -639,7 +683,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </div>
 
       {/* Main Container */}
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800 flex flex-col h-[calc(100dvh-210px)] min-h-[460px] max-h-[680px]">
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden shadow-xs border border-zinc-200 dark:border-zinc-800 flex flex-col h-[calc(100dvh-180px)] min-h-[380px] md:h-[calc(100dvh-195px)] md:max-h-[700px]">
         <div className="flex-1 flex overflow-hidden">
           {/* Left Inbox List */}
           <div
@@ -896,14 +940,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
                             <Video className="w-3.5 h-3.5" />
                             <span>Call</span>
                           </button>
-                          <a
-                            href={`tel:${targetListing.seller.phone.replace(/\s+/g, '')}`}
-                            className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
-                            title={`Call ${targetListing.seller.phone}`}
-                          >
-                            <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
-                            <span className="hidden sm:inline">{targetListing.seller.phone}</span>
-                          </a>
+                          {targetListing.seller?.phone && (
+                            <a
+                              href={`tel:${targetListing.seller.phone.replace(/\s+/g, '')}`}
+                              className="bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition"
+                              title={`Call ${targetListing.seller.phone}`}
+                            >
+                              <Phone className="w-3.5 h-3.5 text-[#00B53F]" />
+                              <span className="hidden sm:inline">{targetListing.seller.phone}</span>
+                            </a>
+                          )}
                         </>
                       )
                     )}

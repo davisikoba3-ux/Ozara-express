@@ -13,6 +13,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -168,36 +169,44 @@ export const AdminLiveChatPanel: React.FC<AdminLiveChatPanelProps> = ({
       orderBy('createdAt', 'asc'),
       limit(80)
     );
+    const handleSnap = (snap: any) => {
+      const list: ChatMsg[] = [];
+      let hasIncoming = false;
+      snap.forEach((d: any) => {
+        const data = d.data() || {};
+        if (adminUid && data.senderId && data.senderId !== adminUid) {
+          hasIncoming = true;
+        }
+        list.push({
+          id: d.id,
+          senderId: String(data.senderId || ''),
+          senderName: String(data.senderName || 'User'),
+          text: String(data.text || ''),
+          createdAt: typeof data.createdAt === 'number' ? data.createdAt : Number(data.createdAt) || 0,
+        });
+      });
+      if (hasIncoming && prevMsgCountRef.current > 0 && list.length > prevMsgCountRef.current) {
+        playNotificationSound('message');
+      }
+      prevMsgCountRef.current = list.length;
+      setMessages(list);
+      setChatError(null);
+    };
+
     const unsub = onSnapshot(
       q,
-      (snap) => {
-        const list: ChatMsg[] = [];
-        let hasIncoming = false;
-        snap.forEach((d) => {
-          const data = d.data();
-          if (adminUid && data.senderId && data.senderId !== adminUid) {
-            hasIncoming = true;
-          }
-          list.push({
-            id: d.id,
-            senderId: String(data.senderId || ''),
-            senderName: String(data.senderName || 'User'),
-            text: String(data.text || ''),
-            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-          });
-        });
-        if (hasIncoming && prevMsgCountRef.current > 0 && list.length > prevMsgCountRef.current) {
-          playNotificationSound();
-        }
-        prevMsgCountRef.current = list.length;
-        setMessages(list);
-        setChatError(null);
-      },
+      handleSnap,
       () => {
         setChatError('Could not load messages for this chat.');
       }
     );
-    return () => unsub();
+    const poll = window.setInterval(() => {
+      getDocs(q).then(handleSnap).catch(() => {});
+    }, 5000);
+    return () => {
+      unsub();
+      window.clearInterval(poll);
+    };
   }, [selectedChatId, activeThread, adminUid]);
 
   useEffect(() => {
