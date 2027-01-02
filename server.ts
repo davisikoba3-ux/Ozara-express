@@ -40,6 +40,30 @@ const FACEBOOK_URL = 'https://www.facebook.com/profile.php?id=61597881557976';
 const WHATSAPP_CHANNEL_URL = 'https://www.whatsapp.com/channel/0029VbAKy7Z47Xe75NjSlE2P';
 const TIKTOK_URL = 'https://www.tiktok.com/@ozaraexpress';
 
+const RESERVED_SHOP_PATHS = new Set<string>([
+  'admin', 'api', 'shop', 'shops', 'ride', 'rider', 'riders',
+  'shelf-sprout', 'shelfsprout', 'uploads', 'assets', 'robots',
+  'sitemap', 'auth', 'login', 'signup', 'account', 'profile',
+  'saved', 'chat', 'chats', 'call', 'sell', 'coins', 'wallet',
+  'terms', 'privacy', 'report', 'dropship', 'resell', 'books',
+  'menu', 'home', 'browse', 'categories', 'category', 'help',
+  'support', 'emma', 'apk', 'app', 'download', 'manifest',
+  'favicon', 'index',
+]);
+
+function extractShopSlug(reqPath: string): string {
+  if (!reqPath || reqPath === '/' || reqPath.startsWith('/api/')) return '';
+  if (reqPath.startsWith('/shop/')) {
+    return decodeURIComponent(reqPath.replace('/shop/', '').split('/')[0] || '').toLowerCase().trim();
+  }
+  if (reqPath.includes('.')) return '';
+  const segments = reqPath.split('/').filter(Boolean);
+  if (segments.length !== 1) return '';
+  const slug = decodeURIComponent(segments[0]).toLowerCase().trim();
+  if (!slug || slug.length < 2 || RESERVED_SHOP_PATHS.has(slug)) return '';
+  return /^[a-z0-9_-]+$/.test(slug) ? slug : '';
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -235,10 +259,10 @@ function injectSeoIntoHtml(
   let noscriptHtml = '';
 
   const matchedProduct = adId ? catalog.find((item) => item.id === adId) : undefined;
-  const shopIdFromPath = reqPath.startsWith('/shop/')
-    ? decodeURIComponent(reqPath.replace('/shop/', '').split('/')[0])
-    : '';
-  const matchedShop = shopIdFromPath ? shops.find((s) => s.id === shopIdFromPath) : undefined;
+  const shopSlugFromPath = extractShopSlug(reqPath);
+  const matchedShop = shopSlugFromPath
+    ? shops.find((s) => s.handle.toLowerCase() === shopSlugFromPath || s.id.toLowerCase() === shopSlugFromPath)
+    : undefined;
 
   if (matchedProduct) {
     title = `${matchedProduct.title.slice(0, 48)} – Ozara Express`;
@@ -281,7 +305,11 @@ function injectSeoIntoHtml(
   } else if (matchedShop) {
     title = `${matchedShop.name.slice(0, 42)} – Ozara Express Shop`;
     description = `${matchedShop.bio || `Shop from ${matchedShop.name} in ${matchedShop.city}, ${matchedShop.country}.`} Buy safely on Ozara Express.`.slice(0, 158);
-    canonical = `${baseUrl}/shop/${encodeURIComponent(matchedShop.id)}`;
+    const cleanShopSlug =
+      matchedShop.handle && !RESERVED_SHOP_PATHS.has(matchedShop.handle.toLowerCase())
+        ? matchedShop.handle.toLowerCase()
+        : matchedShop.id;
+    canonical = `${baseUrl}/${encodeURIComponent(cleanShopSlug)}`;
     jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'Store',
@@ -312,10 +340,12 @@ function injectSeoIntoHtml(
     };
     const shopLinks = shops
       .map(
-        (s) =>
-          `<li><a href="/shop/${encodeURIComponent(s.id)}">${escapeHtml(s.name)} (@${escapeHtml(
+        (s) => {
+          const slug = s.handle && !RESERVED_SHOP_PATHS.has(s.handle.toLowerCase()) ? s.handle.toLowerCase() : s.id;
+          return `<li><a href="/${encodeURIComponent(slug)}">${escapeHtml(s.name)} (@${escapeHtml(
             s.handle
-          )}) – ${escapeHtml(s.city)}</a></li>`
+          )}) – ${escapeHtml(s.city)}</a></li>`;
+        }
       )
       .join('');
     noscriptHtml = `<noscript><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(
@@ -626,10 +656,12 @@ async function startServer() {
           `<url><loc>${escapeXml(baseUrl)}/?category=${cat}</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`
       ),
       ...shops.map(
-        (shop) =>
-          `<url><loc>${escapeXml(baseUrl)}/shop/${encodeURIComponent(
-            shop.id
-          )}</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`
+        (shop) => {
+          const slug = shop.handle && !RESERVED_SHOP_PATHS.has(shop.handle.toLowerCase()) ? shop.handle.toLowerCase() : shop.id;
+          return `<url><loc>${escapeXml(baseUrl)}/${encodeURIComponent(
+            slug
+          )}</loc><lastmod>${now}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`;
+        }
       ),
       ...catalog.map((item) => {
         const imgXml = item.imageUrl
@@ -712,6 +744,7 @@ async function startServer() {
         req.path === '/index.html' ||
         req.path === '/shops' ||
         req.path.startsWith('/shop/') ||
+        Boolean(extractShopSlug(req.path)) ||
         req.path === '/rider/signup' ||
         req.path === '/rider/jobs';
       if (

@@ -96,6 +96,7 @@ interface AccountViewProps {
   hasMyShop?: boolean;
   coinsBalance?: number;
   onOpenCoins?: () => void;
+  officialApkUrl?: string;
   onShowToast?: (msg: string, opts?: { title?: string; tone?: PopupTone }) => void;
 }
 
@@ -163,6 +164,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   hasMyShop = false,
   coinsBalance = 0,
   onOpenCoins,
+  officialApkUrl = '',
   onShowToast,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -2100,6 +2102,19 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <p>
                 Install <strong>Ozara Express</strong> on your phone to open it in one tap, order rides faster, and get instant alerts.
               </p>
+
+              {officialApkUrl && /^https:\/\/\S+/i.test(officialApkUrl) && (
+                <a
+                  href={officialApkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#00B53F] hover:bg-[#009b35] text-white text-xs font-bold shadow-sm transition"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Download Official Android APK (GitHub)</span>
+                </a>
+              )}
+
               {isIOS ? (
                 <ol className="list-decimal pl-4 space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
                   <li>Open this page in <strong>Safari</strong>.</li>

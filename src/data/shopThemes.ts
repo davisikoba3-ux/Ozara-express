@@ -111,6 +111,56 @@ export function getShopTheme(color?: string): ShopThemePreset {
   return SHOP_THEMES.blue;
 }
 
+export const EXTRA_SHOP_COIN_COST = 5000;
+
+export const RESERVED_SHOP_HANDLES = new Set<string>([
+  'admin',
+  'api',
+  'shop',
+  'shops',
+  'ride',
+  'rider',
+  'riders',
+  'shelf-sprout',
+  'shelfsprout',
+  'uploads',
+  'assets',
+  'robots',
+  'sitemap',
+  'auth',
+  'login',
+  'signup',
+  'account',
+  'profile',
+  'saved',
+  'chat',
+  'chats',
+  'call',
+  'sell',
+  'coins',
+  'wallet',
+  'terms',
+  'privacy',
+  'report',
+  'dropship',
+  'resell',
+  'books',
+  'menu',
+  'home',
+  'browse',
+  'categories',
+  'category',
+  'help',
+  'support',
+  'emma',
+  'apk',
+  'app',
+  'download',
+  'manifest',
+  'favicon',
+  'index',
+]);
+
 export function sanitizeShopHandle(raw: string): string {
   return raw
     .toLowerCase()
@@ -119,6 +169,41 @@ export function sanitizeShopHandle(raw: string): string {
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 40);
+}
+
+export function isReservedShopHandle(handle: string): boolean {
+  const clean = handle.toLowerCase().trim();
+  return !clean || RESERVED_SHOP_HANDLES.has(clean);
+}
+
+export function getShopPathSegment(shop: { handle?: string; id: string }): string {
+  const clean = sanitizeShopHandle(shop.handle || '');
+  return clean && !isReservedShopHandle(clean) ? clean : shop.id;
+}
+
+export function getShopPublicUrl(shop: { handle?: string; id: string }, origin?: string): string {
+  const base = (origin || (typeof window !== 'undefined' ? window.location.origin : 'https://ozaraexpress.online')).replace(/\/+$/, '');
+  return `${base}/${encodeURIComponent(getShopPathSegment(shop))}`;
+}
+
+export function getShopDisplayUrl(shop: { handle?: string; id: string }): string {
+  return `ozaraexpress.online/${getShopPathSegment(shop)}`;
+}
+
+export function getShopHandleFromPath(pathname: string): string | null {
+  const clean = (pathname || '').split('?')[0].split('#')[0];
+  if (!clean || clean === '/' || clean.startsWith('/shop/') || clean.startsWith('/api/')) return null;
+  if (clean.includes('.')) return null;
+  const segments = clean.split('/').filter(Boolean);
+  if (segments.length !== 1) return null;
+  try {
+    const slug = decodeURIComponent(segments[0]).toLowerCase().trim();
+    if (!slug || slug.length < 2 || RESERVED_SHOP_HANDLES.has(slug)) return null;
+    if (!/^[a-z0-9_-]+$/.test(slug)) return null;
+    return slug;
+  } catch {
+    return null;
+  }
 }
 
 import { compressImageFileToBlob, uploadImageToR2 } from '../utils/r2Upload';

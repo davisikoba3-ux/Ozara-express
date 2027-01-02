@@ -224,7 +224,8 @@ export const CoinsDashboardView: React.FC<CoinsDashboardViewProps> = ({
   };
 
   const handleQuickShareShop = async (shop: ShopProfile) => {
-    const url = `${window.location.origin}/shop/${encodeURIComponent(shop.id)}`;
+    const cleanHandle = (shop.handle || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '_');
+    const url = `${window.location.origin}/${encodeURIComponent(cleanHandle || shop.id)}`;
     const shareText = `Visit ${shop.name} (@${shop.handle}) on Ozara Express`;
     if (navigator.share) {
       try {

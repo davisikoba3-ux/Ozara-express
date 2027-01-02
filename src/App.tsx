@@ -66,6 +66,13 @@ import {
 } from './components/SocialFollowModal';
 import { useGlobalRiderTracking } from './hooks/useGlobalRiderTracking';
 import { useUserPresence } from './hooks/useUserPresence';
+import {
+  EXTRA_SHOP_COIN_COST,
+  getShopHandleFromPath,
+  getShopPathSegment,
+  isReservedShopHandle,
+  sanitizeShopHandle,
+} from './data/shopThemes';
 
 import { db, auth, testConnection, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -129,6 +136,7 @@ export default function App() {
   const [shops, setShops] = useState<ShopProfile[]>([]);
   const [isLoadingShops, setIsLoadingShops] = useState<boolean>(true);
   const [selectedShop, setSelectedShop] = useState<ShopProfile | null>(null);
+  const [editingShop, setEditingShop] = useState<ShopProfile | null>(null);
   const [feedMode, setFeedMode] = useState<'items' | 'requests'>('items');
   const [buyerRequests, setBuyerRequests] = useState<BuyerRequest[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState<boolean>(true);
@@ -142,6 +150,7 @@ export default function App() {
   const globalRiderTracking = useGlobalRiderTracking(userUid);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [autoApproveListings, setAutoApproveListings] = useState<boolean>(false);
+  const [officialApkUrl, setOfficialApkUrl] = useState<string>('');
   const [chatCount, setChatCount] = useState<number>(0);
   const [headerNotifications, setHeaderNotifications] = useState<AppNotification[]>([]);
   const [callAlerts, setCallAlerts] = useState<
@@ -642,7 +651,7 @@ export default function App() {
     }
   }, [isAdmin, detectedCountry]);
 
-  // Clean Single-Page Flow Navigation (supports #admin, /rider/signup, /rider/jobs, /shops, /shop/:id)
+  // Clean Single-Page Flow Navigation (supports #admin, /rider/signup, /rider/jobs, /shops, /shop/:id, /:shopHandle)
   const [activePage, setActivePage] = useState<PageView>(() => {
     const path = window.location.pathname;
     const hash = window.location.hash;
@@ -652,6 +661,7 @@ export default function App() {
     if (path === '/ride' || hash === '#ride') return 'book_ride';
     if (path === '/shops' || hash === '#shops') return 'shops';
     if (path.startsWith('/shop/')) return 'shop_profile';
+    if (getShopHandleFromPath(path)) return 'shop_profile';
     return 'home';
   });
   const [returnPage, setReturnPage] = useState<PageView>('home');
@@ -766,7 +776,14 @@ export default function App() {
         setActivePage('shelf_sprout');
       } else if (path.startsWith('/shop/')) {
         const sid = decodeURIComponent(path.replace('/shop/', '').split('/')[0]);
-        const match = shops.find((s) => s.id === sid);
+        const match = shops.find((s) => s.id === sid || s.handle.toLowerCase() === sid.toLowerCase());
+        if (match) {
+          setSelectedShop(match);
+          setActivePage('shop_profile');
+        }
+      } else if (getShopHandleFromPath(path)) {
+        const slug = getShopHandleFromPath(path)!;
+        const match = shops.find((s) => s.handle.toLowerCase() === slug || s.id === slug);
         if (match) {
           setSelectedShop(match);
           setActivePage('shop_profile');
@@ -865,7 +882,8 @@ export default function App() {
       window.location.pathname === '/rider/jobs' ||
       window.location.pathname === '/ride' ||
       window.location.pathname === '/shops' ||
-      window.location.pathname.startsWith('/shop/')
+      window.location.pathname.startsWith('/shop/') ||
+      Boolean(getShopHandleFromPath(window.location.pathname))
     )) {
       window.history.replaceState(null, '', '/');
     }
@@ -1048,15 +1066,22 @@ export default function App() {
       }
 
       try {
-        const [snapshot, suspSnap, settingsSnap] = await Promise.all([
+        const [snapshot, suspSnap, settingsSnap, apkSnap] = await Promise.all([
           getDocs(listingsQuery),
           getDocs(query(collection(db, 'suspendedSellers'), limit(30))).catch(() => null),
           getDoc(doc(db, 'settings', 'marketplace')).catch(() => null),
+          getDoc(doc(db, 'settings', 'apk')).catch(() => null),
         ]);
         if (!active) return;
 
         if (settingsSnap?.exists()) {
           setAutoApproveListings(Boolean(settingsSnap.data().autoApproveListings));
+        }
+        if (apkSnap?.exists()) {
+          const savedUrl = String(apkSnap.data().updatedBy || '').trim();
+          if (/^https:\/\/\S+/i.test(savedUrl)) {
+            setOfficialApkUrl(savedUrl);
+          }
         }
 
         const items: Listing[] = [];
@@ -1175,12 +1200,23 @@ export default function App() {
 
         if (window.location.pathname.startsWith('/shop/')) {
           const sid = decodeURIComponent(window.location.pathname.replace('/shop/', '').split('/')[0]);
-          const found = list.find((s) => s.id === sid);
+          const found = list.find((s) => s.id === sid || s.handle.toLowerCase() === sid.toLowerCase());
           if (found) {
             setSelectedShop(found);
             setActivePage('shop_profile');
           } else {
             setActivePage('shops');
+          }
+        } else {
+          const slug = getShopHandleFromPath(window.location.pathname);
+          if (slug) {
+            const found = list.find((s) => s.handle.toLowerCase() === slug || s.id === slug);
+            if (found) {
+              setSelectedShop(found);
+              setActivePage('shop_profile');
+            } else {
+              setActivePage('home');
+            }
           }
         }
       })
@@ -1247,17 +1283,29 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  const myShop = useMemo(() => {
-    if (!userUid) return null;
-    return shops.find((s) => s.ownerId === userUid) || null;
+  const myShops = useMemo(() => {
+    if (!userUid) return [];
+    return shops.filter((s) => s.ownerId === userUid);
   }, [shops, userUid]);
+
+  const myShop = useMemo(() => myShops[0] || null, [myShops]);
 
   const handleOpenShop = (shop: ShopProfile) => {
     setSelectedShop(shop);
     setActivePage('shop_profile');
     setReturnPage(activePage === 'shop_profile' ? returnPage : activePage);
-    window.history.pushState(null, '', `/shop/${encodeURIComponent(shop.id)}`);
+    window.history.pushState(null, '', `/${encodeURIComponent(getShopPathSegment(shop))}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartNewShop = (fromPage: PageView = activePage) => {
+    setEditingShop(null);
+    navigateTo('shop_create', fromPage);
+  };
+
+  const handleStartEditShop = (shop: ShopProfile, fromPage: PageView = activePage) => {
+    setEditingShop(shop);
+    navigateTo('shop_create', fromPage);
   };
 
   const handleShopUpdated = (updated: ShopProfile) => {
@@ -1287,15 +1335,37 @@ export default function App() {
       navigateTo('auth', 'shop_create');
       return;
     }
+
+    const cleanHandle = sanitizeShopHandle(payload.handle || payload.name);
+    if (!cleanHandle || cleanHandle.length < 2) {
+      throw new Error('Please choose a valid shop website link name.');
+    }
+    if (isReservedShopHandle(cleanHandle)) {
+      throw new Error(`"${cleanHandle}" is reserved by Ozara Express. Please pick another name.`);
+    }
+
+    const existing = editingShop && editingShop.ownerId === uid ? editingShop : null;
+    const handleTaken = shops.some(
+      (s) => s.id !== existing?.id && s.handle.toLowerCase() === cleanHandle.toLowerCase()
+    );
+    if (handleTaken) {
+      throw new Error(`ozaraexpress.online/${cleanHandle} is already taken. Try a different link name.`);
+    }
+
     const now = Date.now();
-    const existing = shops.find((s) => s.id === uid) || null;
-    const shopRef = doc(db, 'shops', uid);
+    const isExtraShop = !existing && myShops.length >= 1;
+    const targetShopId = existing
+      ? existing.id
+      : myShops.length === 0 && !shops.some((s) => s.id === uid)
+      ? uid
+      : `${uid}_shop_${now}`;
+    const shopRef = doc(db, 'shops', targetShopId);
 
     const savedShop: ShopProfile = {
-      id: uid,
+      id: targetShopId,
       ownerId: uid,
       name: payload.name,
-      handle: payload.handle,
+      handle: cleanHandle,
       bio: payload.bio,
       category: payload.category,
       city: payload.city,
@@ -1329,6 +1399,78 @@ export default function App() {
         themeColor: savedShop.themeColor,
         updatedAt: now,
       });
+    } else if (isExtraShop) {
+      // Check live wallet balance and atomically deduct 5,000 OZC for additional shop
+      const walletRef = doc(db, 'wallets', uid);
+      const walletSnap = await getDoc(walletRef);
+      const w = walletSnap.exists() ? walletSnap.data() : {};
+      const currentEarned = Math.max(0, Math.round(Number(w.totalEarned) || 0));
+      const currentReceived = Math.max(0, Math.round(Number(w.totalReceived) || 0));
+      const currentGifted = Math.max(0, Math.round(Number(w.totalGifted) || 0));
+      const currentShares = Math.max(0, Math.round(Number(w.sharesCount) || 0));
+      const currentBalance = Math.max(0, currentEarned + currentReceived - currentGifted);
+
+      if (currentBalance < EXTRA_SHOP_COIN_COST) {
+        throw new Error(
+          `You need ${EXTRA_SHOP_COIN_COST.toLocaleString()} Ozara Coins to open an extra shop (current balance: ${currentBalance.toLocaleString()} OZC).`
+        );
+      }
+
+      const nextGifted = currentGifted + EXTRA_SHOP_COIN_COST;
+      const nextBalance = Math.max(0, currentEarned + currentReceived - nextGifted);
+      const senderName = (
+        profilePrefs.displayName ||
+        (userEmail ? userEmail.split('@')[0] : '') ||
+        'Ozara Member'
+      ).slice(0, 100);
+      const txId = `shop_unlock_${uid.slice(0, 8)}_${now}`;
+
+      const batch = writeBatch(db);
+      batch.set(shopRef, {
+        ownerId: savedShop.ownerId,
+        name: savedShop.name,
+        handle: savedShop.handle,
+        bio: savedShop.bio,
+        category: savedShop.category,
+        city: savedShop.city,
+        country: savedShop.country,
+        phone: savedShop.phone,
+        whatsapp: savedShop.whatsapp,
+        avatarUrl: savedShop.avatarUrl,
+        bannerUrl: savedShop.bannerUrl,
+        themeColor: savedShop.themeColor,
+        isVerified: false,
+        followersCount: 0,
+        likesCount: 0,
+        ratingSum: 0,
+        ratingCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      batch.set(walletRef, {
+        userId: uid,
+        coinsBalance: nextBalance,
+        totalEarned: currentEarned,
+        totalReceived: currentReceived,
+        totalGifted: nextGifted,
+        sharesCount: currentShares,
+        updatedAt: now,
+      });
+      batch.set(doc(db, 'coinTransactions', txId), {
+        type: 'gift',
+        senderId: uid,
+        senderName,
+        recipientId: 'ozara_platform',
+        recipientName: 'Ozara Express',
+        targetType: 'shop',
+        targetId: targetShopId,
+        targetTitle: `Extra Shop: ${savedShop.name}`.slice(0, 150),
+        amount: EXTRA_SHOP_COIN_COST,
+        note: `Unlocked ozaraexpress.online/${savedShop.handle}`.slice(0, 200),
+        claimed: true,
+        createdAt: now,
+      });
+      await batch.commit();
     } else {
       await setDoc(shopRef, {
         ownerId: savedShop.ownerId,
@@ -1353,8 +1495,15 @@ export default function App() {
       });
     }
 
+    setEditingShop(null);
     handleShopUpdated(savedShop);
-    showToast(existing ? 'Shop updated!' : 'Your shop is now live!');
+    showToast(
+      existing
+        ? 'Shop updated!'
+        : isExtraShop
+        ? `New shop launched! ${EXTRA_SHOP_COIN_COST.toLocaleString()} OZC used.`
+        : `Free shop live at ozaraexpress.online/${savedShop.handle}!`
+    );
     handleOpenShop(savedShop);
   };
 
@@ -1692,6 +1841,26 @@ export default function App() {
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/marketplace');
+    }
+  };
+
+  const handleSaveApkUrl = async (url: string) => {
+    const trimmed = url.trim();
+    if (trimmed && !/^https:\/\/\S+/i.test(trimmed)) {
+      showToast('Please enter a valid https:// GitHub APK download URL.', { tone: 'error' });
+      return;
+    }
+    try {
+      await setDoc(doc(db, 'settings', 'apk'), {
+        autoApproveListings: false,
+        reviewWindowMinutes: 0,
+        updatedBy: trimmed,
+        updatedAt: Date.now(),
+      });
+      setOfficialApkUrl(trimmed);
+      showToast(trimmed ? 'Official APK download link saved!' : 'Official APK download link cleared.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'settings/apk');
     }
   };
 
@@ -2424,7 +2593,7 @@ export default function App() {
       applySeoMetadata({
         title: `${selectedShop.name.slice(0, 42)} – Ozara Express Shop`,
         description: `${selectedShop.bio || `Shop from ${selectedShop.name} in ${selectedShop.city}, ${selectedShop.country}.`} ${selectedShop.followersCount} followers on Ozara Express.`.slice(0, 158),
-        canonicalUrl: `${origin}/shop/${encodeURIComponent(selectedShop.id)}`,
+        canonicalUrl: `${origin}/${encodeURIComponent(getShopPathSegment(selectedShop))}`,
         structuredData: buildMarketplaceStructuredData(
           publicListings.filter((l) => l.ownerId === selectedShop.ownerId),
           origin
@@ -2585,6 +2754,8 @@ export default function App() {
             autoApproveListings={autoApproveListings}
             onToggleAutoApprove={handleToggleAutoApprove}
             onApproveAllPending={handleApproveAllPending}
+            officialApkUrl={officialApkUrl}
+            onSaveApkUrl={handleSaveApkUrl}
             onBack={() => navigateTo('home')}
             onOpenAuth={() => navigateTo('auth', 'admin')}
             onOpenSell={() => navigateTo('sell', 'admin')}
@@ -2728,25 +2899,36 @@ export default function App() {
             isLoading={isLoadingShops}
             currentUserUid={userUid}
             myShop={myShop}
+            myShops={myShops}
             onBack={() => navigateTo('home')}
             onSelectShop={handleOpenShop}
             onCreateOrEditShop={() => {
               if (myShop) {
                 handleOpenShop(myShop);
               } else {
-                navigateTo('shop_create', 'shops');
+                handleStartNewShop('shops');
               }
             }}
+            onCreateNewShop={() => handleStartNewShop('shops')}
           />
         ) : activePage === 'shop_create' ? (
           <ShopSetupView
-            existingShop={myShop}
+            key={editingShop?.id || `new_${myShops.length}`}
+            existingShop={editingShop}
+            myShopsCount={myShops.length}
+            coinsBalance={coinWallet.coinsBalance}
+            extraShopCost={EXTRA_SHOP_COIN_COST}
             userUid={userUid}
             profilePrefs={profilePrefs}
             detectedCountry={detectedCountry}
-            onBack={() => navigateTo(myShop ? 'shop_profile' : 'shops')}
+            onBack={() => {
+              const target = editingShop ? 'shop_profile' : myShop ? 'shops' : 'shops';
+              setEditingShop(null);
+              navigateTo(target);
+            }}
             onSaveShop={handleSaveShop}
             onOpenAuth={() => navigateTo('auth', 'shop_create')}
+            onOpenCoins={() => navigateTo('coins', 'shop_create')}
           />
         ) : activePage === 'shop_profile' && selectedShop ? (
           <ShopProfileView
@@ -2761,7 +2943,8 @@ export default function App() {
             currentUserName={profilePrefs.displayName || (userEmail ? userEmail.split('@')[0] : 'Customer')}
             coinsBalance={coinWallet.coinsBalance}
             onBack={() => navigateTo('shops')}
-            onEditShop={() => navigateTo('shop_create', 'shop_profile')}
+            onEditShop={() => handleStartEditShop(selectedShop, 'shop_profile')}
+            onCreateNewShop={() => handleStartNewShop('shop_profile')}
             onOpenAuth={() => navigateTo('auth', 'shop_profile')}
             onToggleSave={handleToggleSave}
             onSelectListing={handleSelectListing}
@@ -2904,12 +3087,13 @@ export default function App() {
               if (myShop) {
                 handleOpenShop(myShop);
               } else {
-                navigateTo('shop_create', 'account');
+                handleStartNewShop('account');
               }
             }}
             hasMyShop={Boolean(myShop)}
             coinsBalance={coinWallet.coinsBalance}
             onOpenCoins={() => navigateTo('coins', 'account')}
+            officialApkUrl={officialApkUrl}
           />
         ) : activePage === 'categories' ? (
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 animate-fade-in">

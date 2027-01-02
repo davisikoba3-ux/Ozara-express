@@ -17,6 +17,10 @@ import {
   Plus,
   Camera,
   Coins,
+  Globe,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import {
   collection,
@@ -30,7 +34,12 @@ import {
 } from '../firebase';
 import { db } from '../firebase';
 import { Listing, ShopProfile, ShopReview } from '../types';
-import { getShopTheme } from '../data/shopThemes';
+import {
+  EXTRA_SHOP_COIN_COST,
+  getShopDisplayUrl,
+  getShopPublicUrl,
+  getShopTheme,
+} from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
 import { ProductGrid } from './ProductGrid';
 import { GiftCoinsModal } from './GiftCoinsModal';
@@ -44,6 +53,7 @@ interface ShopProfileViewProps {
   coinsBalance?: number;
   onBack: () => void;
   onEditShop: () => void;
+  onCreateNewShop?: () => void;
   onOpenAuth: () => void;
   onToggleSave: (id: string, e: React.MouseEvent) => void;
   onSelectListing: (listing: Listing) => void;
@@ -79,6 +89,7 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
   coinsBalance = 0,
   onBack,
   onEditShop,
+  onCreateNewShop,
   onOpenAuth,
   onToggleSave,
   onSelectListing,
@@ -89,6 +100,7 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
   onGiftCoins,
   onOpenCoinsDashboard,
 }) => {
+  const [copiedShopLink, setCopiedShopLink] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('products');
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
@@ -338,12 +350,72 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
     }
   };
 
+  const shopWebsiteUrl = useMemo(() => getShopPublicUrl(shop), [shop]);
+  const shopDisplayUrl = useMemo(() => getShopDisplayUrl(shop), [shop]);
+  const shopShareText = `Visit ${shop.name} on Ozara Express: ${shopWebsiteUrl}`;
+  const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(shopShareText)}`;
+
+  const copyTextSafe = async (value: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+      // fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCopyShopLink = async () => {
+    const ok = await copyTextSafe(shopWebsiteUrl);
+    if (ok) {
+      setCopiedShopLink(true);
+      setTimeout(() => setCopiedShopLink(false), 2000);
+      const awarded = await onAwardShareCoins?.({
+        targetType: 'shop',
+        targetId: shop.id,
+        targetTitle: shop.name,
+        amount: 10,
+      });
+      if (!awarded) {
+        onShowToast('Shop website link copied!');
+      }
+    } else {
+      onShowToast('Could not copy link automatically.');
+    }
+  };
+
+  const handleTikTokShare = async () => {
+    await copyTextSafe(shopShareText);
+    const awarded = await onAwardShareCoins?.({
+      targetType: 'shop',
+      targetId: shop.id,
+      targetTitle: shop.name,
+      amount: 10,
+    });
+    if (!awarded) {
+      onShowToast('Link copied! Paste it in your TikTok bio or video caption.');
+    }
+  };
+
   const handleShare = async () => {
-    const url = `${window.location.origin}/shop/${encodeURIComponent(shop.id)}`;
     const text = `Check out ${shop.name} (@${shop.handle}) on Ozara Express`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: shop.name, text, url });
+        await navigator.share({ title: shop.name, text, url: shopWebsiteUrl });
         await onAwardShareCoins?.({
           targetType: 'shop',
           targetId: shop.id,
@@ -353,17 +425,8 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
       } catch {
         // cancelled
       }
-    } else if (navigator.clipboard) {
-      await navigator.clipboard.writeText(`${text} - ${url}`);
-      const awarded = await onAwardShareCoins?.({
-        targetType: 'shop',
-        targetId: shop.id,
-        targetTitle: shop.name,
-        amount: 10,
-      });
-      if (!awarded) {
-        onShowToast('Shop link copied!');
-      }
+    } else {
+      await handleCopyShopLink();
     }
   };
 
@@ -494,25 +557,36 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
 
             {/* Follow + Like Action Buttons (or Owner controls) */}
             {isOwner ? (
-              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
                 {onOpenSell && (
                   <button
                     type="button"
                     onClick={onOpenSell}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-[#00B53F] hover:bg-[#009b35] text-white shadow-sm transition active:scale-[0.97] cursor-pointer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-[#00B53F] hover:bg-[#009b35] text-white shadow-sm transition active:scale-[0.97] cursor-pointer"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
-                    <span>Upload Product to Store</span>
+                    <span>Add Product</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onEditShop}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border border-zinc-200 dark:border-zinc-700 hover:border-[#0F6FFF] text-zinc-700 dark:text-zinc-200 transition cursor-pointer bg-white dark:bg-zinc-900"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold border border-zinc-200 dark:border-zinc-700 hover:border-[#0F6FFF] text-zinc-700 dark:text-zinc-200 transition cursor-pointer bg-white dark:bg-zinc-900"
                 >
                   <Pencil className="w-4 h-4" />
                   <span>Edit Store</span>
                 </button>
+                {onCreateNewShop && (
+                  <button
+                    type="button"
+                    onClick={onCreateNewShop}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-600 text-white transition cursor-pointer"
+                    title={`Open another shop for ${EXTRA_SHOP_COIN_COST.toLocaleString()} OZC`}
+                  >
+                    <Coins className="w-3.5 h-3.5" />
+                    <span>+ New Shop ({EXTRA_SHOP_COIN_COST.toLocaleString()} OZC)</span>
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
@@ -571,6 +645,63 @@ export const ShopProfileView: React.FC<ShopProfileViewProps> = ({
               {shop.bio}
             </p>
           )}
+
+          {/* Direct Website Link & WhatsApp / TikTok Share Bar */}
+          <div className="mt-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
+                <Globe className="w-4 h-4 text-[#0F6FFF]" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                  Shop Website Link
+                </div>
+                <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                  {shopDisplayUrl}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyShopLink}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:border-[#0F6FFF] transition cursor-pointer"
+              >
+                {copiedShopLink ? <Check className="w-3.5 h-3.5 text-[#00B53F]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedShopLink ? 'Copied' : 'Copy Link'}</span>
+              </button>
+
+              <a
+                href={whatsappShareHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  onAwardShareCoins?.({
+                    targetType: 'shop',
+                    targetId: shop.id,
+                    targetTitle: shop.name,
+                    amount: 10,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1fb958] text-white text-xs font-bold transition"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+
+              <a
+                href="https://www.tiktok.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleTikTokShare}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 text-white text-xs font-bold transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>TikTok</span>
+              </a>
+            </div>
+          </div>
 
           {/* Direct Contact Chips (Gated for guests) */}
           {(shop.phone || shop.whatsapp) && (

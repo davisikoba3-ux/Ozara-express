@@ -10,10 +10,12 @@ import {
   BadgeCheck,
   ArrowLeft,
   X,
+  Coins,
+  Globe,
 } from 'lucide-react';
 import { Listing, ShopProfile } from '../types';
 import { CATEGORY_LIST } from '../data/categories';
-import { getShopTheme } from '../data/shopThemes';
+import { EXTRA_SHOP_COIN_COST, getShopDisplayUrl, getShopTheme } from '../data/shopThemes';
 import { SmartImage } from './SmartImage';
 
 interface ShopsDirectoryViewProps {
@@ -22,9 +24,11 @@ interface ShopsDirectoryViewProps {
   isLoading: boolean;
   currentUserUid: string | null;
   myShop: ShopProfile | null;
+  myShops?: ShopProfile[];
   onBack: () => void;
   onSelectShop: (shop: ShopProfile) => void;
   onCreateOrEditShop: () => void;
+  onCreateNewShop?: () => void;
 }
 
 type SortMode = 'popular' | 'rated' | 'newest';
@@ -34,10 +38,13 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
   listings,
   isLoading,
   myShop,
+  myShops = [],
   onBack,
   onSelectShop,
   onCreateOrEditShop,
+  onCreateNewShop,
 }) => {
+  const ownedShops = myShops.length > 0 ? myShops : myShop ? [myShop] : [];
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortMode>('popular');
@@ -112,19 +119,75 @@ export const ShopsDirectoryView: React.FC<ShopsDirectoryViewProps> = ({
             Trusted Shops
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Browse local stores or open your own shop in seconds.
+            First shop is free with your own ozaraexpress.online/yourshop link. Extra shops cost {EXTRA_SHOP_COIN_COST.toLocaleString()} OZC.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onCreateOrEditShop}
-          className="self-start sm:self-center shrink-0 inline-flex items-center gap-1.5 bg-[#0F6FFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition active:scale-[0.98] cursor-pointer"
-        >
-          <Store className="w-4 h-4" />
-          <span>{myShop ? 'Manage My Shop' : 'Open Free Shop'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          {ownedShops.length > 0 && onCreateNewShop && (
+            <button
+              type="button"
+              onClick={onCreateNewShop}
+              className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition active:scale-[0.98] cursor-pointer"
+            >
+              <Coins className="w-3.5 h-3.5" />
+              <span>New Shop ({EXTRA_SHOP_COIN_COST.toLocaleString()} OZC)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCreateOrEditShop}
+            className="inline-flex items-center gap-1.5 bg-[#0F6FFF] hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition active:scale-[0.98] cursor-pointer"
+          >
+            <Store className="w-4 h-4" />
+            <span>{ownedShops.length > 1 ? 'My Shops' : myShop ? 'Manage My Shop' : 'Open Free Shop'}</span>
+          </button>
+        </div>
       </section>
+
+      {/* Your Shops Strip */}
+      {ownedShops.length > 0 && (
+        <section className="bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200/80 dark:border-blue-900/60 rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-[#0F6FFF]" />
+              <span>Your Shop{ownedShops.length > 1 ? `s (${ownedShops.length})` : ''}</span>
+            </span>
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Products also appear on Home
+            </span>
+          </div>
+          <div className="flex gap-2.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {ownedShops.map((owned) => {
+              const t = getShopTheme(owned.themeColor);
+              return (
+                <button
+                  key={owned.id}
+                  type="button"
+                  onClick={() => onSelectShop(owned)}
+                  className="shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 hover:border-[#0F6FFF] transition text-left cursor-pointer"
+                >
+                  <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${t.gradientClass} text-white flex items-center justify-center font-bold text-xs overflow-hidden shrink-0`}>
+                    {owned.avatarUrl ? (
+                      <SmartImage src={owned.avatarUrl} alt={owned.name} containerClassName="relative w-full h-full" className="w-full h-full object-cover" />
+                    ) : (
+                      owned.name.charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-zinc-950 dark:text-white truncate max-w-[140px]">
+                      {owned.name}
+                    </div>
+                    <div className="text-[10px] font-medium text-[#0F6FFF] truncate max-w-[165px]">
+                      {getShopDisplayUrl(owned)}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Search + Sort Toolbar */}
       <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 p-3 sm:p-4 space-y-3 shadow-xs">
